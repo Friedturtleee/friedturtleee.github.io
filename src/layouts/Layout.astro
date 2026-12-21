@@ -53,14 +53,16 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content={ogImage} />
 
-    <!-- 在畫面出現前決定主題與是否啟用轉場，避免閃爍。預設深色；使用者切換過就記住 -->
+    <!-- 在畫面出現前決定主題與是否啟用轉場，避免閃爍。預設跟著系統；使用者切換過就記住 -->
     <script is:inline>
       (function () {
         var root = document.documentElement;
-        var theme = 'dark';
+        var theme = null;
         try {
-          if (localStorage.getItem('theme') === 'light') theme = 'light';
+          var saved = localStorage.getItem('theme');
+          if (saved === 'light' || saved === 'dark') theme = saved;
         } catch (e) {}
+        if (!theme) theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         root.dataset.theme = theme;
         if (theme === 'light') {
           var m = document.querySelector('meta[name="theme-color"]');

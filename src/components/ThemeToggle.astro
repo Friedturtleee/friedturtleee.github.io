@@ -1,5 +1,7 @@
 ---
 // 深色／淺色切換按鈕。主題在 <head> 的 inline script 就先設好（避免閃爍），這裡只負責切換。
+// 預設跟著系統（prefers-color-scheme），系統改變時即時跟著換；按了按鈕就記住選擇。
+// 切回和系統相同的主題時清掉記錄，之後又會跟著系統。
 // 支援 View Transitions 的瀏覽器：新主題從按鈕位置以圓形擴散開來（約 0.55 秒）。
 ---
 
@@ -25,7 +27,18 @@
   const btn = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
 
-  const current = () => (root.dataset.theme === 'light' ? 'light' : 'dark');
+  type Theme = 'light' | 'dark';
+  const systemQuery = window.matchMedia('(prefers-color-scheme: light)');
+  const system = (): Theme => (systemQuery.matches ? 'light' : 'dark');
+  const saved = (): Theme | null => {
+    try {
+      const v = localStorage.getItem('theme');
+      return v === 'light' || v === 'dark' ? v : null;
+    } catch {
+      return null;
+    }
+  };
+  const current = (): Theme => (root.dataset.theme === 'light' ? 'light' : 'dark');
 
   const syncUi = () => {
     const t = current();
@@ -33,10 +46,12 @@
     meta?.setAttribute('content', t === 'light' ? '#ffffff' : '#000000');
   };
 
-  const apply = (t: 'light' | 'dark') => {
+  const apply = (t: Theme) => {
     root.dataset.theme = t;
     try {
-      localStorage.setItem('theme', t);
+      // 和系統相同就不記，之後繼續跟著系統
+      if (t === system()) localStorage.removeItem('theme');
+      else localStorage.setItem('theme', t);
     } catch {
       // 無痕模式等情況存不了，只影響下次開啟
     }
@@ -45,10 +60,17 @@
 
   syncUi();
 
+  // 沒有手動選過時，系統切換深淺色就跟著換
+  systemQuery.addEventListener('change', () => {
+    if (saved()) return;
+    root.dataset.theme = system();
+    syncUi();
+  });
+
   // 其他分頁切換主題時同步
   window.addEventListener('storage', (e) => {
-    if (e.key !== 'theme') return;
-    root.dataset.theme = e.newValue === 'light' ? 'light' : 'dark';
+    if (e.key !== 'theme' && e.key !== null) return;
+    root.dataset.theme = saved() ?? system();
     syncUi();
   });
 

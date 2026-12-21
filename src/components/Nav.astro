@@ -13,9 +13,9 @@ const base = onHome ? '' : '/';
 
 const links = [
   { id: 'cp', href: `${base}#cp`, label: 'Rating' },
-  { id: 'awards', href: `${base}#awards`, label: '獎項' },
-  { id: 'projects', href: `${base}#projects`, label: '專案' },
-  { id: 'about', href: `${base}#about`, label: '關於' },
+  { id: 'awards', href: `${base}#awards`, label: 'Awards' },
+  { id: 'projects', href: `${base}#projects`, label: 'Projects' },
+  { id: 'about', href: `${base}#about`, label: 'About' },
   { id: 'blogs', href: onHome ? '#blogs' : '/blog/', label: 'Blogs' },
 ];
 ---
@@ -27,7 +27,7 @@ const links = [
       <Turtle size={28} class="nav-turtle" />
     </a>
     <div class="nav-right">
-    <nav class="nav-menu" aria-label="區塊導覽">
+    <nav class="nav-menu" aria-label="區塊導覽" data-nav-menu>
       <span class="nav-indicator" data-nav-indicator aria-hidden="true"></span>
       <ul class="nav-links">
         {
@@ -128,6 +128,24 @@ const links = [
     indicator.style.transform = `translateX(${a.offsetLeft}px)`;
   };
 
+  // 窄螢幕放不下全部連結時，選單可以左右滑：邊緣淡出提示還有內容，目前區塊自動滑進畫面
+  const menu = document.querySelector<HTMLElement>('[data-nav-menu]');
+  const updateFade = () => {
+    if (!menu) return;
+    const max = menu.scrollWidth - menu.clientWidth;
+    menu.classList.toggle('fade-l', max > 1 && menu.scrollLeft > 1);
+    menu.classList.toggle('fade-r', max > 1 && menu.scrollLeft < max - 1);
+  };
+  const revealCurrent = () => {
+    const a = links.find((l) => l.dataset.navLink === currentId);
+    if (!menu || !a || menu.scrollWidth <= menu.clientWidth + 1) return;
+    const left = a.offsetLeft - (menu.clientWidth - a.offsetWidth) / 2;
+    const smooth = document.documentElement.classList.contains('motion');
+    menu.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+  };
+  menu?.addEventListener('scroll', updateFade, { passive: true });
+  updateFade();
+
   const setCurrent = (id: string | null) => {
     if (id === currentId) return;
     currentId = id;
@@ -136,8 +154,12 @@ const links = [
       else a.removeAttribute('aria-current');
     }
     moveIndicator();
+    revealCurrent();
   };
-  window.addEventListener('resize', moveIndicator);
+  window.addEventListener('resize', () => {
+    moveIndicator();
+    updateFade();
+  });
   for (const a of links) {
     a.addEventListener('pointerenter', () => {
       hoverId = a.dataset.navLink ?? null;
@@ -262,6 +284,7 @@ const links = [
   /* 左上角的烏龜：回到頁首／首頁。hover 時抬頭轉一下並變強調色 */
   .nav-home {
     display: inline-flex;
+    flex-shrink: 0;
     margin-left: -4px;
     padding: 4px;
     border-radius: var(--r-md);
@@ -332,17 +355,55 @@ const links = [
     pointer-events: none;
   }
 
-  /* 手機：名字已在開頭大標題，導覽列改放區塊連結＋主題切換 */
+  /* 手機：字小一點、間距緊一點（390px 寬剛好放得下）；更窄時選單改成可以左右滑，邊緣淡出 */
   @media (max-width: 640px) {
+    .nav-inner {
+      gap: var(--s-3);
+    }
     .nav-home :global(.nav-turtle) {
       width: 24px;
       height: 24px;
     }
     .nav-right {
-      gap: var(--s-3);
+      min-width: 0;
+      gap: var(--s-2);
+    }
+    .nav-right :global(.theme-toggle) {
+      flex-shrink: 0;
+    }
+    .nav-menu {
+      min-width: 0;
+      /* 留 6px 給 focus 外框和底線，不會被捲動區域裁掉 */
+      padding: 6px;
+      margin: -6px;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    .nav-menu::-webkit-scrollbar {
+      display: none;
+    }
+    .nav-menu.fade-r {
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    }
+    .nav-menu.fade-l {
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+      mask-image: linear-gradient(to right, transparent, #000 28px);
+    }
+    .nav-menu.fade-l.fade-r {
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+      mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+    }
+    .nav-indicator {
+      bottom: 4px;
     }
     .nav-links {
-      gap: var(--s-4);
+      gap: var(--s-3);
+    }
+    .nav-links a {
+      font-size: 0.875rem;
+      white-space: nowrap;
     }
   }
 </style>

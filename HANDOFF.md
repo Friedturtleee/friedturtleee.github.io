@@ -15,7 +15,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 - repo 根目錄的 `CNAME`（內容 `friedturtleee.me`）是使用者在 GitHub 上建立的；`astro.config.mjs` 的 `site` 也設成 `https://friedturtleee.me`。
 - 用 GitHub Actions 部署時，自訂網域以 repo 的 Settings → Pages 為準，`CNAME` 檔只是紀錄。
 
-- **首頁（一頁式，由上往下捲）**：開頭大標題「Hello, I'm friedturtleee」→ Rating（CF／AtCoder 並排、數字＋走勢圖）→ 獎項 → 專案 → 關於 → Blogs（最新三篇）→ 頁尾。
+- **首頁（一頁式，由上往下捲）**：開頭大標題「Hello, I'm friedturtleee」→ Rating（CF／AtCoder 並排、數字＋走勢圖）→ Awards（獎項）→ Projects（專案）→ About（關於）→ Blogs（最新三篇）→ 頁尾。導覽列和區塊標題都用英文，內文是中文。
 - **`/blog/`**：文章列表（搜尋、標籤篩選）。
 - **`/blog/<檔名>/`**：文章頁（目錄、程式碼複製、段落連結、上一篇／下一篇）。
 - **`/rss.xml`**、**`/404.html`**。
@@ -65,7 +65,7 @@ src/
   components/
     Turtle.astro        烏龜圖示（Claude Fable 繪製，currentColor）
     Nav.astro           導覽列（左上角是烏龜圖示，回頁首／首頁）（page="home" 錨點＋scrollspy；page="blog" 連回首頁、Blogs 為目前頁）、進度線、滑動底線
-    ThemeToggle.astro   深色／淺色切換（View Transition 圓形擴散、localStorage、跨分頁同步）
+    ThemeToggle.astro   深色／淺色切換（預設跟著系統、View Transition 圓形擴散、localStorage、跨分頁同步）
     Hero.astro          首頁大標題（逐字進場、hover、每 9 秒波浪、捲動淡出）
     PageTitle.astro     其他頁面的大標題（同樣效果，可換行）
     Section.astro       首頁區塊外框（逐字進場的 h2）
@@ -93,7 +93,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 ## 4. 重要機制（改之前先看）
 
 ### 主題與顏色
-- `<html data-theme="dark|light">`，在 `Layout.astro` 的 inline script 裡依 localStorage 設定（預設深色），不會閃爍。
+- `<html data-theme="dark|light">`，在 `Layout.astro` 的 inline script 裡設定，不會閃爍：localStorage 有 `theme`（`light`／`dark`）就用它，沒有就跟著系統（`prefers-color-scheme`）。`ThemeToggle` 切換時，選的和系統相同就刪掉 `theme`（回到跟著系統），不同才存；沒存時系統改變會即時跟著換。
 - 顏色一律用 `global.css` 的 token（`--c-bg`、`--c-text`、`--c-text-2`、`--c-text-3`、`--c-line`…），淺色主題只覆寫 token。
 - 段位色：元件用 `rankVars(band)` 產生 `--rc`／`--rc-l`，CSS 用 `.rank-color` 或自己的 `var(--rc)`、淺色時 `var(--rc-l)`。
 - 強調色 `--c-accent`：`Layout.astro` 依目前 CF rating 設 `--accent-d`／`--accent-l`（沒有 CF 資料就用 AtCoder）。
@@ -174,7 +174,10 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
-- **2026-12-21**｜效能優化（字型建置時裁字、CSS 內嵌、進場動畫不用 filter、流體效果延後初始化）；重點獎項改成只比最初版本大 2.5%｜`fonts/`、`integrations/font-subset.mjs`、`astro.config.mjs`、`Layout.astro`、`global.css`、`Hero.astro`、`PageTitle.astro`、`Section.astro`、`FluidCursor.astro`、`Awards.astro`、`package.json`、文件
+- **2026-12-21**｜深淺色預設改成跟著系統（原本預設深色），仍可用按鈕切換並記住；切回和系統相同的主題就恢復跟著系統｜`Layout.astro`、`ThemeToggle.astro`、`DESIGN.md`
+- **2026-12-21**｜導覽列和區塊標題改成英文（獎項→Awards、專案→Projects、關於→About；Rating、Blogs 不變），內文維持中文；英文比較長，手機導覽列改成字 14px、間距縮小，390px 以下放不下時連結可以左右滑（邊緣淡出、目前區塊自動滑進畫面）｜`Nav.astro`、`Awards.astro`、`Projects.astro`、`About.astro`、`Section.astro`、`DESIGN.md`
+- **2026-12-21**｜重點獎項的字改成比一般獎項大 15%；文章下面的空隙縮小：上一篇／下一篇離內文 96px → 48px，頁尾離最後一段內容 80px → 48px、頁尾上下留白 48px → 32px（全站頁尾都一起變）｜`Awards.astro`、`Footer.astro`、`pages/blog/[...slug].astro`、`DESIGN.md`
+- **2026-12-21**｜效能優化（字型建置時裁字、CSS 內嵌、進場動畫不用 filter、流體效果延後初始化）；重點獎項的字改成只比一般獎項大 2.5%（使用者覺得放大太多會搶版面，要的是「稍微突出」）｜`fonts/`、`integrations/font-subset.mjs`、`astro.config.mjs`、`Layout.astro`、`global.css`、`Hero.astro`、`PageTitle.astro`、`Section.astro`、`FluidCursor.astro`、`Awards.astro`、`package.json`、文件
 - 2026-12-21｜使用者建好 Google OAuth client，Client ID 已填進 `admin/wrangler.jsonc`（不是機密）｜`admin/wrangler.jsonc`
 - 2026-12-21｜後台登入改成 Worker 自己處理 Google 登入（不用 Cloudflare Zero Trust，因為它要付款資料）；新增登出、登入相關頁面、http 轉 https、登入紀錄（Workers Logs）、105 項測試；第二次安全審查的建議（ID token 10 分鐘內、azp、token 交換逾時、同名 cookie、登出失敗不假裝成功）都已套用｜`admin/src/auth.ts`、`admin/src/index.ts`、`admin/src/env.ts`、`admin/wrangler.jsonc`、`admin/public/app.js`、`admin/public/index.html`、`admin/public/auth.css`、`admin/test/*`、`admin/README.md`
 - 2026-12-21｜新增後台 admin.friedturtleee.me 框架（`admin/`：Worker、Access JWT＋CSRF、模組架構、「網站內容」功能、介面、測試、設定教學）；重點獎項改成只比最初版本大 10%｜`admin/**`、`Awards.astro`、`.gitignore`、`tsconfig.json`、文件

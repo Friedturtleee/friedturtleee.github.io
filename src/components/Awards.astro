@@ -25,7 +25,7 @@ const monthOf = (date: string) => {
 };
 ---
 
-<Section id="awards" title="獎項">
+<Section id="awards" title="Awards">
   {
     groups.length === 0 ? (
       <p class="empty">還沒有新增獎項。</p>
@@ -116,48 +116,24 @@ const monthOf = (date: string) => {
     color: var(--c-text);
   }
 
-  /* ---- 重點獎項：放大、強調色結果、左側亮線、進場時一道光掃過標題 ---- */
+  /* ---- 重點獎項：字比一般獎項大 15%，靠白字、粗一點、強調色結果、左側亮線、進場的光掃過來突出 ---- */
   .award {
     position: relative;
   }
 
-  .is-highlight {
-    padding-left: 4px;
-  }
-
-  /* 重點獎項和上下的獎項多留一點距離 */
-  .award + .is-highlight,
-  .is-highlight + .award {
-    margin-top: var(--s-2);
-  }
-
-  /* 年份對齊放大後的標題第一行 */
-  .year-group:has(.items > .is-highlight:first-child) .year {
-    line-height: calc(clamp(1.41rem, 1.13rem + 1.025vw, 1.795rem) * 1.25);
-  }
-
   .is-highlight .award-title {
     color: var(--c-text);
-    font-size: clamp(1.41rem, 1.13rem + 1.025vw, 1.795rem);
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    line-height: 1.25;
-  }
-
-  .is-highlight .award-meta {
-    gap: 0 var(--s-4);
-    margin-top: var(--s-1);
-    font-size: 1.0625rem;
+    font-size: calc(var(--fs-h3) * 1.15);
+    font-weight: 600;
   }
 
   .is-highlight .award-result {
     color: var(--c-accent);
-    font-size: 1.09rem;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   :root[data-theme='dark'] .is-highlight .award-result {
-    text-shadow: 0 0 18px color-mix(in srgb, var(--c-accent) 45%, transparent);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--c-accent) 35%, transparent);
   }
 
   .award-mark {
@@ -165,14 +141,14 @@ const monthOf = (date: string) => {
     top: 0.3em;
     bottom: 0.3em;
     left: -14px;
-    width: 3px;
+    width: 2px;
     border-radius: 2px;
     background: var(--c-accent);
     transform-origin: top;
   }
 
   :root[data-theme='dark'] .award-mark {
-    box-shadow: 0 0 14px color-mix(in srgb, var(--c-accent) 75%, transparent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--c-accent) 55%, transparent);
   }
 
   /* 光掃過：文字用漸層填色，背景位置從右移到左，中間那道亮色就從左掃到右 */
@@ -237,9 +213,6 @@ const monthOf = (date: string) => {
       left: -12px;
     }
 
-    .is-highlight {
-      padding-left: 0;
-    }
   }
 
   @media print {
