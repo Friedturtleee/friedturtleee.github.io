@@ -1,0 +1,136 @@
+---
+import { profile } from '../lib/data';
+
+// 每個字母包成一個 span：進場時依序浮現，滑鼠移上去時微微抬起
+const lines = ["Hello, I'm", profile.name];
+let index = 0;
+const chars = lines.map((line) =>
+  [...line].map((ch) => ({ ch: ch === ' ' ? '\u00a0' : ch, i: index++ })),
+);
+---
+
+<section id="top" class="hero container" aria-labelledby="hero-title">
+  <h1 id="hero-title" class="hero-title mono" data-parallax aria-label={lines.join(' ')}>
+    {
+      chars.map((line) => (
+        <span class="line" aria-hidden="true">
+          {line.map((c) => (
+            <span class="ch" style={`--i:${c.i}`}>
+              {c.ch}
+            </span>
+          ))}
+        </span>
+      ))
+    }
+  </h1>
+</section>
+
+<script>
+  // 往下捲時標題以較慢的速度上移並淡出，捲回來時恢復
+  const title = document.querySelector<HTMLElement>('[data-parallax]');
+  if (title && document.documentElement.classList.contains('motion')) {
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const y = window.scrollY;
+      // 在碰到下面的「Rating」標題之前就完全淡出，不會疊在一起
+      const h = title.offsetHeight + 80;
+      if (y > h * 2) return;
+      const p = Math.min(1, y / h);
+      title.style.transform = `translate3d(0, ${(y * 0.2).toFixed(1)}px, 0)`;
+      title.style.opacity = String(1 - p);
+      title.style.filter = p > 0.02 ? `blur(${(p * 6).toFixed(2)}px)` : '';
+    };
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(update);
+        }
+      },
+      { passive: true },
+    );
+    update();
+  }
+</script>
+
+<style>
+  .hero {
+    padding-top: calc(var(--nav-h) + var(--s-9));
+    padding-bottom: var(--s-4);
+  }
+
+  .hero-title {
+    will-change: transform, opacity;
+    color: var(--c-text);
+    /* 名字不會在字母中間斷行，所以下限比 --fs-display 小一點，窄手機也放得下 */
+    font-size: clamp(2rem, 9vw, 5.5rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  .line {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .ch {
+    display: inline-block;
+    transition:
+      transform 420ms cubic-bezier(0.19, 1, 0.22, 1),
+      color 300ms ease;
+  }
+
+  /* 滑鼠移上去：字母微微抬起 */
+  @media (hover: hover) and (pointer: fine) {
+    .ch:hover {
+      transform: translateY(-0.08em);
+      color: var(--c-accent);
+      transition-duration: 160ms;
+    }
+  }
+
+  /* 進場：字母依序從下方浮現（每個字母間隔 22ms，總長約 1.1 秒）。
+     只在開始前套用起始狀態（backwards），結束後交回一般樣式，hover 才有作用 */
+  :global(html.motion) .ch {
+    animation:
+      ch-in 680ms cubic-bezier(0.19, 1, 0.22, 1) backwards,
+      ch-wave 9s ease-in-out infinite;
+    animation-delay:
+      calc(var(--i) * 22ms + 60ms),
+      calc(var(--i) * 45ms + 4s);
+  }
+
+  /* 每 9 秒一道輕微的波浪從第一個字母跑到最後一個（用 translate，不影響 hover 的 transform） */
+  @keyframes ch-wave {
+    0%,
+    6%,
+    100% {
+      translate: 0 0;
+    }
+    3% {
+      translate: 0 -0.06em;
+    }
+  }
+
+  @keyframes ch-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.45em);
+      filter: blur(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+
+  @media (max-width: 720px) {
+    .hero {
+      padding-top: calc(var(--nav-h) + var(--s-8));
+    }
+  }
+</style>

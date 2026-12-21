@@ -1,0 +1,74 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { profile } from '../lib/data';
+---
+
+<Layout title={`找不到頁面 — ${profile.name}`} description="這個網址沒有對應的頁面。">
+  <main class="nf container">
+    <p class="nf-code mono">404</p>
+    <h1 class="nf-title">找不到這個頁面</h1>
+    <p class="nf-text">網址可能打錯了，或是這個頁面已經移除。</p>
+    <a class="text-link" href="/">
+      <span>回到首頁</span>
+    </a>
+  </main>
+</Layout>
+
+<style>
+  .nf {
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: var(--s-4);
+    min-height: 100svh;
+    padding-block: var(--s-9);
+  }
+
+  .nf-code {
+    color: var(--c-text);
+    font-size: var(--fs-display);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+
+  .nf-title {
+    font-size: var(--fs-h2);
+    line-height: 1.3;
+  }
+
+  .nf-text {
+    margin-bottom: var(--s-2);
+  }
+
+  .nf .text-link {
+    font-size: var(--fs-body);
+  }
+
+  :global(html.motion) .nf > * {
+    animation: nf-in 600ms var(--ease-out) both;
+  }
+
+  :global(html.motion) .nf > :nth-child(2) {
+    animation-delay: 70ms;
+  }
+
+  :global(html.motion) .nf > :nth-child(3) {
+    animation-delay: 140ms;
+  }
+
+  :global(html.motion) .nf > :nth-child(4) {
+    animation-delay: 210ms;
+  }
+
+  @keyframes nf-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+</style>

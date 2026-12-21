@@ -1,0 +1,20 @@
+# 專案清單：依你想要的順序排列
+# summary 一句話（收合時顯示），description 詳細說明（展開後顯示，可多行）
+# image 放在 public/projects/ 底下，寫成 /projects/xxx.png；沒有就留空
+# 以下為範例資料，請換成你的專案
+- name: 範例：演算法視覺化
+  summary: 把 DSU、BIT、最短路的運作過程做成可以一步步播放的動畫。
+  description: |
+    TODO：寫這個專案在做什麼、為什麼做、用了什麼技術、遇到的困難。
+  tags: [React, TypeScript]
+  github: https://github.com/Friedturtleee
+  demo: ""
+  image: ""
+- name: 範例：Discord 比賽提醒機器人
+  summary: 每天整理 Codeforces 和 AtCoder 的比賽時間，開賽前自動提醒。
+  description: |
+    TODO：詳細說明。
+  tags: [Python, Discord API]
+  github: ""
+  demo: ""
+  image: ""

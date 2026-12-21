@@ -1,0 +1,117 @@
+---
+// 大標題：和首頁「Hello, I'm friedturtleee」同樣的等寬字、逐字從模糊浮現、hover 抬起變強調色、往下捲時淡出。
+// lines：每一個字串是一行；wrap 為 true 時允許在字之間換行（用在較長的文章標題）。
+interface Props {
+  lines: string[];
+  size?: 'xl' | 'lg';
+  wrap?: boolean;
+  id?: string;
+}
+const { lines, size = 'xl', wrap = false, id } = Astro.props;
+let index = 0;
+const chars = lines.map((line) => [...line].map((ch) => ({ ch: ch === ' ' ? '\u00a0' : ch, i: index++ })));
+---
+
+<h1 id={id} class:list={['page-title', 'mono', size, { wrap }]} data-parallax aria-label={lines.join(' ')}>
+  {
+    chars.map((line) => (
+      <span class="line" aria-hidden="true">
+        {line.map((c) => (
+          <span class="ch" style={`--i:${c.i}`}>
+            {c.ch}
+          </span>
+        ))}
+      </span>
+    ))
+  }
+</h1>
+
+<script>
+  // 往下捲時標題以較慢的速度落後、淡出並模糊
+  document.querySelectorAll<HTMLElement>('.page-title[data-parallax]').forEach((title) => {
+    if (!document.documentElement.classList.contains('motion')) return;
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const y = window.scrollY;
+      const h = title.offsetHeight + 80;
+      if (y > h * 2) return;
+      const p = Math.min(1, y / h);
+      title.style.transform = `translate3d(0, ${(y * 0.2).toFixed(1)}px, 0)`;
+      title.style.opacity = String(1 - p);
+      title.style.filter = p > 0.02 ? `blur(${(p * 6).toFixed(2)}px)` : '';
+    };
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(update);
+        }
+      },
+      { passive: true },
+    );
+    update();
+  });
+</script>
+
+<style>
+  .page-title {
+    will-change: transform, opacity;
+    color: var(--c-text);
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+  }
+
+  .page-title.xl {
+    font-size: clamp(2.5rem, 9vw, 5.5rem);
+  }
+
+  .page-title.lg {
+    font-size: clamp(1.875rem, 5vw, 3.25rem);
+    line-height: 1.2;
+  }
+
+  .line {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .wrap .line {
+    white-space: normal;
+  }
+
+  .ch {
+    display: inline-block;
+    transition:
+      transform 420ms cubic-bezier(0.19, 1, 0.22, 1),
+      color 300ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ch:hover {
+      transform: translateY(-0.08em);
+      color: var(--c-accent);
+      transition-duration: 160ms;
+    }
+  }
+
+  :global(html.motion) .ch {
+    animation: ch-in 680ms cubic-bezier(0.19, 1, 0.22, 1) backwards;
+    animation-delay: calc(min(var(--i), 40) * 18ms + 60ms);
+  }
+
+  @keyframes ch-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.45em);
+      filter: blur(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+</style>

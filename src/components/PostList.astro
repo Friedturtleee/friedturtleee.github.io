@@ -1,0 +1,142 @@
+---
+// 文章列表：左邊日期，右邊標題、摘要、標籤；整列可點。首頁和 /blog/ 共用。
+import { formatDate } from '../lib/data';
+import { postUrl, readingMinutes, type Post } from '../lib/blog';
+
+interface Props {
+  posts: Post[];
+}
+const { posts } = Astro.props;
+---
+
+{
+  posts.length === 0 ? (
+    <p class="empty">還沒有文章。</p>
+  ) : (
+    <ul class="posts">
+      {posts.map((p) => (
+        <li
+          data-post
+          data-tags={p.data.tags.join('|')}
+          data-search={`${p.data.title} ${p.data.summary} ${p.data.tags.join(' ')}`.toLowerCase()}
+        >
+          <div class="post-item" data-reveal>
+          <a class="post" href={postUrl(p)}>
+            <time class="post-date mono" datetime={p.data.date.toISOString()}>
+              {formatDate(p.data.date.toISOString())}
+            </time>
+            <div class="post-main">
+              <h3 class="post-title">{p.data.title}</h3>
+              <p class="post-summary">{p.data.summary}</p>
+              <p class="post-meta mono">
+                <span>{readingMinutes(p.body)} 分鐘</span>
+                {p.data.tags.map((t) => (
+                  <span>#{t}</span>
+                ))}
+              </p>
+            </div>
+          </a>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+<style>
+  .empty {
+    color: var(--c-text-3);
+  }
+
+  .posts {
+    display: grid;
+    gap: var(--s-6);
+  }
+
+  /* 標籤篩選：不符合的文章淡出並收起 */
+  .posts > li {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows 420ms cubic-bezier(0.19, 1, 0.22, 1),
+      opacity 260ms ease,
+      margin 420ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .posts > li > .post-item {
+    min-height: 0;
+    overflow: clip;
+    /* 留一點空間給 hover 時右移的文字 */
+    overflow-clip-margin: 12px;
+  }
+
+  .posts > li:global(.is-filtered) {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    margin-top: calc(var(--s-6) * -1);
+    pointer-events: none;
+  }
+
+  .post {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    column-gap: var(--s-5);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .post-date {
+    padding-top: 0.2rem;
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    line-height: 1.6;
+    transition: color 300ms ease;
+  }
+
+  .post-main {
+    transition: transform 360ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .post-title {
+    color: var(--c-text);
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+    transition: text-decoration-color var(--dur-med) ease;
+  }
+
+  .post-summary {
+    margin-top: var(--s-1);
+    color: var(--c-text-2);
+  }
+
+  .post-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s-4);
+    margin-top: var(--s-2);
+    color: var(--c-text-3);
+    font-size: 0.875rem;
+    line-height: 1.7;
+  }
+
+  .post:hover .post-main {
+    transform: translateX(6px);
+  }
+
+  .post:hover .post-title {
+    text-decoration-color: var(--c-accent);
+  }
+
+  .post:hover .post-date {
+    color: var(--c-text);
+  }
+
+  @media (max-width: 560px) {
+    .post {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--s-1);
+    }
+  }
+</style>

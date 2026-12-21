@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+.DS_Store
+*.log
+.env
+
+# Claude 傳來的檔案
+Claude outputs/

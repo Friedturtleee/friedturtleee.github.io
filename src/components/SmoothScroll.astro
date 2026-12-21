@@ -1,0 +1,160 @@
+---
+// 平滑捲動：滑鼠滾輪／觸控板捲動時帶慣性、站內連結（#rating 等）用緩入緩出跳轉、鍵盤捲動也平滑。
+// 只在有滑鼠的裝置且沒有設定「減少動態效果」時啟用；手機維持原生捲動。不依賴任何套件。
+---
+
+<script>
+  const root = document.documentElement;
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  if (root.classList.contains('motion') && finePointer) {
+    root.classList.add('smooth-scroll');
+
+    /** 滾輪跟隨速度：越大越跟手、越小越滑 */
+    const FOLLOW = 9;
+    const KEY_STEP = 120;
+
+    let target = window.scrollY;
+    let current = window.scrollY;
+    let animating = false;
+    let raf = 0;
+    let last = 0;
+    // 'follow'：滾輪的慣性跟隨；'tween'：站內連結的緩入緩出
+    let mode: 'follow' | 'tween' = 'follow';
+    let tween = { from: 0, to: 0, start: 0, duration: 0 };
+
+    const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight;
+    const clamp = (v: number) => Math.max(0, Math.min(maxScroll(), v));
+    const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+    function tick(now: number) {
+      raf = 0;
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+
+      if (mode === 'tween') {
+        const t = Math.min(1, (now - tween.start) / tween.duration);
+        current = tween.from + (tween.to - tween.from) * easeInOut(t);
+        if (t >= 1) {
+          current = target = tween.to;
+          animating = false;
+        }
+      } else {
+        current += (target - current) * (1 - Math.exp(-FOLLOW * dt));
+        if (Math.abs(target - current) < 0.4) {
+          current = target;
+          animating = false;
+        }
+      }
+
+      window.scrollTo(0, current);
+      if (animating) raf = requestAnimationFrame(tick);
+    }
+
+    function run() {
+      if (!animating) last = performance.now();
+      animating = true;
+      if (!raf) raf = requestAnimationFrame(tick);
+    }
+
+    function syncFromNative() {
+      if (!animating) target = current = window.scrollY;
+    }
+
+    function scrollBy(delta: number) {
+      if (!animating) target = current = window.scrollY;
+      if (mode === 'tween') {
+        // 正在跳轉時又滾動：從目前位置改成跟隨模式
+        mode = 'follow';
+        target = current;
+      }
+      target = clamp(target + delta);
+      run();
+    }
+
+    function scrollToY(y: number) {
+      syncFromNative();
+      const to = clamp(y);
+      const distance = Math.abs(to - current);
+      mode = 'tween';
+      tween = {
+        from: current,
+        to,
+        start: performance.now(),
+        // 距離越遠稍微久一點，但不超過 1.1 秒
+        duration: Math.min(1100, 520 + distance * 0.25),
+      };
+      target = to;
+      run();
+    }
+
+    // 滾輪／觸控板
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.ctrlKey || e.defaultPrevented) return; // 縮放手勢
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // 橫向捲動交給瀏覽器
+        e.preventDefault();
+        let d = e.deltaY;
+        if (e.deltaMode === 1) d *= 16;
+        else if (e.deltaMode === 2) d *= window.innerHeight;
+        scrollBy(d);
+      },
+      { passive: false },
+    );
+
+    // 拖曳捲軸、搜尋頁面等原生捲動：同步位置
+    window.addEventListener('scroll', syncFromNative, { passive: true });
+    window.addEventListener('resize', () => {
+      target = clamp(target);
+    });
+
+    // 站內連結
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href^="#"]');
+      if (!a) return;
+      const id = decodeURIComponent(a.getAttribute('href')!.slice(1));
+      const el = id ? document.getElementById(id) : null;
+      if (!el) return;
+      e.preventDefault();
+      const pad = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+      scrollToY(id === 'top' ? 0 : el.getBoundingClientRect().top + window.scrollY - pad);
+      history.pushState(null, '', `#${id}`);
+    });
+
+    // 鍵盤：只在焦點不在任何元件上時接手（不影響圖表的方向鍵、按鈕的空白鍵）
+    window.addEventListener('keydown', (e) => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== root) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const page = window.innerHeight * 0.85;
+      switch (e.key) {
+        case 'ArrowDown':
+          scrollBy(KEY_STEP);
+          break;
+        case 'ArrowUp':
+          scrollBy(-KEY_STEP);
+          break;
+        case 'PageDown':
+          scrollBy(page);
+          break;
+        case 'PageUp':
+          scrollBy(-page);
+          break;
+        case ' ':
+          scrollBy(e.shiftKey ? -page : page);
+          break;
+        case 'Home':
+          scrollToY(0);
+          break;
+        case 'End':
+          scrollToY(maxScroll());
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+    });
+  }
+</script>

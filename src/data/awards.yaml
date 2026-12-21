@@ -1,0 +1,20 @@
+# 獎項清單：新增一筆就照下面的格式加在最上面
+# level: international（國際）/ national（全國）/ regional（區域）/ school（校內）
+# highlight: true 會用白字強調
+# 以下為範例資料，請換成你的獎項
+- title: 範例：全國資訊學科能力競賽
+  result: 二等獎
+  date: 2025-12
+  level: national
+  highlight: true
+  link: ""
+- title: 範例：區域資訊學科能力競賽
+  result: 一等獎
+  date: 2025-10
+  level: regional
+  highlight: false
+- title: 範例：校內程式設計競賽
+  result: 第 1 名
+  date: 2024-05
+  level: school
+  highlight: false

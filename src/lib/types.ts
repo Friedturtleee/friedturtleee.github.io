@@ -1,0 +1,69 @@
+// 全站共用的資料型別。scripts/fetch-ratings.mjs 產生的 ratings.json 必須符合這裡的格式。
+
+export interface Profile {
+  name: string;
+  tagline: string;
+  about: string;
+  skills: string[];
+  links: { github?: string; email?: string };
+  handles: { codeforces?: string; atcoder?: string };
+  atcoderHeuristic?: boolean;
+}
+
+export type AwardLevel = 'international' | 'national' | 'regional' | 'school';
+
+export interface Award {
+  title: string;
+  result: string;
+  /** "YYYY-MM" 或 "YYYY" */
+  date: string;
+  level: AwardLevel;
+  highlight?: boolean;
+  link?: string;
+}
+
+export interface Project {
+  name: string;
+  summary: string;
+  description?: string;
+  tags?: string[];
+  github?: string;
+  demo?: string;
+  image?: string;
+}
+
+/** 單場比賽的 rating 變化 */
+export interface ContestResult {
+  /** CF 為 contestId（數字），AtCoder 為 contest slug，例如 "abc380" */
+  id: number | string;
+  name: string;
+  /** ISO 8601，比賽結束（rating 更新）時間 */
+  date: string;
+  oldRating: number;
+  newRating: number;
+  /** 名次 */
+  place: number;
+  /** 只有 AtCoder 有 */
+  performance?: number;
+}
+
+export interface PlatformRating {
+  handle: string;
+  rating: number;
+  maxRating: number;
+  /** 只有 Codeforces 有，例如 "expert" */
+  rank?: string;
+  maxRank?: string;
+  /** 依時間由舊到新，只包含 rated 場次 */
+  contests: ContestResult[];
+}
+
+export interface RatingsData {
+  /** 資料最後一次有變動的時間（ISO 8601） */
+  updatedAt: string | null;
+  codeforces: PlatformRating | null;
+  atcoder: PlatformRating | null;
+  atcoderHeuristic: PlatformRating | null;
+}
+
+export type Platform = 'codeforces' | 'atcoder' | 'atcoderHeuristic';

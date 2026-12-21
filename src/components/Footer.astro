@@ -1,0 +1,105 @@
+---
+import Icon from './Icon.astro';
+import { formatDate, profile, ratings } from '../lib/data';
+
+const year = new Date().getFullYear();
+
+// Codeforces / AtCoder 的個人頁連結在 Rating 區塊右上角，頁尾只放 GitHub 與 Email
+type IconName = 'github' | 'email';
+const links = [
+  profile.links.github && { name: 'github', href: profile.links.github, label: 'GitHub' },
+  profile.links.email && { name: 'email', href: `mailto:${profile.links.email}`, label: `寄信給 ${profile.name}` },
+].filter((l): l is { name: IconName; href: string; label: string } => Boolean(l));
+---
+
+<footer class="footer" data-reveal>
+  <div class="footer-inner container">
+    {
+      links.length > 0 && (
+        <ul class="socials" aria-label="社群連結">
+          {links.map((l) => (
+            <li>
+              <a
+                class="social"
+                data-magnetic
+                href={l.href}
+                aria-label={l.label}
+                {...(l.name === 'email' ? {} : { target: '_blank', rel: 'noopener' })}
+              >
+                <Icon name={l.name} size={20} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+    <div class="footer-meta">
+      <p>© {year} {profile.name}</p>
+      {ratings.updatedAt && <p>Rating 更新於 <time datetime={ratings.updatedAt}>{formatDate(ratings.updatedAt)}</time></p>}
+      <a class="to-top" href="#top">
+        <Icon name="arrow-up" size={14} />
+        回到頂端
+      </a>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    margin-top: var(--section-gap);
+  }
+
+  .footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4) var(--s-6);
+    padding-block: var(--s-7);
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    line-height: 1.6;
+  }
+
+  .socials {
+    display: flex;
+    gap: var(--s-1);
+    margin-left: calc(var(--s-2) * -1);
+  }
+
+  .social {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--r-sm);
+    color: var(--c-text-3);
+    transition:
+      color var(--dur-fast) ease,
+      var(--magnet-t, transform 0s);
+  }
+
+  .social:hover {
+    color: var(--c-text);
+  }
+
+  .footer-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-3) var(--s-6);
+  }
+
+  .to-top {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    color: var(--c-text-3);
+    text-decoration: none;
+    transition: color var(--dur-fast) ease;
+  }
+
+  .to-top:hover {
+    color: var(--c-text);
+  }
+</style>

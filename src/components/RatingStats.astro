@@ -1,0 +1,134 @@
+---
+// 單一平台的三個數字：目前 rating、最高 rating、參賽場數。rating 用段位色。
+import type { Platform, PlatformRating } from '../lib/types';
+import { acRank, cfRank, rankVars } from '../lib/ranks';
+
+interface Props {
+  platform: Platform;
+  data: PlatformRating | null;
+}
+
+const { platform, data } = Astro.props;
+const rankOf = platform === 'codeforces' ? cfRank : acRank;
+const rated = !!data && data.contests.length > 0;
+
+const stats = [
+  {
+    label: '目前 rating',
+    value: rated ? String(data!.rating) : '—',
+    rank: rated ? rankVars(rankOf(data!.rating)) : undefined,
+  },
+  {
+    label: '最高 rating',
+    value: rated ? String(data!.maxRating) : '—',
+    rank: rated ? rankVars(rankOf(data!.maxRating)) : undefined,
+  },
+  {
+    label: '參賽場數',
+    value: data ? String(data.contests.length) : '—',
+    rank: undefined,
+  },
+];
+---
+
+<dl class="stats">
+  {
+    stats.map((s) => (
+      <div class="stat">
+        <dt>{s.label}</dt>
+        <dd
+          class:list={['mono', { 'rank-color': s.rank }]}
+          style={s.rank}
+          data-count={/^\d+$/.test(s.value) ? s.value : undefined}
+        >
+          {s.value}
+        </dd>
+      </div>
+    ))
+  }
+</dl>
+
+<script>
+  // 數字進入畫面時從 0 跑到實際值（約 0.7 秒）；減少動態效果時不跑
+  const els = Array.from(document.querySelectorAll<HTMLElement>('[data-count]'));
+  const motion = document.documentElement.classList.contains('motion');
+  if (motion && els.length > 0 && 'IntersectionObserver' in window) {
+    const DURATION = 700;
+    const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+    const run = (el: HTMLElement) => {
+      const target = Number(el.dataset.count);
+      const start = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / DURATION);
+        el.textContent = String(Math.round(target * ease(t)));
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          run(e.target as HTMLElement);
+          io.unobserve(e.target);
+        }
+      },
+      { threshold: 0.6 },
+    );
+    for (const el of els) {
+      // 固定寬度避免數字跑動時版面跳動
+      el.style.minWidth = `${(el.dataset.count ?? '').length}ch`;
+      el.textContent = '0';
+      io.observe(el);
+    }
+  }
+</script>
+
+<style>
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-4) var(--s-7);
+    margin: 0;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--s-1);
+  }
+
+  dt {
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    line-height: 1.5;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--c-text);
+    font-size: 2.5rem;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  dd.rank-color {
+    color: var(--rc);
+    /* 深色主題：同色的柔和光暈，讓段位色更突出 */
+    text-shadow: 0 0 28px color-mix(in srgb, var(--rc) 45%, transparent);
+  }
+
+  :global(:root[data-theme='light']) dd.rank-color {
+    color: var(--rc-l);
+    text-shadow: none;
+  }
+
+  @media (max-width: 720px) {
+    .stats {
+      gap: var(--s-4) var(--s-6);
+    }
+    dd {
+      font-size: 2rem;
+    }
+  }
+</style>

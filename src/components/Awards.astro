@@ -1,0 +1,142 @@
+---
+import Section from './Section.astro';
+import { awards } from '../lib/data';
+import type { Award, AwardLevel } from '../lib/types';
+
+const levelLabel: Record<AwardLevel, string> = {
+  international: '國際',
+  national: '全國',
+  regional: '區域',
+  school: '校內',
+};
+
+// awards 已依日期由新到舊排序，這裡依年份分組並保留順序
+const groups: { year: string; items: Award[] }[] = [];
+for (const a of awards) {
+  const year = a.date.slice(0, 4);
+  const last = groups[groups.length - 1];
+  if (last && last.year === year) last.items.push(a);
+  else groups.push({ year, items: [a] });
+}
+
+const monthOf = (date: string) => {
+  const m = date.split('-')[1];
+  return m ? `${Number(m)} 月` : null;
+};
+---
+
+<Section id="awards" title="獎項">
+  {
+    groups.length === 0 ? (
+      <p class="empty">還沒有新增獎項。</p>
+    ) : (
+      <ol class="timeline">
+        {groups.map((g) => (
+          <li class="year-group" data-reveal>
+            <h3 class="year mono">{g.year}</h3>
+            <ul class="items">
+              {g.items.map((a) => (
+                <li class:list={['award', { 'is-highlight': a.highlight }]}>
+                  <p class="award-title">
+                    {a.link ? (
+                      <a href={a.link} target="_blank" rel="noopener">
+                        {a.title}
+                      </a>
+                    ) : (
+                      a.title
+                    )}
+                  </p>
+                  <p class="award-meta">
+                    <span class="award-result">{a.result}</span>
+                    {monthOf(a.date) && <span class="award-month">{monthOf(a.date)}</span>}
+                    {levelLabel[a.level] && <span class="award-level">{levelLabel[a.level]}</span>}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    )
+  }
+</Section>
+
+<style>
+  .empty {
+    color: var(--c-text-3);
+  }
+
+  .timeline {
+    display: grid;
+    gap: var(--s-7);
+  }
+
+  .year-group {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    column-gap: var(--s-5);
+  }
+
+  .year {
+    transition: color 300ms ease;
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    font-weight: 500;
+    line-height: 1.75rem;
+  }
+
+  .year-group:hover .year {
+    color: var(--c-text);
+  }
+
+  .items {
+    display: grid;
+    gap: var(--s-5);
+  }
+
+  .award {
+    transition: transform 360ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .award:hover {
+    transform: translateX(6px);
+  }
+
+  .award-title {
+    transition: color var(--dur-med) ease;
+    color: var(--c-text-2);
+    font-size: var(--fs-h3);
+    font-weight: 400;
+    line-height: 1.75rem;
+  }
+
+  .award:hover .award-title {
+    color: var(--c-text);
+  }
+
+  .is-highlight .award-title {
+    color: var(--c-text);
+    font-weight: 600;
+  }
+
+  .award-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s-4);
+    margin-top: 2px;
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    line-height: 1.6;
+  }
+
+  .award-result {
+    color: var(--c-text-2);
+  }
+
+  @media (max-width: 520px) {
+    .year-group {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--s-2);
+    }
+  }
+</style>

@@ -1,0 +1,20 @@
+// 內容集合：部落格文章放在 src/content/blog/，一篇一個 .md 檔
+import { defineCollection } from 'astro:content';
+import { glob } from 'astro/loaders';
+import { z } from 'astro/zod';
+
+const blog = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/blog' }),
+  schema: z.object({
+    title: z.string(),
+    /** 發布日期，例如 2026-12-21 */
+    date: z.coerce.date(),
+    /** 列表上顯示的一兩句摘要 */
+    summary: z.string(),
+    tags: z.array(z.string()).default([]),
+    /** true 時不會出現在網站上 */
+    draft: z.boolean().default(false),
+  }),
+});
+
+export const collections = { blog };

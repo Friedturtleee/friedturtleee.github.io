@@ -1,0 +1,1174 @@
+{
+  "updatedAt": "2026-12-21T10:10:59.860Z",
+  "codeforces": {
+    "handle": "friedturtleee",
+    "rating": 1810,
+    "maxRating": 1910,
+    "rank": "expert",
+    "maxRank": "candidate master",
+    "contests": [
+      {
+        "id": 2137,
+        "name": "Codeforces Round 1047 (Div. 3)",
+        "date": "2025-09-07T16:50:00.000Z",
+        "oldRating": 0,
+        "newRating": 424,
+        "place": 11574
+      },
+      {
+        "id": 2148,
+        "name": "Codeforces Round 1050 (Div. 4)",
+        "date": "2025-09-13T16:50:00.000Z",
+        "oldRating": 424,
+        "newRating": 767,
+        "place": 3485
+      },
+      {
+        "id": 2144,
+        "name": "Educational Codeforces Round 182 (Rated for Div. 2)",
+        "date": "2025-09-15T16:35:00.000Z",
+        "oldRating": 767,
+        "newRating": 954,
+        "place": 9119
+      },
+      {
+        "id": 2146,
+        "name": "Codeforces Round 1052 (Div. 2)",
+        "date": "2025-09-21T16:50:00.000Z",
+        "oldRating": 954,
+        "newRating": 1072,
+        "place": 6943
+      },
+      {
+        "id": 2149,
+        "name": "Codeforces Round 1054 (Div. 3)",
+        "date": "2025-09-25T16:50:00.000Z",
+        "oldRating": 1072,
+        "newRating": 1144,
+        "place": 7936
+      },
+      {
+        "id": 2152,
+        "name": "Squarepoint Challenge (Codeforces Round 1055, Div. 1 + Div. 2)",
+        "date": "2025-10-03T17:35:00.000Z",
+        "oldRating": 1144,
+        "newRating": 1133,
+        "place": 10217
+      },
+      {
+        "id": 2154,
+        "name": "Codeforces Round 1060 (Div. 2)",
+        "date": "2025-10-19T16:35:00.000Z",
+        "oldRating": 1133,
+        "newRating": 1082,
+        "place": 10222
+      },
+      {
+        "id": 2161,
+        "name": "Pinely Round 5 (Div. 1 + Div. 2)",
+        "date": "2025-10-30T19:35:00.000Z",
+        "oldRating": 1082,
+        "newRating": 1022,
+        "place": 7773
+      },
+      {
+        "id": 2176,
+        "name": "Codeforces Round 1070 (Div. 2)",
+        "date": "2025-12-11T16:35:00.000Z",
+        "oldRating": 1022,
+        "newRating": 1016,
+        "place": 10084
+      },
+      {
+        "id": 2180,
+        "name": "Codeforces Global Round 31 (Div. 1 + Div. 2)",
+        "date": "2025-12-19T17:05:00.000Z",
+        "oldRating": 1016,
+        "newRating": 1067,
+        "place": 7982
+      },
+      {
+        "id": 2179,
+        "name": "Codeforces Round 1071 (Div. 3)",
+        "date": "2025-12-23T17:15:00.000Z",
+        "oldRating": 1067,
+        "newRating": 1158,
+        "place": 4534
+      },
+      {
+        "id": 2178,
+        "name": "Good Bye 2025",
+        "date": "2025-12-27T17:35:00.000Z",
+        "oldRating": 1158,
+        "newRating": 1199,
+        "place": 7541
+      },
+      {
+        "id": 2182,
+        "name": "Educational Codeforces Round 186 (Rated for Div. 2)",
+        "date": "2025-12-29T16:35:00.000Z",
+        "oldRating": 1199,
+        "newRating": 1170,
+        "place": 8708
+      },
+      {
+        "id": 2183,
+        "name": "Hello 2026",
+        "date": "2026-01-07T17:35:00.000Z",
+        "oldRating": 1170,
+        "newRating": 1221,
+        "place": 6467
+      },
+      {
+        "id": 2184,
+        "name": "Codeforces Round 1072 (Div. 3)",
+        "date": "2026-01-12T16:50:00.000Z",
+        "oldRating": 1221,
+        "newRating": 1237,
+        "place": 6696
+      },
+      {
+        "id": 2191,
+        "name": "Codeforces Round 1073 (Div. 2)",
+        "date": "2026-01-17T17:35:00.000Z",
+        "oldRating": 1237,
+        "newRating": 1210,
+        "place": 7998
+      },
+      {
+        "id": 2185,
+        "name": "Codeforces Round 1074 (Div. 4)",
+        "date": "2026-01-18T16:50:00.000Z",
+        "oldRating": 1210,
+        "newRating": 1299,
+        "place": 1638
+      },
+      {
+        "id": 2193,
+        "name": "Codeforces Round 1076 (Div. 3)",
+        "date": "2026-01-25T16:50:00.000Z",
+        "oldRating": 1299,
+        "newRating": 1291,
+        "place": 6907
+      },
+      {
+        "id": 2188,
+        "name": "Codeforces Round 1077 (Div. 2)",
+        "date": "2026-01-29T17:35:00.000Z",
+        "oldRating": 1291,
+        "newRating": 1323,
+        "place": 4471
+      },
+      {
+        "id": 2197,
+        "name": "Codeforces Round 1079 (Div. 2)",
+        "date": "2026-02-11T17:35:00.000Z",
+        "oldRating": 1323,
+        "newRating": 1332,
+        "place": 4632
+      },
+      {
+        "id": 2195,
+        "name": "Codeforces Round 1080 (Div. 3)",
+        "date": "2026-02-15T17:15:00.000Z",
+        "oldRating": 1332,
+        "newRating": 1251,
+        "place": 12769
+      },
+      {
+        "id": 2192,
+        "name": "Codeforces Round 1081 (Div. 2)",
+        "date": "2026-02-21T16:35:00.000Z",
+        "oldRating": 1251,
+        "newRating": 1233,
+        "place": 6281
+      },
+      {
+        "id": 2202,
+        "name": "Codeforces Round 1082 (Div. 2)",
+        "date": "2026-02-23T17:05:00.000Z",
+        "oldRating": 1233,
+        "newRating": 1323,
+        "place": 1828
+      },
+      {
+        "id": 2203,
+        "name": "Educational Codeforces Round 187 (Rated for Div. 2)",
+        "date": "2026-02-25T16:35:00.000Z",
+        "oldRating": 1323,
+        "newRating": 1306,
+        "place": 4946
+      },
+      {
+        "id": 2205,
+        "name": "Codeforces Round 1083 (Div. 2)",
+        "date": "2026-02-26T17:05:00.000Z",
+        "oldRating": 1306,
+        "newRating": 1296,
+        "place": 4335
+      },
+      {
+        "id": 2200,
+        "name": "Codeforces Round 1084 (Div. 3)",
+        "date": "2026-02-27T16:50:00.000Z",
+        "oldRating": 1296,
+        "newRating": 1267,
+        "place": 5281
+      },
+      {
+        "id": 2207,
+        "name": "Codeforces Round 1085 (Div. 1 + Div. 2)",
+        "date": "2026-03-08T17:35:00.000Z",
+        "oldRating": 1267,
+        "newRating": 1247,
+        "place": 4564
+      },
+      {
+        "id": 2204,
+        "name": "Educational Codeforces Round 188 (Rated for Div. 2)",
+        "date": "2026-03-16T16:50:00.000Z",
+        "oldRating": 1247,
+        "newRating": 1283,
+        "place": 3998
+      },
+      {
+        "id": 2209,
+        "name": "Codeforces Round 1087 (Div. 2)",
+        "date": "2026-03-21T16:35:00.000Z",
+        "oldRating": 1283,
+        "newRating": 1309,
+        "place": 4347
+      },
+      {
+        "id": 2211,
+        "name": "Nebius Round 2 (Codeforces Round 1088, Div. 1 + Div. 2)",
+        "date": "2026-03-28T17:15:00.000Z",
+        "oldRating": 1309,
+        "newRating": 1353,
+        "place": 3743
+      },
+      {
+        "id": 2210,
+        "name": "Codeforces Round 1089 (Div. 2)",
+        "date": "2026-03-29T16:50:00.000Z",
+        "oldRating": 1353,
+        "newRating": 1329,
+        "place": 5965
+      },
+      {
+        "id": 2218,
+        "name": "Codeforces Round 1090 (Div. 4)",
+        "date": "2026-04-04T16:50:00.000Z",
+        "oldRating": 1329,
+        "newRating": 1302,
+        "place": 5146
+      },
+      {
+        "id": 2217,
+        "name": "Codeforces Round 1091 (Div. 2) and CodeCraft 26",
+        "date": "2026-04-07T16:50:00.000Z",
+        "oldRating": 1302,
+        "newRating": 1367,
+        "place": 2993
+      },
+      {
+        "id": 2220,
+        "name": "Codeforces Round 1093 (Div. 2)",
+        "date": "2026-04-13T16:35:00.000Z",
+        "oldRating": 1367,
+        "newRating": 1412,
+        "place": 2191
+      },
+      {
+        "id": 2225,
+        "name": "Educational Codeforces Round 189 (Rated for Div. 2)",
+        "date": "2026-04-21T16:35:00.000Z",
+        "oldRating": 1412,
+        "newRating": 1407,
+        "place": 3662
+      },
+      {
+        "id": 2222,
+        "name": "Spectral::Cup 2026 Round 1 (Codeforces Round 1094, Div. 1 + Div. 2)",
+        "date": "2026-04-25T17:05:00.000Z",
+        "oldRating": 1407,
+        "newRating": 1404,
+        "place": 3376
+      },
+      {
+        "id": 2226,
+        "name": "Codeforces Round 1095 (Div. 2)",
+        "date": "2026-04-28T16:50:00.000Z",
+        "oldRating": 1404,
+        "newRating": 1384,
+        "place": 3366
+      },
+      {
+        "id": 2227,
+        "name": "Codeforces Round 1096 (Div. 3)",
+        "date": "2026-04-30T17:05:00.000Z",
+        "oldRating": 1384,
+        "newRating": 1420,
+        "place": 1500
+      },
+      {
+        "id": 2224,
+        "name": "Codeforces Round 1097 (Div. 2,  Based on Zhili Cup 2026)",
+        "date": "2026-05-06T08:35:00.000Z",
+        "oldRating": 1420,
+        "newRating": 1362,
+        "place": 2482
+      },
+      {
+        "id": 2228,
+        "name": "Codeforces Round 1098 (Div. 2)",
+        "date": "2026-05-16T16:50:00.000Z",
+        "oldRating": 1362,
+        "newRating": 1456,
+        "place": 1501
+      },
+      {
+        "id": 2230,
+        "name": "Educational Codeforces Round 190 (Rated for Div. 2)",
+        "date": "2026-05-18T16:35:00.000Z",
+        "oldRating": 1456,
+        "newRating": 1452,
+        "place": 3055
+      },
+      {
+        "id": 2231,
+        "name": "Codeforces Round 1099 (Div. 2)",
+        "date": "2026-05-21T16:35:00.000Z",
+        "oldRating": 1452,
+        "newRating": 1333,
+        "place": 12306
+      },
+      {
+        "id": 2229,
+        "name": "Spectral::Cup 2026 Round 2 (Codeforces Round 1100, Div. 1 + Div. 2)",
+        "date": "2026-05-23T17:35:00.000Z",
+        "oldRating": 1333,
+        "newRating": 1293,
+        "place": 6026
+      },
+      {
+        "id": 2232,
+        "name": "Codeforces Round 1101 (Div. 2)",
+        "date": "2026-05-30T16:35:00.000Z",
+        "oldRating": 1293,
+        "newRating": 1415,
+        "place": 1472
+      },
+      {
+        "id": 2234,
+        "name": "Codeforces Round 1102 (Div. 2)",
+        "date": "2026-06-07T16:50:00.000Z",
+        "oldRating": 1415,
+        "newRating": 1534,
+        "place": 819
+      },
+      {
+        "id": 2233,
+        "name": "Educational Codeforces Round 191 (Rated for Div. 2)",
+        "date": "2026-06-09T16:35:00.000Z",
+        "oldRating": 1534,
+        "newRating": 1595,
+        "place": 1129
+      },
+      {
+        "id": 2236,
+        "name": "Codeforces Round 1103 (Div. 3)",
+        "date": "2026-06-12T17:05:00.000Z",
+        "oldRating": 1595,
+        "newRating": 1523,
+        "place": 5020
+      },
+      {
+        "id": 2237,
+        "name": "Order Capital Round 2 (Codeforces Round 1104, Div. 1 + Div. 2)",
+        "date": "2026-06-18T17:35:00.000Z",
+        "oldRating": 1523,
+        "newRating": 1505,
+        "place": 3892
+      },
+      {
+        "id": 2240,
+        "name": "Codeforces Round 1105 (Div. 2)",
+        "date": "2026-06-27T17:05:00.000Z",
+        "oldRating": 1505,
+        "newRating": 1547,
+        "place": 1376
+      },
+      {
+        "id": 2238,
+        "name": "Codeforces Round 1106 (Div. 2)",
+        "date": "2026-06-28T16:35:00.000Z",
+        "oldRating": 1547,
+        "newRating": 1499,
+        "place": 3837
+      },
+      {
+        "id": 2241,
+        "name": "Codeforces Round 1107 (Div. 3)",
+        "date": "2026-06-30T16:50:00.000Z",
+        "oldRating": 1499,
+        "newRating": 1474,
+        "place": 3173
+      },
+      {
+        "id": 2242,
+        "name": "Educational Codeforces Round 192 (Rated for Div. 2)",
+        "date": "2026-07-06T16:35:00.000Z",
+        "oldRating": 1474,
+        "newRating": 1420,
+        "place": 5564
+      },
+      {
+        "id": 2246,
+        "name": "Codeforces Round 1108 (Div. 2)",
+        "date": "2026-07-12T16:50:00.000Z",
+        "oldRating": 1420,
+        "newRating": 1510,
+        "place": 1153
+      },
+      {
+        "id": 2244,
+        "name": "Codeforces Round 1109 (Div. 3)",
+        "date": "2026-07-14T16:50:00.000Z",
+        "oldRating": 1510,
+        "newRating": 1515,
+        "place": 1844
+      },
+      {
+        "id": 2245,
+        "name": "Spectral::Cup 2026 Round 3 (Codeforces Round 1110, Div. 1 + Div. 2)",
+        "date": "2026-07-16T17:15:00.000Z",
+        "oldRating": 1515,
+        "newRating": 1504,
+        "place": 2927
+      },
+      {
+        "id": 2247,
+        "name": "Codeforces Round 1111 (Div. 2)",
+        "date": "2026-07-18T16:35:00.000Z",
+        "oldRating": 1504,
+        "newRating": 1456,
+        "place": 4072
+      },
+      {
+        "id": 2248,
+        "name": "Codeforces Round 1113 (Div. 2)",
+        "date": "2026-08-01T17:05:00.000Z",
+        "oldRating": 1456,
+        "newRating": 1378,
+        "place": 6675
+      },
+      {
+        "id": 2254,
+        "name": "Codeforces Round 1114 (Div. 3)",
+        "date": "2026-08-04T16:50:00.000Z",
+        "oldRating": 1378,
+        "newRating": 1483,
+        "place": 649
+      },
+      {
+        "id": 2252,
+        "name": "Codeforces Round 1115 (Div. 2)",
+        "date": "2026-08-06T16:35:00.000Z",
+        "oldRating": 1483,
+        "newRating": 1514,
+        "place": 2347
+      },
+      {
+        "id": 2253,
+        "name": "Educational Codeforces Round 193 (Rated for Div. 2)",
+        "date": "2026-08-07T16:35:00.000Z",
+        "oldRating": 1514,
+        "newRating": 1530,
+        "place": 1950
+      },
+      {
+        "id": 2256,
+        "name": "Codeforces Round 1116 (Div. 2)",
+        "date": "2026-08-09T17:05:00.000Z",
+        "oldRating": 1530,
+        "newRating": 1473,
+        "place": 4289
+      },
+      {
+        "id": 2257,
+        "name": "Codeforces Round 1117 (Div. 2)",
+        "date": "2026-08-17T16:35:00.000Z",
+        "oldRating": 1473,
+        "newRating": 1581,
+        "place": 689
+      },
+      {
+        "id": 2258,
+        "name": "Codeforces Round 1118 (Div. 2)",
+        "date": "2026-08-29T16:35:00.000Z",
+        "oldRating": 1581,
+        "newRating": 1646,
+        "place": 904
+      },
+      {
+        "id": 2263,
+        "name": "Codeforces Round 1120 (Div. 2)",
+        "date": "2026-09-12T17:35:00.000Z",
+        "oldRating": 1646,
+        "newRating": 1533,
+        "place": 5769
+      },
+      {
+        "id": 2266,
+        "name": "Codeforces Round 1122 (Div. 3)",
+        "date": "2026-09-21T17:05:00.000Z",
+        "oldRating": 1533,
+        "newRating": 1574,
+        "place": 844
+      },
+      {
+        "id": 2267,
+        "name": "Codeforces Round 1123 (Div. 2)",
+        "date": "2026-09-25T16:50:00.000Z",
+        "oldRating": 1574,
+        "newRating": 1567,
+        "place": 2114
+      },
+      {
+        "id": 2269,
+        "name": "Codeforces Round 1124 (Div. 2)",
+        "date": "2026-09-26T17:05:00.000Z",
+        "oldRating": 1567,
+        "newRating": 1481,
+        "place": 4627
+      },
+      {
+        "id": 2275,
+        "name": "Codeforces Round 1125 (Div. 3)",
+        "date": "2026-10-07T17:15:00.000Z",
+        "oldRating": 1481,
+        "newRating": 1565,
+        "place": 414
+      },
+      {
+        "id": 2271,
+        "name": "DeepInfra Round 1 (Codeforces Round 1126, Div. 1 + Div. 2)",
+        "date": "2026-10-10T18:05:00.000Z",
+        "oldRating": 1565,
+        "newRating": 1687,
+        "place": 607
+      },
+      {
+        "id": 2276,
+        "name": "Educational Codeforces Round 195 (Rated for Div. 2)",
+        "date": "2026-10-14T16:35:00.000Z",
+        "oldRating": 1687,
+        "newRating": 1691,
+        "place": 1130
+      },
+      {
+        "id": 2261,
+        "name": "WorldQuant Round 1 (Codeforces Round 1128, Div. 1 + Div. 2)",
+        "date": "2026-10-17T17:35:00.000Z",
+        "oldRating": 1691,
+        "newRating": 1786,
+        "place": 518
+      },
+      {
+        "id": 2272,
+        "name": "Codeforces Round 1130 (Div. 2)",
+        "date": "2026-10-26T16:50:00.000Z",
+        "oldRating": 1786,
+        "newRating": 1765,
+        "place": 1038
+      },
+      {
+        "id": 2283,
+        "name": "Educational Codeforces Round 196 (Rated for Div. 2)",
+        "date": "2026-11-04T16:45:00.000Z",
+        "oldRating": 1765,
+        "newRating": 1756,
+        "place": 875
+      },
+      {
+        "id": 2284,
+        "name": "Codeforces Round 1132 (Div. 2)",
+        "date": "2026-11-06T16:50:00.000Z",
+        "oldRating": 1756,
+        "newRating": 1809,
+        "place": 334
+      },
+      {
+        "id": 2285,
+        "name": "Codeforces Round 1135 (Div. 2)",
+        "date": "2026-11-15T16:35:00.000Z",
+        "oldRating": 1809,
+        "newRating": 1779,
+        "place": 890
+      },
+      {
+        "id": 2288,
+        "name": "Codeforces Round 1136 (Div. 2)",
+        "date": "2026-11-21T16:35:00.000Z",
+        "oldRating": 1779,
+        "newRating": 1878,
+        "place": 86
+      },
+      {
+        "id": 2294,
+        "name": "Codeforces Round 1139 (Div. 2)",
+        "date": "2026-12-05T16:35:00.000Z",
+        "oldRating": 1878,
+        "newRating": 1910,
+        "place": 255
+      },
+      {
+        "id": 2293,
+        "name": "Educational Codeforces Round 197 (Rated for Div. 2)",
+        "date": "2026-12-14T16:35:00.000Z",
+        "oldRating": 1910,
+        "newRating": 1810,
+        "place": 2063
+      },
+      {
+        "id": 2297,
+        "name": "Codeforces Round 1141 (Div. 2)",
+        "date": "2026-12-15T16:35:00.000Z",
+        "oldRating": 1810,
+        "newRating": 1810,
+        "place": 664
+      }
+    ]
+  },
+  "atcoder": {
+    "handle": "friedturtleee",
+    "rating": 1628,
+    "maxRating": 1628,
+    "contests": [
+      {
+        "id": "abc422",
+        "name": "AtCoder Beginner Contest 422",
+        "date": "2025-09-07T05:50:00.000Z",
+        "oldRating": 0,
+        "newRating": 4,
+        "place": 5339,
+        "performance": -248
+      },
+      {
+        "id": "abc423",
+        "name": "AtCoder Beginner Contest 423",
+        "date": "2025-09-14T13:40:00.000Z",
+        "oldRating": 4,
+        "newRating": 46,
+        "place": 4674,
+        "performance": 608
+      },
+      {
+        "id": "abc424",
+        "name": "AtCoder Beginner Contest 424",
+        "date": "2025-09-20T13:40:00.000Z",
+        "oldRating": 46,
+        "newRating": 147,
+        "place": 3021,
+        "performance": 893
+      },
+      {
+        "id": "abc435",
+        "name": "AtCoder Beginner Contest 435",
+        "date": "2025-12-06T13:40:00.000Z",
+        "oldRating": 147,
+        "newRating": 261,
+        "place": 3887,
+        "performance": 890
+      },
+      {
+        "id": "abc436",
+        "name": "AtCoder Beginner Contest 436",
+        "date": "2025-12-13T13:40:00.000Z",
+        "oldRating": 261,
+        "newRating": 426,
+        "place": 3051,
+        "performance": 1074
+      },
+      {
+        "id": "abc437",
+        "name": "UNIQUE VISION Programming Contest 2025 Christmas (AtCoder Beginner Contest 437)",
+        "date": "2025-12-20T13:40:00.000Z",
+        "oldRating": 426,
+        "newRating": 517,
+        "place": 3814,
+        "performance": 918
+      },
+      {
+        "id": "abc438",
+        "name": "AtCoder Beginner Contest 438",
+        "date": "2025-12-27T13:40:00.000Z",
+        "oldRating": 517,
+        "newRating": 576,
+        "place": 4073,
+        "performance": 878
+      },
+      {
+        "id": "abc439",
+        "name": "AtCoder Beginner Contest 439",
+        "date": "2026-01-03T13:40:00.000Z",
+        "oldRating": 576,
+        "newRating": 714,
+        "place": 1791,
+        "performance": 1313
+      },
+      {
+        "id": "abc440",
+        "name": "AtCoder Beginner Contest 440",
+        "date": "2026-01-10T13:40:00.000Z",
+        "oldRating": 714,
+        "newRating": 801,
+        "place": 2355,
+        "performance": 1240
+      },
+      {
+        "id": "abc441",
+        "name": "AtCoder Beginner Contest 441 (Promotion of Engineer Guild Fes)",
+        "date": "2026-01-17T13:40:00.000Z",
+        "oldRating": 801,
+        "newRating": 829,
+        "place": 3651,
+        "performance": 1011
+      },
+      {
+        "id": "abc442",
+        "name": "JPRS Programming Contest 2026#1 (AtCoder Beginner Contest 442)",
+        "date": "2026-01-24T13:40:00.000Z",
+        "oldRating": 829,
+        "newRating": 828,
+        "place": 4358,
+        "performance": 834
+      },
+      {
+        "id": "abc443",
+        "name": "Denso Create Programming Contest 2026（AtCoder Beginner Contest 443）",
+        "date": "2026-01-31T13:40:00.000Z",
+        "oldRating": 828,
+        "newRating": 857,
+        "place": 3182,
+        "performance": 1053
+      },
+      {
+        "id": "abc444",
+        "name": "AtCoder Beginner Contest 444",
+        "date": "2026-02-07T13:40:00.000Z",
+        "oldRating": 857,
+        "newRating": 915,
+        "place": 2509,
+        "performance": 1266
+      },
+      {
+        "id": "abc445",
+        "name": "AtCoder Beginner Contest 445",
+        "date": "2026-02-14T13:40:00.000Z",
+        "oldRating": 915,
+        "newRating": 960,
+        "place": 2205,
+        "performance": 1255
+      },
+      {
+        "id": "abc446",
+        "name": "AtCoder Beginner Contest 446",
+        "date": "2026-02-21T13:40:00.000Z",
+        "oldRating": 960,
+        "newRating": 969,
+        "place": 2876,
+        "performance": 1036
+      },
+      {
+        "id": "abc448",
+        "name": "AtCoder Beginner Contest 448",
+        "date": "2026-03-07T13:40:00.000Z",
+        "oldRating": 969,
+        "newRating": 934,
+        "place": 5818,
+        "performance": 635
+      },
+      {
+        "id": "abc449",
+        "name": "AtCoder Beginner Contest 449",
+        "date": "2026-03-14T13:40:00.000Z",
+        "oldRating": 934,
+        "newRating": 940,
+        "place": 3887,
+        "performance": 989
+      },
+      {
+        "id": "abc450",
+        "name": "AtCoder Beginner Contest 450",
+        "date": "2026-03-21T13:40:00.000Z",
+        "oldRating": 940,
+        "newRating": 950,
+        "place": 3721,
+        "performance": 1029
+      },
+      {
+        "id": "abc452",
+        "name": "AtCoder Beginner Contest 452",
+        "date": "2026-04-04T13:40:00.000Z",
+        "oldRating": 950,
+        "newRating": 955,
+        "place": 4016,
+        "performance": 993
+      },
+      {
+        "id": "abc453",
+        "name": "AtCoder Beginner Contest 453",
+        "date": "2026-04-11T13:40:00.000Z",
+        "oldRating": 955,
+        "newRating": 978,
+        "place": 3015,
+        "performance": 1157
+      },
+      {
+        "id": "abc454",
+        "name": "Keysight Technologies Programming Contest（AtCoder Beginner Contest 454）",
+        "date": "2026-04-18T13:40:00.000Z",
+        "oldRating": 978,
+        "newRating": 1032,
+        "place": 1680,
+        "performance": 1397
+      },
+      {
+        "id": "abc455",
+        "name": "Ｓｋｙ Inc, Programming Contest 2026 (AtCoder Beginner Contest 455)",
+        "date": "2026-04-25T13:40:00.000Z",
+        "oldRating": 1032,
+        "newRating": 1060,
+        "place": 2186,
+        "performance": 1274
+      },
+      {
+        "id": "abc456",
+        "name": "AtCoder Beginner Contest 456",
+        "date": "2026-05-02T13:40:00.000Z",
+        "oldRating": 1060,
+        "newRating": 1087,
+        "place": 2249,
+        "performance": 1288
+      },
+      {
+        "id": "abc457",
+        "name": "Polaris.AI Programming Contest 2026（AtCoder Beginner Contest 457）",
+        "date": "2026-05-09T13:40:00.000Z",
+        "oldRating": 1087,
+        "newRating": 1107,
+        "place": 2292,
+        "performance": 1265
+      },
+      {
+        "id": "arc219",
+        "name": "AtCoder Regular Contest-- 219",
+        "date": "2026-05-10T14:00:00.000Z",
+        "oldRating": 1107,
+        "newRating": 1073,
+        "place": 1374,
+        "performance": 740
+      },
+      {
+        "id": "abc458",
+        "name": "SMBC Programming Contest #1 (AtCoder Beginner Contest 458)",
+        "date": "2026-05-16T13:40:00.000Z",
+        "oldRating": 1073,
+        "newRating": 1099,
+        "place": 2364,
+        "performance": 1303
+      },
+      {
+        "id": "abc460",
+        "name": "AtCoder Beginner Contest 460",
+        "date": "2026-05-30T13:40:00.000Z",
+        "oldRating": 1099,
+        "newRating": 1132,
+        "place": 2097,
+        "performance": 1378
+      },
+      {
+        "id": "abc461",
+        "name": "AtCoder Beginner Contest 461",
+        "date": "2026-06-06T13:40:00.000Z",
+        "oldRating": 1132,
+        "newRating": 1145,
+        "place": 2741,
+        "performance": 1257
+      },
+      {
+        "id": "abc462",
+        "name": "CodeQUEEN 2026 -qual- (AtCoder Beginner Contest 462)",
+        "date": "2026-06-13T13:40:00.000Z",
+        "oldRating": 1145,
+        "newRating": 1152,
+        "place": 2760,
+        "performance": 1210
+      },
+      {
+        "id": "abc463",
+        "name": "AtCoder Beginner Contest 463",
+        "date": "2026-06-20T13:40:00.000Z",
+        "oldRating": 1152,
+        "newRating": 1199,
+        "place": 1378,
+        "performance": 1545
+      },
+      {
+        "id": "abc464",
+        "name": "Japanese Student Championship 2026 -Advance- Qualification (AtCoder Beginner Contest 464)",
+        "date": "2026-06-27T13:40:00.000Z",
+        "oldRating": 1199,
+        "newRating": 1235,
+        "place": 1327,
+        "performance": 1509
+      },
+      {
+        "id": "arc223",
+        "name": "AtCoder Regular Contest 223",
+        "date": "2026-06-28T14:00:00.000Z",
+        "oldRating": 1235,
+        "newRating": 1223,
+        "place": 902,
+        "performance": 1109
+      },
+      {
+        "id": "abc465",
+        "name": "AtCoder Beginner Contest 465",
+        "date": "2026-07-04T13:40:00.000Z",
+        "oldRating": 1223,
+        "newRating": 1246,
+        "place": 1838,
+        "performance": 1433
+      },
+      {
+        "id": "abc466",
+        "name": "AtCoder Beginner Contest 466",
+        "date": "2026-07-11T13:40:00.000Z",
+        "oldRating": 1246,
+        "newRating": 1244,
+        "place": 2849,
+        "performance": 1227
+      },
+      {
+        "id": "arc224",
+        "name": "AtCoder Regular Contest-- 224",
+        "date": "2026-07-12T14:00:00.000Z",
+        "oldRating": 1244,
+        "newRating": 1314,
+        "place": 568,
+        "performance": 1797
+      },
+      {
+        "id": "abc467",
+        "name": "AtCoder Beginner Contest 467",
+        "date": "2026-07-18T13:40:00.000Z",
+        "oldRating": 1314,
+        "newRating": 1318,
+        "place": 2187,
+        "performance": 1349
+      },
+      {
+        "id": "arc225",
+        "name": "AtCoder Regular Contest 225",
+        "date": "2026-07-19T14:00:00.000Z",
+        "oldRating": 1318,
+        "newRating": 1360,
+        "place": 594,
+        "performance": 1678
+      },
+      {
+        "id": "abc468",
+        "name": "AtCoder Beginner Contest 468",
+        "date": "2026-07-25T13:40:00.000Z",
+        "oldRating": 1360,
+        "newRating": 1340,
+        "place": 3489,
+        "performance": 1144
+      },
+      {
+        "id": "abc469",
+        "name": "AtCoder Beginner Contest 469",
+        "date": "2026-08-01T13:40:00.000Z",
+        "oldRating": 1340,
+        "newRating": 1333,
+        "place": 2511,
+        "performance": 1271
+      },
+      {
+        "id": "abc470",
+        "name": "JPRS Programming Contest 2026#2 (AtCoder Beginner Contest 470)",
+        "date": "2026-08-08T13:40:00.000Z",
+        "oldRating": 1333,
+        "newRating": 1382,
+        "place": 830,
+        "performance": 1748
+      },
+      {
+        "id": "arc226",
+        "name": "UNIQUE VISION Programming Contest 2026 Summer (AtCoder Regular Contest 226)",
+        "date": "2026-08-09T14:00:00.000Z",
+        "oldRating": 1382,
+        "newRating": 1462,
+        "place": 320,
+        "performance": 1998
+      },
+      {
+        "id": "abc472",
+        "name": "AtCoder Beginner Contest 472",
+        "date": "2026-08-22T13:40:00.000Z",
+        "oldRating": 1462,
+        "newRating": 1453,
+        "place": 2040,
+        "performance": 1373
+      },
+      {
+        "id": "abc473",
+        "name": "AtCoder Beginner Contest 473",
+        "date": "2026-08-29T13:40:00.000Z",
+        "oldRating": 1453,
+        "newRating": 1460,
+        "place": 1485,
+        "performance": 1522
+      },
+      {
+        "id": "abc474",
+        "name": "AtCoder Beginner Contest 474",
+        "date": "2026-09-06T05:50:00.000Z",
+        "oldRating": 1460,
+        "newRating": 1596,
+        "place": 79,
+        "performance": 2390
+      },
+      {
+        "id": "abc475",
+        "name": "AtCoder Beginner Contest 475",
+        "date": "2026-09-12T13:40:00.000Z",
+        "oldRating": 1596,
+        "newRating": 1592,
+        "place": 1345,
+        "performance": 1553
+      },
+      {
+        "id": "abc476",
+        "name": "JIJ Programming Contest 2026（AtCoder Beginner Contest 476）",
+        "date": "2026-09-19T13:40:00.000Z",
+        "oldRating": 1592,
+        "newRating": 1580,
+        "place": 1335,
+        "performance": 1470
+      },
+      {
+        "id": "abc477",
+        "name": "UNICORNProgramming Contest2026(AtCoder Beginner Contest 477)",
+        "date": "2026-09-26T13:40:00.000Z",
+        "oldRating": 1580,
+        "newRating": 1556,
+        "place": 2173,
+        "performance": 1321
+      },
+      {
+        "id": "abc478",
+        "name": "AtCoder Beginner Contest 478",
+        "date": "2026-10-03T13:40:00.000Z",
+        "oldRating": 1556,
+        "newRating": 1532,
+        "place": 2424,
+        "performance": 1288
+      },
+      {
+        "id": "arc231",
+        "name": "AtCoder Regular Contest 231",
+        "date": "2026-10-04T14:00:00.000Z",
+        "oldRating": 1532,
+        "newRating": 1610,
+        "place": 296,
+        "performance": 2141
+      },
+      {
+        "id": "abc479",
+        "name": "AtCoder Beginner Contest 479",
+        "date": "2026-10-11T13:40:00.000Z",
+        "oldRating": 1610,
+        "newRating": 1570,
+        "place": 2638,
+        "performance": 1130
+      },
+      {
+        "id": "abc481",
+        "name": "SMBC Programming Contest #2 (AtCoder Beginner Contest 481）",
+        "date": "2026-10-24T13:40:00.000Z",
+        "oldRating": 1570,
+        "newRating": 1591,
+        "place": 668,
+        "performance": 1770
+      },
+      {
+        "id": "abc482",
+        "name": "AtCoder Beginner Contest 482",
+        "date": "2026-10-31T13:40:00.000Z",
+        "oldRating": 1591,
+        "newRating": 1625,
+        "place": 373,
+        "performance": 1887
+      },
+      {
+        "id": "abc483",
+        "name": "AtCoder Beginner Contest 483",
+        "date": "2026-11-07T13:40:00.000Z",
+        "oldRating": 1625,
+        "newRating": 1605,
+        "place": 1619,
+        "performance": 1411
+      },
+      {
+        "id": "abc484",
+        "name": "AtCoder Beginner Contest 484",
+        "date": "2026-11-14T13:40:00.000Z",
+        "oldRating": 1605,
+        "newRating": 1607,
+        "place": 1049,
+        "performance": 1623
+      },
+      {
+        "id": "abc485",
+        "name": "AtCoder Beginner Contest 485",
+        "date": "2026-11-21T13:40:00.000Z",
+        "oldRating": 1607,
+        "newRating": 1613,
+        "place": 943,
+        "performance": 1665
+      },
+      {
+        "id": "abc486",
+        "name": "AtCoder Beginner Contest 486",
+        "date": "2026-11-28T13:40:00.000Z",
+        "oldRating": 1613,
+        "newRating": 1613,
+        "place": 892,
+        "performance": 1614
+      },
+      {
+        "id": "abc487",
+        "name": "AtCoder Beginner Contest 487",
+        "date": "2026-12-05T13:40:00.000Z",
+        "oldRating": 1613,
+        "newRating": 1599,
+        "place": 1438,
+        "performance": 1460
+      },
+      {
+        "id": "abc489",
+        "name": "UNIQUE VISION Programming Contest 2026 Christmas (AtCoder Beginner Contest 489)",
+        "date": "2026-12-20T13:40:00.000Z",
+        "oldRating": 1599,
+        "newRating": 1628,
+        "place": 408,
+        "performance": 1866
+      }
+    ]
+  },
+  "atcoderHeuristic": null
+}

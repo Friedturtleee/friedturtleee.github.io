@@ -1,0 +1,28 @@
+---
+// 首頁的 Blogs 區塊：最新三篇＋前往 /blog/ 的連結
+import Section from './Section.astro';
+import PostList from './PostList.astro';
+import { getPosts } from '../lib/blog';
+
+const all = await getPosts();
+const latest = all.slice(0, 3);
+---
+
+<Section id="blogs" title="Blogs">
+  <PostList posts={latest} />
+  <p class="more" data-reveal>
+    <a class="text-link" href="/blog/">
+      <span>所有文章（{all.length}）</span>
+    </a>
+  </p>
+</Section>
+
+<style>
+  .more {
+    margin-top: var(--s-6);
+  }
+
+  .more .text-link {
+    font-size: var(--fs-body);
+  }
+</style>

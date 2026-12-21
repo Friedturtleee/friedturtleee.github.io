@@ -1,0 +1,79 @@
+---
+import Section from './Section.astro';
+import { profile } from '../lib/data';
+
+const paragraphs = (profile.about ?? '')
+  .trim()
+  .split(/\n\s*\n/)
+  .map((p) => p.trim())
+  .filter(Boolean);
+const skills = profile.skills ?? [];
+---
+
+<Section id="about" title="關於">
+  <div class="about">
+    {paragraphs.length > 0 && (
+      <div class="about-text" data-reveal>
+        {paragraphs.map((p) => (
+          <p>{p}</p>
+        ))}
+      </div>
+    )}
+
+    {
+      skills.length > 0 && (
+        <div class="skills" data-reveal>
+          <h3 class="skills-title">常用的語言與工具</h3>
+          <ul class="skills-list">
+            {skills.map((s) => (
+              <li>{s}</li>
+            ))}
+          </ul>
+        </div>
+      )
+    }
+  </div>
+</Section>
+
+<style>
+  .about {
+    display: grid;
+    gap: var(--s-6);
+  }
+
+  .about-text {
+    display: grid;
+    gap: var(--s-4);
+  }
+
+  .about-text p {
+    white-space: pre-line;
+  }
+
+  .skills-title {
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    font-weight: 400;
+  }
+
+  .skills-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-5);
+    margin-top: var(--s-2);
+    color: var(--c-text);
+  }
+
+  .skills-list li {
+    transition:
+      color 260ms ease,
+      transform 360ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  @media (hover: hover) {
+    .skills-list li:hover {
+      color: var(--c-accent);
+      transform: translateY(-3px);
+    }
+  }
+</style>

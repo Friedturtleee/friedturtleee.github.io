@@ -1,0 +1,402 @@
+/* 全站 token 與基礎樣式。數值來源：DESIGN.md。元件請使用變數，不要寫死色碼。 */
+
+:root {
+  color-scheme: dark;
+
+  /* 顏色 */
+  --c-bg: #000000;
+  --c-raised: #0f0f0f;
+  --c-line: #262626;
+  --c-line-strong: #3d3d3d;
+  --c-text: #ffffff;
+  --c-text-2: #c4c4c4;
+  --c-text-3: #9c9c9c;
+  --c-grid: rgb(255 255 255 / 0.08);
+  --c-grid-strong: rgb(255 255 255 / 0.18);
+  /* 強調色：目前段位色（Layout 依 rating 設定 --accent-d / --accent-l），沒有就用白色 */
+  --c-accent: var(--accent-d, var(--c-text));
+
+  /* 字體 */
+  --f-sans: 'Noto Sans TC Variable', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+  --f-mono: 'JetBrains Mono', 'Noto Sans TC Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --fs-display: clamp(2.5rem, 8vw, 5.5rem);
+  --fs-h2: 2.25rem;
+  --fs-h3: 1.25rem;
+  --fs-body: 1.0625rem;
+  --fs-small: 0.9375rem;
+
+  /* 間距（4px 基礎） */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --s-9: 96px;
+  --s-10: 128px;
+
+  /* 單欄閱讀寬度：全站（導覽、內容、頁尾）都對齊這一欄 */
+  --content-max: 1000px;
+  --gutter: 24px;
+  --section-gap: 80px;
+  --nav-h: 56px;
+
+  /* 形狀 */
+  --r-sm: 4px;
+  --r-md: 8px;
+
+  /* 動態 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-med: 240ms;
+  --dur-reveal: 520ms;
+}
+
+/* 淺色主題：只換顏色 token，版面與字級不變 */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --c-bg: #ffffff;
+  --c-raised: #f3f3f3;
+  --c-line: #e4e4e4;
+  --c-line-strong: #c9c9c9;
+  --c-text: #111111;
+  --c-text-2: #3d3d3d;
+  --c-text-3: #6b6b6b;
+  --c-grid: rgb(0 0 0 / 0.07);
+  --c-grid-strong: rgb(0 0 0 / 0.16);
+  --c-accent: var(--accent-l, var(--c-text));
+}
+
+@media (max-width: 720px) {
+  :root {
+    --gutter: 20px;
+    --section-gap: 64px;
+    --fs-h2: 1.75rem;
+    --fs-h3: 1.125rem;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* 背景畫在 html 上，body 透明，滑鼠流體效果（z-index: -1）才能出現在內容後方 */
+  background: var(--c-bg);
+  scroll-behavior: smooth;
+  /* 隱藏右側捲軸（仍可捲動） */
+  scrollbar-width: none;
+  scroll-padding-top: calc(var(--nav-h) + var(--s-5));
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 平滑捲動由 SmoothScroll 元件接手時，關掉 CSS 的 smooth，避免兩者疊加 */
+html.smooth-scroll {
+  scroll-behavior: auto;
+}
+
+html::-webkit-scrollbar {
+  display: none;
+}
+
+/* 手機：點擊時不要閃灰色方塊、取消雙擊縮放的延遲 */
+a,
+button,
+summary {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* 關閉文字選取；輸入框與文章裡的程式碼除外（搜尋要能打字、程式碼要能選取複製） */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+.prose pre,
+.prose code {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--c-text-2);
+  font-family: var(--f-sans);
+  font-size: var(--fs-body);
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  color: var(--c-text);
+  font-weight: 600;
+}
+
+h2 {
+  font-size: var(--fs-h2);
+  line-height: 1.4;
+}
+
+h3 {
+  font-size: var(--fs-h3);
+  line-height: 1.5;
+}
+
+p {
+  margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: var(--c-text);
+  text-decoration: underline;
+  text-decoration-color: var(--c-line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color var(--dur-fast) ease;
+}
+
+a:hover {
+  text-decoration-color: var(--c-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-text);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--c-accent) 38%, transparent);
+  color: var(--c-text);
+}
+
+/* 段位色：元件用 rankVars() 帶入 --rc（深色）與 --rc-l（淺色） */
+.rank-color {
+  color: var(--rc);
+}
+
+:root[data-theme='light'] .rank-color {
+  color: var(--rc-l);
+}
+
+.mono {
+  font-family: var(--f-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.container {
+  width: 100%;
+  max-width: calc(var(--content-max) + var(--gutter) * 2);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* 「跳到主要內容」：只有用鍵盤 Tab 時才出現 */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: var(--s-4);
+  z-index: 100;
+  padding: var(--s-2) var(--s-3);
+  background: var(--c-text);
+  color: var(--c-bg);
+  text-decoration: none;
+  border-radius: var(--r-sm);
+}
+
+.skip-link:focus {
+  top: var(--s-3);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 共用元件：純文字連結列（取代外框按鈕） */
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--c-text);
+  font-size: var(--fs-small);
+  text-decoration: none;
+}
+
+/* 底線：灰色底線上，滑鼠移上時一條實色線由左長到右 */
+.text-link span {
+  padding-bottom: 2px;
+  background:
+    linear-gradient(var(--c-accent), var(--c-accent)) 0 100% / 0% 1px no-repeat,
+    linear-gradient(var(--c-line-strong), var(--c-line-strong)) 0 100% / 100% 1px no-repeat;
+  transition: background-size 420ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.text-link:hover span {
+  background-size:
+    100% 1px,
+    100% 1px;
+}
+
+/* 主題切換：支援 View Transitions 的瀏覽器由切換按鈕位置畫圓擴散（動畫在 ThemeToggle 的 script） */
+html.theme-vt::view-transition-old(root),
+html.theme-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* 換頁（首頁 ⇄ Blogs ⇄ 文章）：舊頁面淡出上移、新頁面淡入，導覽列保持不動。
+   只在支援跨頁 View Transitions 的瀏覽器（Chrome、Edge）且沒有設定減少動態效果時 */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  html:not(.theme-vt) .nav {
+    view-transition-name: site-nav;
+  }
+
+  html:not(.theme-vt)::view-transition-old(root) {
+    animation: page-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+  }
+
+  html:not(.theme-vt)::view-transition-new(root) {
+    animation: page-in 520ms cubic-bezier(0.19, 1, 0.22, 1) 80ms both;
+  }
+
+  @keyframes page-out {
+    to {
+      opacity: 0;
+      transform: translateY(-12px);
+      filter: blur(4px);
+    }
+  }
+
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+      filter: blur(4px);
+    }
+  }
+}
+
+/* 捲動淡入：只有 html.motion（JS 已啟用且沒有設定減少動態效果）時才先隱藏 */
+html.motion [data-reveal] {
+  opacity: 0;
+  transform: translateY(18px);
+  filter: blur(6px);
+}
+
+html.motion [data-reveal].is-visible {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  transition:
+    opacity var(--dur-reveal) var(--ease-out) var(--reveal-delay, 0ms),
+    transform calc(var(--dur-reveal) + 160ms) cubic-bezier(0.19, 1, 0.22, 1) var(--reveal-delay, 0ms),
+    filter var(--dur-reveal) var(--ease-out) var(--reveal-delay, 0ms);
+}
+
+/* 磁吸：滑鼠靠近時元件微微跟著移動（位置由 Layout 的 script 設定） */
+/* 進場結束後不再有 transition，離開效果（inline style）才會即時跟著捲動 */
+html.motion [data-reveal].is-settled {
+  transition: none;
+}
+
+/* 元件若有自己的 transition，把 var(--magnet-t) 加進清單即可 */
+[data-magnetic] {
+  --magnet-t: transform 460ms cubic-bezier(0.19, 1, 0.22, 1), scale 180ms cubic-bezier(0.19, 1, 0.22, 1);
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition: var(--magnet-t);
+}
+
+[data-magnetic].is-magnet {
+  --magnet-t: transform 160ms cubic-bezier(0.19, 1, 0.22, 1), scale 180ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+/* 按下去的回饋 */
+[data-magnetic]:active {
+  scale: 0.94;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* 文章內的程式碼區塊：底色用網站自己的 token，淺色主題換成淺色配色 */
+.astro-code {
+  background-color: var(--c-raised) !important;
+}
+
+:root[data-theme='light'] .astro-code,
+:root[data-theme='light'] .astro-code span {
+  color: var(--shiki-light) !important;
+}
+
+/* 列印／存成 PDF：拿掉背景特效與浮動元件，白底黑字 */
+@media print {
+  .fluid,
+  .nav,
+  .to-top-fab {
+    display: none !important;
+  }
+
+  :root,
+  :root[data-theme='light'] {
+    --c-bg: #ffffff;
+    --c-text: #000000;
+    --c-text-2: #222222;
+    --c-text-3: #555555;
+  }
+
+  html.motion [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}

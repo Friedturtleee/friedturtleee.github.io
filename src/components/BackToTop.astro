@@ -1,0 +1,76 @@
+---
+// 右下角的回到頂端按鈕：捲過約一個畫面高度後淡入，回到上方時淡出。
+import Icon from './Icon.astro';
+---
+
+<nav aria-label="頁面捷徑">
+  <a class="to-top-fab" href="#top" data-to-top data-magnetic aria-label="回到頂端">
+    <Icon name="arrow-up" size={18} />
+  </a>
+</nav>
+
+<script>
+  const btn = document.querySelector<HTMLElement>('[data-to-top]');
+  if (btn) {
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const doc = document.documentElement;
+      const show = window.scrollY > window.innerHeight * 0.9;
+      // 捲到最底時頁尾已有「回到頂端」，這裡就收起來
+      const atBottom = window.innerHeight + window.scrollY >= doc.scrollHeight - 120;
+      btn.classList.toggle('is-on', show && !atBottom);
+    };
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(update);
+        }
+      },
+      { passive: true },
+    );
+    update();
+  }
+</script>
+
+<style>
+  .to-top-fab {
+    position: fixed;
+    right: max(var(--gutter), env(safe-area-inset-right));
+    bottom: max(var(--gutter), env(safe-area-inset-bottom));
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--c-bg) 70%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: var(--c-text-2);
+    text-decoration: none;
+    opacity: 0;
+    translate: 0 12px;
+    pointer-events: none;
+    transition:
+      opacity 320ms ease,
+      translate 420ms cubic-bezier(0.19, 1, 0.22, 1),
+      color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease,
+      var(--magnet-t, transform 0s);
+  }
+
+  .to-top-fab:global(.is-on) {
+    opacity: 1;
+    translate: 0 0;
+    pointer-events: auto;
+  }
+
+  .to-top-fab:hover {
+    border-color: var(--c-text-3);
+    color: var(--c-text);
+  }
+</style>

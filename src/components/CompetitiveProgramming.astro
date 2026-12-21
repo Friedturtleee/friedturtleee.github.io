@@ -1,0 +1,140 @@
+---
+// 競程區塊：Codeforces 與 AtCoder 左右並排，各自顯示三個數字與 rating 走勢圖。
+import Section from './Section.astro';
+import RatingStats from './RatingStats.astro';
+import RatingChart from './RatingChart.astro';
+import Icon from './Icon.astro';
+import { profile, ratings } from '../lib/data';
+import type { Platform, PlatformRating, RatingsData } from '../lib/types';
+
+interface Props {
+  data?: RatingsData;
+  /** 同一頁出現多次時用來區分 id */
+  idPrefix?: string;
+}
+
+const { data = ratings, idPrefix = 'cp' } = Astro.props;
+
+const NAMES: Record<Platform, string> = {
+  codeforces: 'Codeforces',
+  atcoder: 'AtCoder',
+  atcoderHeuristic: 'AtCoder Heuristic',
+};
+
+const cfHandle = profile.handles.codeforces;
+const acHandle = profile.handles.atcoder;
+const PROFILE_URL: Record<Platform, string | undefined> = {
+  codeforces: cfHandle && `https://codeforces.com/profile/${cfHandle}`,
+  atcoder: acHandle && `https://atcoder.jp/users/${acHandle}`,
+  atcoderHeuristic: acHandle && `https://atcoder.jp/users/${acHandle}?contestType=heuristic`,
+};
+
+const items: { platform: Platform; data: PlatformRating | null }[] = [
+  { platform: 'codeforces', data: data.codeforces },
+  { platform: 'atcoder', data: data.atcoder },
+];
+if (data.atcoderHeuristic) {
+  items.push({ platform: 'atcoderHeuristic', data: data.atcoderHeuristic });
+}
+---
+
+<Section id="cp" title="Rating">
+  <div class="platforms">
+    {
+      items.map((it) => (
+        <article class="platform" aria-labelledby={`${idPrefix}-${it.platform}-name`} data-reveal>
+          <header class="platform-head">
+            <h3 id={`${idPrefix}-${it.platform}-name`} class="mono">{NAMES[it.platform]}</h3>
+            {PROFILE_URL[it.platform] && (
+              <a
+                class="profile-btn"
+                data-magnetic
+                href={PROFILE_URL[it.platform]}
+                target="_blank"
+                rel="noopener"
+                aria-label={`${NAMES[it.platform]} Profile（開新分頁）`}
+              >
+                Profile
+                <Icon name="external" size={13} />
+              </a>
+            )}
+          </header>
+          <RatingStats platform={it.platform} data={it.data} />
+          {it.data && it.data.contests.length > 0 ? (
+            <RatingChart platform={it.platform} data={it.data} id={`${idPrefix}-chart-${it.platform}`} />
+          ) : (
+            <p class="empty">{it.data ? '還沒有參加過 rated 比賽。' : '尚未取得資料，GitHub Actions 第一次執行後就會出現。'}</p>
+          )}
+        </article>
+      ))
+    }
+  </div>
+</Section>
+
+<style>
+  .platforms {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: var(--s-8) var(--s-7);
+  }
+
+  .platform {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+    min-width: 0;
+  }
+
+  .platform-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+  }
+
+  .platform h3 {
+    color: var(--c-text);
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  /* 右上角的小按鈕：連到該平台的個人頁面 */
+  .profile-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 12px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 999px;
+    color: var(--c-text-2);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    text-decoration: none;
+    transition:
+      color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease,
+      background-color var(--dur-fast) ease,
+      var(--magnet-t, transform 0s);
+  }
+
+  .profile-btn:hover {
+    border-color: var(--c-text-3);
+    background: var(--c-raised);
+    color: var(--c-text);
+  }
+
+  .profile-btn :global(svg) {
+    transition: transform 220ms var(--ease-out);
+  }
+
+  .profile-btn:hover :global(svg) {
+    transform: translate(1.5px, -1.5px);
+  }
+
+  .empty {
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    line-height: 1.6;
+  }
+</style>

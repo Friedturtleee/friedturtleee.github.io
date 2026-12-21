@@ -1,0 +1,548 @@
+---
+import { render } from 'astro:content';
+import Layout from '../../layouts/Layout.astro';
+import Nav from '../../components/Nav.astro';
+import PageTitle from '../../components/PageTitle.astro';
+import Footer from '../../components/Footer.astro';
+import BackToTop from '../../components/BackToTop.astro';
+import Icon from '../../components/Icon.astro';
+import { formatDate, profile } from '../../lib/data';
+import { getPosts, postUrl, readingMinutes, type Post } from '../../lib/blog';
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post, i) => ({
+    params: { slug: post.id },
+    // 列表是新到舊：上一篇（較新）在 i-1，下一篇（較舊）在 i+1
+    props: { post, newer: posts[i - 1] ?? null, older: posts[i + 1] ?? null },
+  }));
+}
+
+interface Props {
+  post: Post;
+  newer: Post | null;
+  older: Post | null;
+}
+
+const { post, newer, older } = Astro.props;
+const { Content, headings } = await render(post);
+// 目錄：只列 h2、h3
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const iso = post.data.date.toISOString();
+---
+
+<Layout title={`${post.data.title} — ${profile.name}`} description={post.data.summary}>
+  <a class="skip-link" href="#main">跳到主要內容</a>
+  <Nav page="blog" />
+  <main id="main">
+    <article class="post container">
+      <header id="top" class="post-head">
+        <a class="back text-link" href="/blog/" data-reveal>
+          <Icon name="arrow-up" size={14} />
+          <span>所有文章</span>
+        </a>
+        <PageTitle lines={[post.data.title]} size="lg" wrap />
+        <p class="post-meta mono" data-reveal>
+          <time datetime={iso}>{formatDate(iso)}</time>
+          <span>{readingMinutes(post.body)} 分鐘閱讀</span>
+          {post.data.tags.map((t) => (
+            <span>#{t}</span>
+          ))}
+        </p>
+      </header>
+
+      <div class="body">
+        <div class="prose" data-reveal data-prose>
+          <Content />
+        </div>
+        {
+          toc.length >= 2 && (
+            <nav class="toc" aria-label="文章目錄">
+              <p class="toc-title">目錄</p>
+              <ol>
+                {toc.map((h) => (
+                  <li class:list={[`d${h.depth}`]}>
+                    <a href={`#${h.slug}`} data-toc-link={h.slug}>
+                      {h.text}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          )
+        }
+      </div>
+
+      {
+        (newer || older) && (
+          <nav class="pager" aria-label="其他文章" data-reveal>
+            {older ? (
+              <a class="pager-link" href={postUrl(older)}>
+                <span class="pager-label">上一篇</span>
+                <span class="pager-title">{older.data.title}</span>
+              </a>
+            ) : (
+              <span />
+            )}
+            {newer && (
+              <a class="pager-link next" href={postUrl(newer)}>
+                <span class="pager-label">下一篇</span>
+                <span class="pager-title">{newer.data.title}</span>
+              </a>
+            )}
+          </nav>
+        )
+      }
+    </article>
+  </main>
+  <Footer />
+  <BackToTop />
+</Layout>
+
+<script>
+  // 程式碼區塊：右上角「複製」按鈕
+  document.querySelectorAll<HTMLPreElement>('[data-prose] pre').forEach((pre) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'code-wrap';
+    pre.parentNode?.insertBefore(wrap, pre);
+    wrap.appendChild(pre);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = '複製';
+    btn.setAttribute('aria-label', '複製程式碼');
+    btn.addEventListener('click', async () => {
+      const code = pre.querySelector('code')?.innerText ?? pre.innerText;
+      try {
+        await navigator.clipboard.writeText(code);
+        btn.textContent = '已複製';
+      } catch {
+        btn.textContent = '無法複製';
+      }
+      btn.classList.add('is-done');
+      setTimeout(() => {
+        btn.textContent = '複製';
+        btn.classList.remove('is-done');
+      }, 1600);
+    });
+    wrap.appendChild(btn);
+  });
+
+  // 段落標題：hover 時左邊出現 #，點了會複製這一段的網址
+  document.querySelectorAll<HTMLElement>('[data-prose] h2[id], [data-prose] h3[id]').forEach((h) => {
+    const a = document.createElement('a');
+    a.className = 'h-anchor';
+    a.href = `#${h.id}`;
+    a.textContent = '#';
+    const label = `複製「${h.textContent?.trim() ?? ''}」這一段的連結`;
+    a.setAttribute('aria-label', label);
+    a.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const url = `${location.origin}${location.pathname}#${h.id}`;
+      history.replaceState(null, '', `#${h.id}`);
+      try {
+        await navigator.clipboard.writeText(url);
+        a.textContent = '已複製';
+        a.setAttribute('aria-label', '已複製連結');
+        a.classList.add('is-done');
+        setTimeout(() => {
+          a.textContent = '#';
+          a.setAttribute('aria-label', label);
+          a.classList.remove('is-done');
+        }, 1400);
+      } catch {
+        // 無法寫入剪貼簿時至少更新網址列
+      }
+    });
+    h.prepend(a);
+  });
+
+  // 目錄：標示目前讀到的段落
+  const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'));
+  if (tocLinks.length > 0) {
+    const heads = tocLinks
+      .map((a) => document.getElementById(a.dataset.tocLink ?? ''))
+      .filter((el): el is HTMLElement => el !== null);
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const line = window.innerHeight * 0.3;
+      let current = heads[0]?.id;
+      for (const h of heads) if (h.getBoundingClientRect().top < line) current = h.id;
+      for (const a of tocLinks) a.classList.toggle('is-active', a.dataset.tocLink === current);
+    };
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(update);
+        }
+      },
+      { passive: true },
+    );
+    update();
+  }
+</script>
+
+<style>
+  .post {
+    padding-top: calc(var(--nav-h) + var(--s-8));
+  }
+
+  .post-head {
+    max-width: 52rem;
+  }
+
+  .back {
+    margin-bottom: var(--s-5);
+  }
+
+  .back :global(svg) {
+    rotate: -90deg;
+    transition: translate 300ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .back:hover :global(svg) {
+    translate: -3px 0;
+  }
+
+  .post-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-5);
+    margin-top: var(--s-5);
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+  }
+
+  /* ---------- 內文＋右側目錄 ---------- */
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 46rem) minmax(0, 1fr);
+    column-gap: var(--s-8);
+    margin-top: var(--s-8);
+  }
+
+  .toc {
+    position: sticky;
+    top: calc(var(--nav-h) + var(--s-6));
+    align-self: start;
+    font-size: var(--fs-small);
+    line-height: 1.6;
+  }
+
+  .toc-title {
+    margin-bottom: var(--s-2);
+    color: var(--c-text-3);
+  }
+
+  .toc ol {
+    display: grid;
+    gap: var(--s-1);
+  }
+
+  .toc .d3 {
+    padding-left: var(--s-4);
+  }
+
+  .toc a {
+    display: block;
+    padding-left: var(--s-3);
+    border-left: 1px solid var(--c-line);
+    color: var(--c-text-3);
+    text-decoration: none;
+    transition:
+      color 240ms ease,
+      border-color 240ms ease,
+      transform 300ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .toc a:hover {
+    color: var(--c-text);
+    transform: translateX(3px);
+  }
+
+  .toc a:global(.is-active) {
+    border-left-color: var(--c-accent);
+    color: var(--c-text);
+  }
+
+  @media (max-width: 1000px) {
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .toc {
+      display: none;
+    }
+  }
+
+  /* ---------- 程式碼複製按鈕 ---------- */
+  .prose :global(.code-wrap) {
+    position: relative;
+  }
+
+  .prose :global(.copy-btn) {
+    position: absolute;
+    top: var(--s-2);
+    right: var(--s-2);
+    padding: 2px 10px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 999px;
+    background: var(--c-bg);
+    color: var(--c-text-2);
+    font: inherit;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    cursor: pointer;
+    opacity: 0;
+    transition:
+      opacity 200ms ease,
+      color 200ms ease,
+      border-color 200ms ease;
+  }
+
+  .prose :global(.code-wrap:hover .copy-btn),
+  .prose :global(.copy-btn:focus-visible),
+  .prose :global(.copy-btn.is-done) {
+    opacity: 1;
+  }
+
+  .prose :global(.copy-btn:hover) {
+    border-color: var(--c-text-3);
+    color: var(--c-text);
+  }
+
+  .prose :global(.copy-btn.is-done) {
+    border-color: var(--c-accent);
+    color: var(--c-text);
+  }
+
+  /* 手機沒有 hover：按鈕一直顯示 */
+  @media (hover: none) {
+    .prose :global(.copy-btn) {
+      opacity: 1;
+    }
+  }
+
+  /* ---------- 文章內文 ---------- */
+  .prose {
+    color: var(--c-text-2);
+    font-size: 1.0625rem;
+    line-height: 1.9;
+  }
+
+  .prose :global(> * + *),
+  .prose :global(.code-wrap + *),
+  .prose :global(* + .code-wrap) {
+    margin-top: 1.1em;
+  }
+
+  .prose :global(h2) {
+    margin-top: 2.2em;
+    color: var(--c-text);
+    font-size: 1.5rem;
+    line-height: 1.35;
+  }
+
+  .prose :global(h3) {
+    margin-top: 1.8em;
+    color: var(--c-text);
+    font-size: 1.1875rem;
+  }
+
+  .prose :global(h2 + *),
+  .prose :global(h3 + *) {
+    margin-top: 0.6em;
+  }
+
+  .prose :global(strong) {
+    color: var(--c-text);
+  }
+
+  .prose :global(a) {
+    color: var(--c-text);
+    text-decoration-color: var(--c-accent);
+  }
+
+  .prose :global(ul),
+  .prose :global(ol) {
+    padding-left: 1.4em;
+  }
+
+  .prose :global(ul) {
+    list-style: disc;
+  }
+
+  .prose :global(ol) {
+    list-style: decimal;
+  }
+
+  .prose :global(li + li) {
+    margin-top: 0.35em;
+  }
+
+  .prose :global(li::marker) {
+    color: var(--c-text-3);
+  }
+
+  .prose :global(blockquote) {
+    margin-inline: 0;
+    padding-left: 1em;
+    border-left: 2px solid var(--c-accent);
+    color: var(--c-text-3);
+  }
+
+  .prose :global(:not(pre) > code) {
+    padding: 0.12em 0.4em;
+    border-radius: var(--r-sm);
+    background: var(--c-raised);
+    color: var(--c-text);
+    font-family: var(--f-mono);
+    font-size: 0.88em;
+    font-variant-ligatures: none;
+  }
+
+  .prose :global(pre) {
+    overflow-x: auto;
+    padding: var(--s-4) var(--s-5);
+    border-radius: var(--r-md);
+    font-size: 0.9rem;
+    line-height: 1.7;
+    tab-size: 4;
+  }
+
+  .prose :global(pre code) {
+    font-family: var(--f-mono);
+    /* 不要把 == != <= 合成一個符號，程式碼才不會看錯 */
+    font-variant-ligatures: none;
+  }
+
+  .prose :global(table) {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+  }
+
+  .prose :global(th),
+  .prose :global(td) {
+    padding: var(--s-2) var(--s-3);
+    border-bottom: 1px solid var(--c-line);
+    text-align: left;
+  }
+
+  .prose :global(th) {
+    color: var(--c-text);
+    font-weight: 600;
+  }
+
+  .prose :global(img) {
+    border-radius: var(--r-md);
+  }
+
+  .prose :global(hr) {
+    margin-block: 2.5em;
+    border: 0;
+    border-top: 1px solid var(--c-line);
+  }
+
+  /* ---------- 上一篇／下一篇 ---------- */
+  .pager {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s-5);
+    max-width: 46rem;
+    margin-top: var(--s-9);
+  }
+
+  /* 段落標題左邊的 # 連結 */
+  .prose :global(h2),
+  .prose :global(h3) {
+    position: relative;
+  }
+
+  .prose :global(.h-anchor) {
+    position: absolute;
+    right: 100%;
+    top: 0;
+    padding-right: 0.4em;
+    color: var(--c-text-3);
+    font-family: var(--f-mono);
+    font-weight: 400;
+    text-decoration: none;
+    white-space: nowrap;
+    opacity: 0;
+    transition:
+      opacity 200ms ease,
+      color 200ms ease;
+  }
+
+  .prose :global(h2:hover .h-anchor),
+  .prose :global(h3:hover .h-anchor),
+  .prose :global(.h-anchor:focus-visible),
+  .prose :global(.h-anchor.is-done) {
+    opacity: 1;
+  }
+
+  .prose :global(.h-anchor:hover),
+  .prose :global(.h-anchor.is-done) {
+    color: var(--c-accent);
+  }
+
+  /* 窄螢幕左邊沒有空間：放到標題後面 */
+  @media (max-width: 1100px) {
+    .prose :global(.h-anchor) {
+      position: static;
+      padding: 0 0.4em 0 0;
+    }
+    .prose :global(h2:not(:hover) .h-anchor:not(.is-done):not(:focus-visible)),
+    .prose :global(h3:not(:hover) .h-anchor:not(.is-done):not(:focus-visible)) {
+      display: none;
+    }
+  }
+
+  /* 標題被錨點跳到時，留出導覽列的高度 */
+  .prose :global(h2),
+  .prose :global(h3) {
+    scroll-margin-top: calc(var(--nav-h) + var(--s-5));
+  }
+
+  .pager-link {
+    display: grid;
+    gap: var(--s-1);
+    color: inherit;
+    text-decoration: none;
+    transition: transform 360ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .pager-link.next {
+    text-align: right;
+  }
+
+  .pager-link:hover {
+    transform: translateX(-6px);
+  }
+
+  .pager-link.next:hover {
+    transform: translateX(6px);
+  }
+
+  .pager-label {
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+  }
+
+  .pager-title {
+    color: var(--c-text);
+    font-weight: 600;
+  }
+
+  @media (max-width: 560px) {
+    .pager {
+      grid-template-columns: 1fr;
+    }
+    .pager-link.next {
+      text-align: left;
+    }
+  }
+</style>
