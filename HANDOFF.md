@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `README.md` 為準；三份文件要保持一致。
 
-最後更新：2026-12-21
+最後更新：2026-12-21（重點獎項）
 
 ---
 
@@ -105,6 +105,10 @@ DESIGN.md / README.md / HANDOFF.md / CLAUDE.md
 - **流體煙霧**：`FluidCursor.astro`，canvas 在最底層（z-index 極小）；`CONFIG.COLOR_MODE`（mono 預設／tinted／colorful）、`STRENGTH`（目前 0.13）、`SPLAT_RADIUS`、`DENSITY_DISSIPATION`…；停下後淡出並停止運算；只在有滑鼠的裝置啟用。body 背景是透明、背景畫在 html 上，canvas 才看得到。
 - **換頁**：CSS `@view-transition { navigation: auto }`（Chrome／Edge）；主題切換時 `html.theme-vt` 讓換頁動畫不套用、改用圓形擴散。Astro `prefetch`（hover 預載）。
 
+### 獎項
+- `awards.yaml` 的 `highlight: true` = 重點獎項（`Awards.astro` 的 `.is-highlight`）：放大標題、強調色結果、左側亮線 `.award-mark`、標題光掃過。
+- 光掃過是 `.award-name` 用 `background-clip: text` 的漸層，`background-position` 從 100% 過渡到 0（只在 `html.motion` 且年份群組 `.is-visible` 時）；延遲用 `--reveal-delay` ＋ `--n`（同一年第幾個）。標題文字一定要包在 `.award-name` 裡。
+
 ### Rating 資料
 - 型別：`src/lib/types.ts` 的 `RatingsData`。CF unrated 帳號 rating＝0、沒有 rank，元件用 `contests.length === 0` 判斷。
 - Claude 的沙盒連不到 codeforces.com／atcoder.jp；目前的 `ratings.json` 是用使用者電腦的內建瀏覽器抓真實資料後產生的（2026-12-21）。之後由 GitHub Actions 自動更新。
@@ -129,7 +133,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - **`.github/` 是受保護位置，遠端工具寫不進使用者電腦**；workflow 要改時，用 SendUserFile 傳給使用者（會存到 `Claude outputs/`），下次執行 `upload-to-github.cmd` 時會自動移進 `.github/workflows/`。
 - **Claude 目前不能直接 push**：使用者沒有把 GitHub 帳號連到 Claude（add_repo 回報需要連結帳號）。要上傳時請使用者雙擊 `upload-to-github.cmd`；只有使用者明確要求時才上傳。
 - 使用者電腦上的專案資料夾本身就是 git repo（origin = github.com/Friedturtleee/friedturtleee.github.io，branch master）。在 device_bash 裡跑 git 只用唯讀指令，並加 `--no-optional-locks`（沒有刪除權限時 git 會留下 .lock 檔，弄壞使用者的 repo）。
-- 遠端工具寫入前先比對檔案 md5，確認使用者沒有在本機改過同一個檔案。
+- 遠端工具寫入前先比對檔案 md5，確認使用者沒有在本機改過同一個檔案。使用者的 Windows git（autocrlf）在 pull／rebase 後會把檔案改成 CRLF，比對時先去掉 `\r`；內容相同但被 git 改寫過的檔案，寫入時要先 device_stage_files 取得 mtime 再寫。
 - 傳給使用者的檔案會存到專案裡的 `Claude outputs/`（已加入 `.gitignore`）。
 - 不要在使用者沒要求時 commit／push。
 - 不要加新的 npm 套件，除非必要；加了要提醒使用者重新 `npm install`（啟動指令只在沒有 node_modules 時才安裝）。
@@ -137,8 +141,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 ## 7. 待辦／還沒做的
 
 - [ ] 使用者要換成自己的內容：`profile.yaml`（tagline、about、email）、`awards.yaml`、`projects.yaml`（現在都是「範例」）、兩篇範例文章。
-- [ ] GitHub repo 的 Settings → Pages → Source 要選「GitHub Actions」，部署才會成功（Claude 看不到設定頁，未確認）。
-- [ ] 2026-12-21 狀態：程式碼已在 GitHub（commit aebe5ef「Update project」＋ 919f31d「Create CNAME」），**但 `.github/workflows/` 還沒上傳**，所以線上仍是舊網站。使用者執行 `upload-to-github.cmd` 後才會部署。
+- [x] 部署已正常：2026-12-21 使用者用 `upload-to-github.cmd` 上傳（commit 5a1d2c3「Update site」，含 workflows），friedturtleee.me 已是新網站（Pages Source = GitHub Actions）。
 - [ ] 文章的數學公式（KaTeX）：需要 `remark-math`、`rehype-katex` 套件，還沒加。
 - [ ] `atcoderHeuristic` 目前關閉（使用者有 Heuristic rating，暫定 490）。
 
@@ -146,7 +149,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
-- **2026-12-21**｜網址改用自訂網域 friedturtleee.me（`site`、RSS）；上傳腳本先 pull --rebase 再 push｜`astro.config.mjs`、`rss.xml.ts`、`upload-to-github.cmd`、文件
+- **2026-12-21**｜重點獎項：放大、強調色結果、左側亮線、進場光掃過；範例資料改成兩個重點獎項｜`Awards.astro`、`awards.yaml`、文件
+- 2026-12-21｜網址改用自訂網域 friedturtleee.me（`site`、RSS）；上傳腳本先 pull --rebase 再 push｜`astro.config.mjs`、`rss.xml.ts`、`upload-to-github.cmd`、文件
 - 2026-12-21｜文字選取關閉（輸入框、文章程式碼除外）；煙霧不透明度 0.2 → 0.13；新增 HANDOFF.md、CLAUDE.md、upload-to-github.cmd｜`global.css`、`FluidCursor.astro`、文件
 - 2026-12-21｜Blogs：首頁區塊、`/blog/` 列表（搜尋、標籤篩選）、文章頁（目錄、程式碼複製、段落連結、上一篇／下一篇）、RSS、換頁動畫、hover 預載｜`content.config.ts`、`content/blog/`、`pages/blog/`、`PostList`、`Blogs`、`PageTitle`、`Nav`、`astro.config.mjs`
 - 2026-12-21｜全站離開效果、區塊標題改等寬字並逐字進場、圖表色帶不做漸層、資料點半透明、只有選到的點有外框、深色段位色加飽和＋數字光暈、煙霧改白色變淡變小｜`Layout`、`Section`、`RatingChart`、`ranks.ts`、`RatingStats`、`FluidCursor`
