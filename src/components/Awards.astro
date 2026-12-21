@@ -122,25 +122,38 @@ const monthOf = (date: string) => {
   }
 
   .is-highlight {
-    margin-block: var(--s-1);
+    padding-left: 4px;
+  }
+
+  /* 重點獎項和上下的獎項多留一點距離 */
+  .award + .is-highlight,
+  .is-highlight + .award {
+    margin-top: var(--s-2);
+  }
+
+  /* 年份對齊放大後的標題第一行 */
+  .year-group:has(.items > .is-highlight:first-child) .year {
+    line-height: calc(clamp(1.5rem, 1.2rem + 1.1vw, 1.925rem) * 1.25);
   }
 
   .is-highlight .award-title {
     color: var(--c-text);
-    font-size: clamp(1.375rem, 1.1rem + 1vw, 1.75rem);
-    font-weight: 650;
-    letter-spacing: -0.01em;
-    line-height: 1.3;
+    font-size: clamp(1.5rem, 1.2rem + 1.1vw, 1.925rem);
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
   }
 
   .is-highlight .award-meta {
+    gap: 0 var(--s-4);
     margin-top: var(--s-1);
-    font-size: var(--fs-body);
+    font-size: 1.0625rem;
   }
 
   .is-highlight .award-result {
     color: var(--c-accent);
-    font-weight: 600;
+    font-size: 1.125rem;
+    font-weight: 700;
   }
 
   :root[data-theme='dark'] .is-highlight .award-result {
@@ -152,14 +165,14 @@ const monthOf = (date: string) => {
     top: 0.3em;
     bottom: 0.3em;
     left: -14px;
-    width: 2px;
+    width: 3px;
     border-radius: 2px;
     background: var(--c-accent);
     transform-origin: top;
   }
 
   :root[data-theme='dark'] .award-mark {
-    box-shadow: 0 0 12px color-mix(in srgb, var(--c-accent) 70%, transparent);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--c-accent) 75%, transparent);
   }
 
   /* 光掃過：文字用漸層填色，背景位置從右移到左，中間那道亮色就從左掃到右 */
@@ -222,6 +235,10 @@ const monthOf = (date: string) => {
 
     .award-mark {
       left: -12px;
+    }
+
+    .is-highlight {
+      padding-left: 0;
     }
   }
 

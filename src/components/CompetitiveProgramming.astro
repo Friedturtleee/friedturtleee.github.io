@@ -47,7 +47,7 @@ if (data.atcoderHeuristic) {
             <h3 id={`${idPrefix}-${it.platform}-name`} class="mono">{NAMES[it.platform]}</h3>
             {PROFILE_URL[it.platform] && (
               <a
-                class="profile-btn"
+                class="pill-btn"
                 data-magnetic
                 href={PROFILE_URL[it.platform]}
                 target="_blank"
@@ -55,7 +55,7 @@ if (data.atcoderHeuristic) {
                 aria-label={`${NAMES[it.platform]} Profile（開新分頁）`}
               >
                 Profile
-                <Icon name="external" size={13} />
+                <Icon name="external" size={13} class="icon-external" />
               </a>
             )}
           </header>
@@ -100,38 +100,6 @@ if (data.atcoderHeuristic) {
   }
 
   /* 右上角的小按鈕：連到該平台的個人頁面 */
-  .profile-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 12px;
-    border: 1px solid var(--c-line-strong);
-    border-radius: 999px;
-    color: var(--c-text-2);
-    font-size: 0.8125rem;
-    line-height: 1.6;
-    text-decoration: none;
-    transition:
-      color var(--dur-fast) ease,
-      border-color var(--dur-fast) ease,
-      background-color var(--dur-fast) ease,
-      var(--magnet-t, transform 0s);
-  }
-
-  .profile-btn:hover {
-    border-color: var(--c-text-3);
-    background: var(--c-raised);
-    color: var(--c-text);
-  }
-
-  .profile-btn :global(svg) {
-    transition: transform 220ms var(--ease-out);
-  }
-
-  .profile-btn:hover :global(svg) {
-    transform: translate(1.5px, -1.5px);
-  }
-
   .empty {
     color: var(--c-text-3);
     font-size: var(--fs-small);

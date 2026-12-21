@@ -1,0 +1,43 @@
+// admin.friedturtleee.me 的 Cloudflare Worker 設定
+// 部署前要改的只有 vars 裡的 GOOGLE_CLIENT_ID（設定步驟見 README.md）
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "friedturtleee-admin",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // 只透過 admin.friedturtleee.me 提供服務（Cloudflare 會自動建立 DNS 記錄與憑證）
+  "routes": [{ "pattern": "admin.friedturtleee.me", "custom_domain": true }],
+
+  // 關掉 *.workers.dev 與預覽網址：後台只從 admin.friedturtleee.me 一個網址提供（Google 回呼網址也只認這個）
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // 介面的靜態檔案；run_worker_first 讓每個請求（包括這些檔案）都先經過登入檢查
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none"
+  },
+
+  // 登入紀錄與錯誤 log（Workers Logs，免費方案保留 3 天）：Cloudflare 後台 → Workers & Pages → friedturtleee-admin → Logs
+  "observability": { "enabled": true },
+
+  // 建置時常數：正式部署一律是 false；只有 npm run dev（--define __DEV__:true）才是 true
+  "define": { "__DEV__": "false" },
+
+  "vars": {
+    // Google OAuth client ID（不是機密），例如 123456789-xxxx.apps.googleusercontent.com
+    "GOOGLE_CLIENT_ID": "1004975252622-ut0qnvavtb9hfna9usq8050v5ohrdvj5.apps.googleusercontent.com",
+    // 允許登入的 Google 帳號（逗號分隔）
+    "ALLOWED_EMAILS": "friedturtleee@gmail.com",
+    // 後台自己的網址；寫入請求的 Origin 必須是它，Google 回呼網址是它＋/auth/callback
+    "ADMIN_ORIGIN": "https://admin.friedturtleee.me"
+  }
+
+  // 機密（不要寫在這裡），用指令設定（PowerShell 用 npx.cmd）：
+  //   npx.cmd wrangler secret put GOOGLE_CLIENT_SECRET   ← Google OAuth client secret
+  //   npx.cmd wrangler secret put SESSION_SECRET         ← 一段隨機字串（至少 32 個字元）
+  //   npx.cmd wrangler secret put GITHUB_TOKEN           ← GitHub fine-grained token
+}

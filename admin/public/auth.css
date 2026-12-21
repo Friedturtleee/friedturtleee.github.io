@@ -1,0 +1,64 @@
+/* 登入流程的小頁面（已登出、登入失敗、設定未完成）；不需要登入就能讀取，所以不放任何資料 */
+:root {
+  color-scheme: dark;
+  --bg: #000;
+  --text: #fff;
+  --text-2: #c4c4c4;
+  --line: #3d3d3d;
+  --accent: #5c84ff;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #fff;
+    --text: #0a0a0a;
+    --text-2: #333;
+    --line: #c6c6c6;
+    --accent: #2f5bd8;
+  }
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Noto Sans TC', system-ui, -apple-system, 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+  line-height: 1.7;
+}
+
+body {
+  margin: 0;
+}
+
+.auth {
+  max-width: 440px;
+  margin: 18vh auto 0;
+  padding: 0 24px;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  font-size: 1.5rem;
+}
+
+p {
+  margin: 0 0 28px;
+  color: var(--text-2);
+}
+
+.auth-btn {
+  display: inline-block;
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 160ms ease;
+}
+
+.auth-btn:hover,
+.auth-btn:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}

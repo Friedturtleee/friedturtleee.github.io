@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `README.md` 為準；三份文件要保持一致。
 
-最後更新：2026-12-21（重點獎項）
+最後更新：2026-12-21（admin.friedturtleee.me 後台框架）
 
 ---
 
@@ -19,6 +19,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 - **`/blog/`**：文章列表（搜尋、標籤篩選）。
 - **`/blog/<檔名>/`**：文章頁（目錄、程式碼複製、段落連結、上一篇／下一篇）。
 - **`/rss.xml`**、**`/404.html`**。
+- **`admin/`**：另一個子專案，**admin.friedturtleee.me 後台**（Cloudflare Worker），用來管理使用者所有網站的內容；和個人網站的建置互不影響。詳見第 9 節與 `admin/README.md`。
 
 使用者偏好（做任何修改前先知道）：
 
@@ -47,9 +48,9 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 scripts/fetch-ratings.mjs  抓 CF（官方 API）與 AtCoder（/users/X/history/json，Heuristic 用 ?contestType=heuristic）
 src/
   data/                 內容資料（使用者會改的地方）
-    profile.yaml        名字、介紹、技能、連結、handles、是否抓 AtCoder Heuristic
+    profile.yaml        名字、介紹、連結、handles、是否抓 AtCoder Heuristic（技能清單已移除）
     awards.yaml         獎項
-    projects.yaml       專案
+    projects.yaml       專案（github＝原始碼、link＝其他連結；舊欄位 demo 仍可用）
     ratings.json        自動產生，不要手改（格式見 lib/types.ts 的 RatingsData）
   content/blog/*.md     文章（frontmatter：title, date, summary, tags, draft）
   content.config.ts     文章欄位定義
@@ -62,7 +63,8 @@ src/
                         捲動淡入／離開效果、磁吸按鈕的 script；放 FluidCursor、SmoothScroll
   styles/global.css     所有 token（顏色／字級／間距）、淺色主題、共用元件、動畫基礎、列印樣式
   components/
-    Nav.astro           導覽列（page="home" 錨點＋scrollspy；page="blog" 連回首頁、Blogs 為目前頁）、進度線、滑動底線
+    Turtle.astro        烏龜圖示（Claude Fable 繪製，currentColor）
+    Nav.astro           導覽列（左上角是烏龜圖示，回頁首／首頁）（page="home" 錨點＋scrollspy；page="blog" 連回首頁、Blogs 為目前頁）、進度線、滑動底線
     ThemeToggle.astro   深色／淺色切換（View Transition 圓形擴散、localStorage、跨分頁同步）
     Hero.astro          首頁大標題（逐字進場、hover、每 9 秒波浪、捲動淡出）
     PageTitle.astro     其他頁面的大標題（同樣效果，可換行）
@@ -79,12 +81,13 @@ src/
   pages/
     index.astro, 404.astro, rss.xml.ts
     blog/index.astro, blog/[...slug].astro
-public/  favicon.svg, og.png（1200×630 分享圖）, robots.txt
+public/  favicon.svg（黑底白烏龜）, apple-touch-icon.png（180×180）, og.png（1200×630 分享圖）, robots.txt
 start-dev.cmd           Windows 雙擊啟動 dev server（CRLF）
 upload-to-github.cmd    Windows 雙擊上傳：把「Claude outputs」裡的 workflow 移進 .github/workflows（只有第一次），
                         git add -A → commit → pull --rebase → push origin master（CRLF、純 ASCII）
 CNAME                   自訂網域 friedturtleee.me（使用者在 GitHub 上建立）
 DESIGN.md / README.md / HANDOFF.md / CLAUDE.md
+admin/                  後台子專案（見第 9 節）；根目錄 tsconfig 已排除它，.gitignore 排除 admin/node_modules、.wrangler、.dev.vars
 ```
 
 ## 4. 重要機制（改之前先看）
@@ -108,6 +111,14 @@ DESIGN.md / README.md / HANDOFF.md / CLAUDE.md
 ### 獎項
 - `awards.yaml` 的 `highlight: true` = 重點獎項（`Awards.astro` 的 `.is-highlight`）：放大標題、強調色結果、左側亮線 `.award-mark`、標題光掃過。
 - 光掃過是 `.award-name` 用 `background-clip: text` 的漸層，`background-position` 從 100% 過渡到 0（只在 `html.motion` 且年份群組 `.is-visible` 時）；延遲用 `--reveal-delay` ＋ `--n`（同一年第幾個）。標題文字一定要包在 `.award-name` 裡。
+
+### 烏龜點擊旋轉
+- `Nav.astro` 的 script：點 `[data-nav-home]` 時用 Web Animations API 對 `.nav-turtle` 的獨立 `rotate` 屬性做 0→360°（820ms，`cubic-bezier(0.34, 1.3, 0.64, 1)`），和 hover 的 `transform` 疊加不衝突。
+- 連點：從 `getComputedStyle().rotate` 目前角度接著多轉 360°。換頁（文章頁 → 首頁）：點擊時把時間存進 sessionStorage `turtle-spin-at`，新頁面用 `animation.currentTime` 從同一個時間點接著轉。沒有 `html.motion` 時不轉。
+
+### 專案與按鈕
+- 專案全部直接展開（不用 `<details>`），GitHub／Link 用全站共用的 `.pill-btn`（`global.css`，Rating 的 Profile 也用它）。
+- 按鈕的 `aria-label` 要以畫面上的文字開頭（例如「GitHub：專案名（開新分頁）」），否則 axe 會報 label-content-name-mismatch。
 
 ### Rating 資料
 - 型別：`src/lib/types.ts` 的 `RatingsData`。CF unrated 帳號 rating＝0、沒有 rank，元件用 `contests.length === 0` 判斷。
@@ -142,6 +153,9 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 - [ ] 使用者要換成自己的內容：`profile.yaml`（tagline、about、email）、`awards.yaml`、`projects.yaml`（現在都是「範例」）、兩篇範例文章。
 - [x] 部署已正常：2026-12-21 使用者用 `upload-to-github.cmd` 上傳（commit 5a1d2c3「Update site」，含 workflows），friedturtleee.me 已是新網站（Pages Source = GitHub Actions）。
+- [ ] **後台上線**：框架與「網站內容」功能已寫好並通過本機測試（`admin/`），等使用者照 `admin/README.md` 第 3 節設定 Google OAuth client（回呼網址 https://admin.friedturtleee.me/auth/callback）、把 Client ID 填進 `wrangler.jsonc`、建 GitHub token、`wrangler secret put` 三個機密，再 `wrangler deploy`。不需要 Cloudflare Zero Trust，也不需要付款資料。上線後要確認：用 friedturtleee@gmail.com 能登入、別的 Google 帳號會被擋、同一次登入能連續存檔。
+- [ ] 後台之後的功能：使用者說會管理「其他所有網站」並加其他功能。加網站＝在 `admin/src/modules/site-content/sites.ts` 加一筆＋讓 token 能存取那個 repo；加功能＝新模組（見第 9 節）。
+- [ ] 可考慮：admin 改動時用 GitHub Actions（cloudflare/wrangler-action）自動部署 Worker；目前是手動 `wrangler deploy`。個人網站的 deploy.yml 目前任何 push 都會重建（含只改 admin/ 的時候），無害，要省時間可加 `paths-ignore: ['admin/**']`（`.github/` Claude 寫不進去，要使用者自己改或透過 upload 流程）。
 - [ ] 文章的數學公式（KaTeX）：需要 `remark-math`、`rehype-katex` 套件，還沒加。
 - [ ] `atcoderHeuristic` 目前關閉（使用者有 Heuristic rating，暫定 490）。
 
@@ -149,7 +163,12 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
-- **2026-12-21**｜重點獎項：放大、強調色結果、左側亮線、進場光掃過；範例資料改成兩個重點獎項｜`Awards.astro`、`awards.yaml`、文件
+- **2026-12-21**｜使用者建好 Google OAuth client，Client ID 已填進 `admin/wrangler.jsonc`（不是機密）｜`admin/wrangler.jsonc`
+- 2026-12-21｜後台登入改成 Worker 自己處理 Google 登入（不用 Cloudflare Zero Trust，因為它要付款資料）；新增登出、登入相關頁面、http 轉 https、登入紀錄（Workers Logs）、105 項測試；第二次安全審查的建議（ID token 10 分鐘內、azp、token 交換逾時、同名 cookie、登出失敗不假裝成功）都已套用｜`admin/src/auth.ts`、`admin/src/index.ts`、`admin/src/env.ts`、`admin/wrangler.jsonc`、`admin/public/app.js`、`admin/public/index.html`、`admin/public/auth.css`、`admin/test/*`、`admin/README.md`
+- 2026-12-21｜新增後台 admin.friedturtleee.me 框架（`admin/`：Worker、Access JWT＋CSRF、模組架構、「網站內容」功能、介面、測試、設定教學）；重點獎項改成只比最初版本大 10%｜`admin/**`、`Awards.astro`、`.gitignore`、`tsconfig.json`、文件
+- 2026-12-21｜烏龜點擊轉一圈（可連點、換頁接續）｜`Nav.astro`、文件
+- 2026-12-21｜左上角與網站 icon 換成烏龜（Claude Fable 繪製）；專案改成直接展開＋GitHub／Link 膠囊按鈕（`link` 欄位）；重點獎項再放大；關於移除「常用的語言與工具」；膠囊按鈕移到 global `.pill-btn`｜`Turtle.astro`、`Nav.astro`、`Projects.astro`、`Awards.astro`、`About.astro`、`CompetitiveProgramming.astro`、`global.css`、`types.ts`、`profile.yaml`、`projects.yaml`、`public/favicon.svg`、`public/apple-touch-icon.png`、`Layout.astro`
+- 2026-12-21｜重點獎項：放大、強調色結果、左側亮線、進場光掃過；範例資料改成兩個重點獎項｜`Awards.astro`、`awards.yaml`、文件
 - 2026-12-21｜網址改用自訂網域 friedturtleee.me（`site`、RSS）；上傳腳本先 pull --rebase 再 push｜`astro.config.mjs`、`rss.xml.ts`、`upload-to-github.cmd`、文件
 - 2026-12-21｜文字選取關閉（輸入框、文章程式碼除外）；煙霧不透明度 0.2 → 0.13；新增 HANDOFF.md、CLAUDE.md、upload-to-github.cmd｜`global.css`、`FluidCursor.astro`、文件
 - 2026-12-21｜Blogs：首頁區塊、`/blog/` 列表（搜尋、標籤篩選）、文章頁（目錄、程式碼複製、段落連結、上一篇／下一篇）、RSS、換頁動畫、hover 預載｜`content.config.ts`、`content/blog/`、`pages/blog/`、`PostList`、`Blogs`、`PageTitle`、`Nav`、`astro.config.mjs`
@@ -158,3 +177,29 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - 2026-12-21｜深色／淺色切換、滑鼠流體效果、閱讀進度線、404、分享預覽圖、手機導覽｜`ThemeToggle`、`FluidCursor`、`Nav`、`404.astro`、`public/og.png`
 - 2026-12-21｜版面改單欄連續閱讀、Rating 區改成並排不用卡片、Profile 按鈕、標題「Hello, I'm friedturtleee」｜多個元件
 - 2026-12-21｜初版：Astro 架構、資料檔、rating 抓取腳本與 workflows、各區塊元件、DESIGN.md、README.md
+
+## 9. 後台 admin.friedturtleee.me（`admin/`）
+
+使用者 2026-12-21 決定：用子網域 admin.friedturtleee.me（不是 /admin），而且這個後台之後要管理他「所有網站」的內容，「修改個人網站」只是其中一個功能。
+**登入方式**：原本用 Cloudflare Access（Zero Trust），但它就算免費方案也要填付款資料，使用者不要；2026-12-21 改成 Worker 自己處理 Google 登入（OpenID Connect）。整套設定都不需要付款資料。不要改回 Access，除非使用者要求。
+
+**架構**
+- Cloudflare Worker（`admin/src/index.ts`），只掛在 custom domain admin.friedturtleee.me（`workers_dev`、`preview_urls` 都關掉）。介面是 `admin/public/` 的純 HTML／CSS／ES module（沒有建置步驟），`assets.run_worker_first: true` 讓靜態檔也先經過登入檢查。
+- 依賴只有 `jose`（驗 Google ID token）和 `yaml`；開發用 `wrangler`、`typescript`、`@cloudflare/workers-types`。沒有用 Hono 等框架，路由是 `src/router.ts` 自己寫的。
+
+**安全**（任何修改都不能弱化這些）
+1. Google 登入（`src/auth.ts`）：`/auth/login` 產生 state、nonce、PKCE（S256）放進簽章 cookie `__Host-admin_oauth`（10 分鐘）→ Google → `/auth/callback` 核對 state、用 code＋client secret＋verifier 換 ID token → jose 驗 ID token（Google JWKS、RS256、issuer accounts.google.com、audience＝GOOGLE_CLIENT_ID、必要 claims exp/iat/sub/email/nonce）、nonce、`email_verified === true`、email 白名單 ALLOWED_EMAILS → 發 session cookie `__Host-admin_session`（HMAC(SESSION_SECRET, "session|"+body) 簽章、12 小時、HttpOnly、Secure、SameSite=Lax）。沒有任何由使用者決定的轉址目標（登入後一律回 `/`）。
+2. 每個請求都驗 session cookie（簽章、到期、白名單重新檢查）。沒登入：頁面 302 到 `/auth/login`、API 回 401。不用登入的只有 `/auth/*`、`/auth.css`、`/favicon.svg`。任何 `/api` 請求只要帶了 `Sec-Fetch-Site` 且不是 same-origin 就 403（包含 GET，避免別的網站消耗 GitHub API 額度）。登出是 `POST /api/logout`（有 CSRF 檢查）清 cookie；session 是無狀態的，換 `SESSION_SECRET` 會讓所有登入失效。
+3. 寫入請求（POST/PUT/PATCH/DELETE `/api/*`）：Origin 必須是 ADMIN_ORIGIN、Sec-Fetch-Site（有的話）必須 same-origin、Content-Type 必須 JSON、`X-CSRF-Token` 必須等於 HMAC(SESSION_SECRET, csrf|email|sub|iat)（綁在這次登入）。介面從 `GET /api/session` 拿 token。
+4. GitHub：fine-grained token（Wrangler secret `GITHUB_TOKEN`），只會送到 https://api.github.com（`GITHUB_API_BASE`、`GOOGLE_TEST_BASE` 只接受本機位址，給測試的假 GitHub／假 Google 用），只能改 `sites.ts` 設定裡的檔案；文章檔名限 `[a-z0-9-]`；用檔案 sha 防止覆蓋別處的修改（409）。commit 訊息一律 `admin: ` 開頭；不指定 author（用 token 擁有者、遵守 GitHub 隱藏 email 設定）。
+5. `http://` 一律 301 轉到 `https://`（本機除外）。每次登入成功／失敗都 `console.log` 一行 JSON（`event: admin-login`、email、IP、國家），`wrangler.jsonc` 開了 `observability`，在 Cloudflare 的 Workers Logs 可以查（保留 3 天）。所有回應：CSP（只允許 'self'，img 只允許 'self' data:，不能用 inline script/style）、`frame-ancestors 'none'`、no-store、nosniff、HSTS。
+6. 本機開發捷徑要同時符合：建置時常數 `__DEV__`（`wrangler.jsonc` 的 `define` 是 false，只有 `npm run dev` 用 `--define __DEV__:true`）、`.dev.vars` 有 `DEV_AUTH_EMAIL`、網址是 localhost。`npm run dev` 用 `--infer-origin-from-routes=false` 保留真實網址，所以 DNS rebinding（別的網域解析到 127.0.0.1）送來的請求會被擋。**不要改回 `--local-upstream`**：它會把任何 Host 都改寫成 localhost，安全審查實測可被 DNS rebinding 利用。
+7. 機密（GOOGLE_CLIENT_SECRET、SESSION_SECRET、GITHUB_TOKEN）只用 `wrangler secret put` 設定；`GOOGLE_CLIENT_ID`、`ALLOWED_EMAILS`、`ADMIN_ORIGIN` 不是機密，寫在 `wrangler.jsonc`，絕不進 repo；`.dev.vars` 已 gitignore。repo 公開沒問題（安全不靠藏程式碼）。
+
+**模組（功能）架構**
+- 伺服器：`src/modules/<id>/` 實作 `AdminModule`（`src/modules/types.ts`：id、name、description、`routes(router)`、選用的 `summary()`），在 `src/modules/index.ts` 註冊；API 自動掛在 `/api/m/<id>/…`。
+- 介面：`public/modules/<id>.js` export `mount(el, app, route)`；`app` 提供 `api()`（自動帶 CSRF）、`h()`、`toast()`、`confirm()`、`setDirty()`、`navigate()`。網址 `#/m/<id>/…`。
+- 第一個模組「網站內容」（`site-content`）：`sites.ts` 設定每個網站的 repo 與可編輯的集合；集合類型 `yaml-list`（獎項、專案）、`yaml-object`（個人資料，只改列出的欄位、保留註解）、`markdown-folder`（文章，frontmatter＋內文）。欄位類型見 `schema.ts`，伺服器端驗證在 `validate.ts`，YAML 讀寫（保留開頭註解、同行註解）在 `yamlio.ts`。文章列表用 GitHub GraphQL 一次讀完（失敗時改成一篇一篇讀、最多 40 篇）。部署狀態只看 `sites.ts` 的 `deployWorkflow`。
+- **個人網站的資料格式改了（例如 awards.yaml 加欄位），要同步改 `sites.ts` 的欄位設定**，以及 `admin/test/fixtures/` 的範例檔。
+
+**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程；105 項，包含偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。

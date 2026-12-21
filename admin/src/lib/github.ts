@@ -1,0 +1,219 @@
+// GitHub REST API（Contents、Actions）的小包裝
+import { HttpError } from '../http';
+import type { Env } from '../env';
+import { isLocalHttp } from '../auth';
+
+export interface RepoRef {
+  owner: string;
+  name: string;
+  branch: string;
+}
+
+export interface RepoFile {
+  path: string;
+  sha: string;
+  text: string;
+}
+
+export interface DirEntry {
+  name: string;
+  path: string;
+  sha: string;
+  type: 'file' | 'dir' | string;
+}
+
+export interface CommitResult {
+  sha: string;
+  commitSha: string;
+  commitUrl: string;
+}
+
+export interface WorkflowRun {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  createdAt: string;
+  url: string;
+  title: string;
+}
+
+// UTF-8 ⇄ base64（GitHub Contents API 用 base64）
+export const encodeBase64 = (text: string): string => {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
+export const decodeBase64 = (b64: string): string => {
+  const bin = atob(b64.replace(/\s/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+};
+
+const encPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+
+export class GitHub {
+  private base: string;
+
+  constructor(private token: string, base?: string) {
+    this.base = (base || 'https://api.github.com').replace(/\/+$/, '');
+  }
+
+  static fromEnv(env: Env): GitHub {
+    if (!env.GITHUB_TOKEN) throw new HttpError(500, '後台還沒設定 GITHUB_TOKEN。');
+    // token 只會送到 api.github.com；GITHUB_API_BASE 只能指向本機（測試用的假 GitHub）
+    let base: string | undefined;
+    if (env.GITHUB_API_BASE) {
+      let u: URL;
+      try {
+        u = new URL(env.GITHUB_API_BASE);
+      } catch {
+        throw new HttpError(500, 'GITHUB_API_BASE 設定不正確。');
+      }
+      if (isLocalHttp(env.GITHUB_API_BASE)) base = env.GITHUB_API_BASE;
+      else if (u.origin !== 'https://api.github.com') throw new HttpError(500, 'GITHUB_API_BASE 設定不正確。');
+    }
+    return new GitHub(env.GITHUB_TOKEN, base);
+  }
+
+  private async call(method: string, path: string, body?: unknown): Promise<Response> {
+    const res = await fetch(`${this.base}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${this.token}`,
+        accept: 'application/vnd.github+json',
+        'x-github-api-version': '2022-11-28',
+        'user-agent': 'friedturtleee-admin',
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 401) throw new HttpError(502, 'GitHub token 無效或已過期。');
+    if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') {
+      throw new HttpError(503, 'GitHub API 次數用完了，請稍後再試。');
+    }
+    return res;
+  }
+
+  private repoPath(repo: RepoRef) {
+    return `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;
+  }
+
+  /** 讀檔；不存在回傳 null */
+  async getFile(repo: RepoRef, path: string): Promise<RepoFile | null> {
+    const res = await this.call('GET', `${this.repoPath(repo)}/contents/${encPath(path)}?ref=${encodeURIComponent(repo.branch)}`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw await this.fail(res, '讀取檔案');
+    const data = (await res.json()) as { type: string; sha: string; content?: string; encoding?: string; path: string };
+    if (data.type !== 'file' || data.encoding !== 'base64' || data.content === undefined) {
+      throw new HttpError(502, `${path} 不是可以編輯的檔案。`);
+    }
+    return { path: data.path, sha: data.sha, text: decodeBase64(data.content) };
+  }
+
+  async listDir(repo: RepoRef, path: string): Promise<DirEntry[]> {
+    const res = await this.call('GET', `${this.repoPath(repo)}/contents/${encPath(path)}?ref=${encodeURIComponent(repo.branch)}`);
+    if (res.status === 404) return [];
+    if (!res.ok) throw await this.fail(res, '讀取資料夾');
+    const data = (await res.json()) as DirEntry[] | object;
+    return Array.isArray(data) ? data.map(({ name, path, sha, type }) => ({ name, path, sha, type })) : [];
+  }
+
+  /** 建立（sha 留空）或更新檔案；sha 不符（別處改過）時丟 409 */
+  // 不指定 author：GitHub 會用 token 擁有者的身分，並遵守帳號的「隱藏 email」設定
+  async putFile(repo: RepoRef, path: string, text: string, message: string, sha: string | undefined): Promise<CommitResult> {
+    const res = await this.call('PUT', `${this.repoPath(repo)}/contents/${encPath(path)}`, {
+      message,
+      content: encodeBase64(text),
+      branch: repo.branch,
+      ...(sha ? { sha } : {}),
+    });
+    if (res.status === 409 || (res.status === 422 && !sha)) {
+      throw new HttpError(409, sha ? '這個檔案在你編輯時被別處改過了，請重新載入後再修改。' : '已經有同名的檔案。');
+    }
+    if (res.status === 422) throw new HttpError(409, '這個檔案在你編輯時被別處改過了，請重新載入後再修改。');
+    if (!res.ok) throw await this.fail(res, '寫入檔案');
+    const data = (await res.json()) as { content: { sha: string }; commit: { sha: string; html_url: string } };
+    return { sha: data.content.sha, commitSha: data.commit.sha, commitUrl: data.commit.html_url };
+  }
+
+  async deleteFile(repo: RepoRef, path: string, sha: string, message: string): Promise<{ commitSha: string; commitUrl: string }> {
+    const res = await this.call('DELETE', `${this.repoPath(repo)}/contents/${encPath(path)}`, {
+      message,
+      sha,
+      branch: repo.branch,
+    });
+    if (res.status === 409 || res.status === 422) {
+      throw new HttpError(409, '這個檔案在你編輯時被別處改過了，請重新載入後再刪除。');
+    }
+    if (res.status === 404) throw new HttpError(404, '檔案已經不存在。');
+    if (!res.ok) throw await this.fail(res, '刪除檔案');
+    const data = (await res.json()) as { commit: { sha: string; html_url: string } };
+    return { commitSha: data.commit.sha, commitUrl: data.commit.html_url };
+  }
+
+  /**
+   * 一次讀出資料夾裡所有檔案的內容（GraphQL，只算一個請求，不受每個請求 50 個子請求的限制）。
+   * GraphQL 不能用時回傳 null，由呼叫端改用一個一個讀的方式。
+   */
+  async readDir(repo: RepoRef, dir: string): Promise<{ name: string; sha: string; text: string | null }[] | null> {
+    const query = `query($owner: String!, $name: String!, $expr: String!) {
+      repository(owner: $owner, name: $name) {
+        object(expression: $expr) {
+          ... on Tree { entries { name type oid object { ... on Blob { text isTruncated } } } }
+        }
+      }
+    }`;
+    let res: Response;
+    try {
+      res = await this.call('POST', '/graphql', { query, variables: { owner: repo.owner, name: repo.name, expr: `${repo.branch}:${dir}` } });
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 502) throw err; // token 無效
+      return null;
+    }
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      errors?: unknown[];
+      data?: { repository?: { object?: { entries?: { name: string; type: string; oid: string; object?: { text?: string | null; isTruncated?: boolean } }[] } | null } | null };
+    };
+    if (data.errors?.length) return null;
+    const obj = data.data?.repository?.object;
+    if (obj === null) return []; // 資料夾不存在
+    if (!obj?.entries) return null;
+    return obj.entries
+      .filter((e) => e.type === 'blob')
+      .map((e) => ({ name: e.name, sha: e.oid, text: e.object && !e.object.isTruncated && typeof e.object.text === 'string' ? e.object.text : null }));
+  }
+
+  /** 最近的 GitHub Actions 執行紀錄；有指定 workflow 檔名就只看那個（token 沒有 Actions 權限時回傳 null） */
+  async latestRuns(repo: RepoRef, count = 5, workflow?: string): Promise<WorkflowRun[] | null> {
+    const scope = workflow ? `/actions/workflows/${encodeURIComponent(workflow)}/runs` : '/actions/runs';
+    const res = await this.call('GET', `${this.repoPath(repo)}${scope}?branch=${encodeURIComponent(repo.branch)}&per_page=${count}`);
+    if (res.status === 403 || res.status === 404) return null;
+    if (!res.ok) throw await this.fail(res, '讀取部署狀態');
+    const data = (await res.json()) as {
+      workflow_runs: { name: string; status: string; conclusion: string | null; created_at: string; html_url: string; display_title?: string }[];
+    };
+    return data.workflow_runs.map((r) => ({
+      name: r.name,
+      status: r.status,
+      conclusion: r.conclusion,
+      createdAt: r.created_at,
+      url: r.html_url,
+      title: r.display_title ?? '',
+    }));
+  }
+
+  private async fail(res: Response, what: string): Promise<HttpError> {
+    let detail = '';
+    try {
+      detail = ((await res.json()) as { message?: string }).message ?? '';
+    } catch {}
+    console.error(`GitHub ${what} failed`, res.status, detail);
+    if (res.status === 403) return new HttpError(502, `GitHub 拒絕了${what}：token 權限不足。`);
+    if (res.status === 404) return new HttpError(502, `GitHub 找不到這個 repo 或分支（${what}）。`);
+    return new HttpError(502, `GitHub ${what}失敗（${res.status}）。`);
+  }
+}

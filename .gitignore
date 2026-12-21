@@ -4,6 +4,15 @@ dist/
 .DS_Store
 *.log
 .env
+.env*
+!.env.example
 
 # Claude 傳來的檔案
 Claude outputs/
+
+# admin（Cloudflare Worker）
+admin/node_modules/
+admin/.wrangler/
+admin/.dev.vars
+admin/.dev.vars.*
+!admin/.dev.vars.example

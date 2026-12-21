@@ -1,0 +1,220 @@
+// 功能模組「網站內容」：編輯各網站存在 GitHub 上的內容檔，存檔＝一個 commit，網站的 GitHub Actions 會自動重新部署
+import type { AdminModule } from '../types';
+import type { Ctx } from '../../router';
+import { HttpError, json, readJson } from '../../http';
+import { GitHub } from '../../lib/github';
+import { SITES, findSite } from './sites';
+import type { Collection, MarkdownFolderCollection, SiteConfig } from './schema';
+import { SLUG, validateRecord, type FieldError } from './validate';
+import { readList, writeList, readObject, writeObject, readMarkdown, writeMarkdown } from './yamlio';
+
+const MAX_POSTS_FALLBACK = 40; // GraphQL 不能用時改成一篇一篇讀；免費方案每個請求最多 50 個子請求
+
+const getSite = (ctx: Ctx): SiteConfig => {
+  const site = findSite(ctx.params.site);
+  if (!site) throw new HttpError(404, '找不到這個網站。');
+  return site;
+};
+
+const getCollection = (ctx: Ctx): { site: SiteConfig; col: Collection } => {
+  const site = getSite(ctx);
+  const col = site.collections.find((c) => c.id === ctx.params.col);
+  if (!col) throw new HttpError(404, '找不到這個內容類別。');
+  return { site, col };
+};
+
+const getFolder = (ctx: Ctx) => {
+  const { site, col } = getCollection(ctx);
+  if (col.type !== 'markdown-folder') throw new HttpError(404, '這個類別沒有個別項目。');
+  const slug = ctx.params.slug;
+  if (!SLUG.test(slug) || slug.length > 80) throw new HttpError(400, '檔名只能用小寫英文、數字和 -，例如 my-first-post。');
+  return { site, col, slug, path: `${col.dir}/${slug}.md` };
+};
+
+/** commit 訊息：一律以「admin:」開頭，使用者輸入的只取一行 */
+const commitMessage = (given: unknown, fallback: string): string => {
+  const s = typeof given === 'string' ? given.replace(/[\r\n]+/g, ' ').trim().slice(0, 120) : '';
+  return `admin: ${s || fallback}`;
+};
+
+const failIfErrors = (errors: FieldError[]) => {
+  if (errors.length > 0) throw new HttpError(400, '有欄位需要修正。', errors);
+};
+
+const publicCollection = (c: Collection) => ({
+  id: c.id,
+  label: c.label,
+  type: c.type,
+  description: c.description ?? '',
+  fields: c.fields,
+  titleField: 'titleField' in c ? c.titleField : undefined,
+  subtitleFields: 'subtitleFields' in c ? c.subtitleFields : undefined,
+  publicUrl: c.type === 'markdown-folder' ? c.publicUrl : undefined,
+  source: c.type === 'markdown-folder' ? `${c.dir}/` : c.path,
+});
+
+/** 依序（最多同時 limit 個）執行 */
+const mapLimit = async <T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> => {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+};
+
+const isPost = (name: string) => name.endsWith('.md') && SLUG.test(name.slice(0, -3));
+
+const parsePost = (slug: string, sha: string, text: string | null, path: string) => {
+  if (text === null) return { slug, sha, data: {} as Record<string, unknown>, broken: true };
+  try {
+    return { slug, sha, data: readMarkdown(text, path).data, broken: false };
+  } catch {
+    return { slug, sha, data: {} as Record<string, unknown>, broken: true };
+  }
+};
+
+const listPosts = async (gh: GitHub, site: SiteConfig, col: MarkdownFolderCollection) => {
+  let list: ReturnType<typeof parsePost>[];
+  let total: number;
+  // 先用 GraphQL 一次讀完；不行的話才一篇一篇讀（最多 MAX_POSTS_FALLBACK 篇）
+  const all = await gh.readDir(site.repo, col.dir);
+  if (all) {
+    const posts = all.filter((f) => isPost(f.name));
+    total = posts.length;
+    list = posts.map((f) => parsePost(f.name.slice(0, -3), f.sha, f.text, `${col.dir}/${f.name}`));
+  } else {
+    const files = (await gh.listDir(site.repo, col.dir)).filter((e) => e.type === 'file' && isPost(e.name));
+    total = files.length;
+    const read = await mapLimit(files.slice(0, MAX_POSTS_FALLBACK), 8, async (f) => {
+      const file = await gh.getFile(site.repo, f.path);
+      return file ? parsePost(f.name.slice(0, -3), file.sha, file.text, f.path) : null;
+    });
+    list = read.filter((e): e is NonNullable<typeof e> => e !== null);
+  }
+  const key = col.sortField;
+  if (key) list.sort((a, b) => String(b.data[key] ?? '').localeCompare(String(a.data[key] ?? '')));
+  return { entries: list, truncated: list.length < total, total };
+};
+
+export const siteContent: AdminModule = {
+  id: 'site-content',
+  name: '網站內容',
+  description: '編輯各網站的獎項、專案、文章與個人資料；存檔後網站會自動重新部署。',
+
+  summary: () => SITES.map((s) => `${s.name}（${s.url.replace(/^https?:\/\//, '')}）`),
+
+  routes(r) {
+    r.get('/sites', () =>
+      json({
+        sites: SITES.map((s) => ({
+          id: s.id,
+          name: s.name,
+          url: s.url,
+          repo: `${s.repo.owner}/${s.repo.name}`,
+          repoUrl: `https://github.com/${s.repo.owner}/${s.repo.name}`,
+          branch: s.repo.branch,
+          collections: s.collections.map(publicCollection),
+        })),
+      }),
+    );
+
+    // ---- 讀取一個內容類別 ----
+    r.get('/sites/:site/collections/:col', async (ctx) => {
+      const { site, col } = getCollection(ctx);
+      const gh = GitHub.fromEnv(ctx.env);
+      if (col.type === 'markdown-folder') return json(await listPosts(gh, site, col));
+      const file = await gh.getFile(site.repo, col.path);
+      if (col.type === 'yaml-list') {
+        return json({ sha: file?.sha ?? null, items: file ? readList(file.text, col.path) : [] });
+      }
+      if (!file) throw new HttpError(404, `${col.path} 不存在。`);
+      return json({ sha: file.sha, data: readObject(file.text, col.fields.map((f) => f.key), col.path) });
+    });
+
+    // ---- 儲存清單或物件 ----
+    r.put('/sites/:site/collections/:col', async (ctx) => {
+      const { site, col } = getCollection(ctx);
+      if (col.type === 'markdown-folder') throw new HttpError(400, '文章要一篇一篇存。');
+      const body = await readJson<{ sha?: unknown; items?: unknown; data?: unknown; message?: unknown }>(ctx.req);
+      const sha = typeof body.sha === 'string' && /^[0-9a-f]{40}$/.test(body.sha) ? body.sha : undefined;
+      const gh = GitHub.fromEnv(ctx.env);
+      const current = await gh.getFile(site.repo, col.path);
+      if (current && current.sha !== sha) {
+        throw new HttpError(409, '這個檔案在你編輯時被別處改過了，請重新載入後再修改。');
+      }
+
+      let text: string;
+      if (col.type === 'yaml-list') {
+        if (!Array.isArray(body.items)) throw new HttpError(400, '請求格式錯誤。');
+        if (body.items.length > 500) throw new HttpError(400, '項目太多。');
+        const errors: FieldError[] = [];
+        const items = body.items.map((it, i) => {
+          const r = validateRecord(col.fields, it, `items[${i}]`, 'item');
+          errors.push(...r.errors.map((e) => ({ ...e, message: `第 ${i + 1} 筆的${e.message}` })));
+          return r.value;
+        });
+        failIfErrors(errors);
+        text = writeList(current?.text ?? '', items, col.path);
+      } else {
+        const r = validateRecord(col.fields, body.data, 'data', 'object');
+        failIfErrors(r.errors);
+        if (!current) throw new HttpError(404, `${col.path} 不存在。`);
+        text = writeObject(current.text, r.value, col.path);
+      }
+
+      if (current && current.text === text) return json({ sha: current.sha, unchanged: true });
+      const res = await gh.putFile(site.repo, col.path, text, commitMessage(body.message, `更新${col.label}`), current?.sha);
+      return json({ sha: res.sha, commitUrl: res.commitUrl });
+    });
+
+    // ---- 文章 ----
+    r.get('/sites/:site/collections/:col/entries/:slug', async (ctx) => {
+      const { site, path } = getFolder(ctx);
+      const file = await GitHub.fromEnv(ctx.env).getFile(site.repo, path);
+      if (!file) throw new HttpError(404, '找不到這篇文章。');
+      const { data, body } = readMarkdown(file.text, path);
+      return json({ slug: ctx.params.slug, sha: file.sha, data, body });
+    });
+
+    r.put('/sites/:site/collections/:col/entries/:slug', async (ctx) => {
+      const { site, col, slug, path } = getFolder(ctx);
+      const req = await readJson<{ sha?: unknown; data?: unknown; body?: unknown; message?: unknown }>(ctx.req);
+      if (typeof req.body !== 'string' || req.body.length > 500_000) throw new HttpError(400, '內文格式錯誤或太長。');
+      const r = validateRecord(col.fields, req.data, 'data', 'item');
+      failIfErrors(r.errors);
+      const sha = typeof req.sha === 'string' && /^[0-9a-f]{40}$/.test(req.sha) ? req.sha : undefined;
+
+      const gh = GitHub.fromEnv(ctx.env);
+      const current = await gh.getFile(site.repo, path);
+      if (!sha && current) throw new HttpError(409, `已經有一篇叫 ${slug} 的文章，請換一個檔名。`);
+      if (sha && !current) throw new HttpError(404, '這篇文章已經被刪除了。');
+      if (sha && current && current.sha !== sha) throw new HttpError(409, '這篇文章在你編輯時被別處改過了，請重新載入後再修改。');
+
+      const text = writeMarkdown(r.value, req.body);
+      if (current && current.text === text) return json({ sha: current.sha, unchanged: true });
+      const title = String(r.value[col.titleField] ?? slug);
+      const res = await gh.putFile(site.repo, path, text, commitMessage(req.message, `${sha ? '更新' : '新增'}文章「${title}」`), current?.sha);
+      return json({ sha: res.sha, commitUrl: res.commitUrl, created: !sha });
+    });
+
+    r.delete('/sites/:site/collections/:col/entries/:slug', async (ctx) => {
+      const { site, slug, path } = getFolder(ctx);
+      const req = await readJson<{ sha?: unknown; message?: unknown }>(ctx.req);
+      if (typeof req.sha !== 'string' || !/^[0-9a-f]{40}$/.test(req.sha)) throw new HttpError(400, '請求格式錯誤。');
+      const res = await GitHub.fromEnv(ctx.env).deleteFile(site.repo, path, req.sha, commitMessage(req.message, `刪除文章 ${slug}`));
+      return json({ commitUrl: res.commitUrl });
+    });
+
+    // ---- 部署狀態 ----
+    r.get('/sites/:site/deploys', async (ctx) => {
+      const site = getSite(ctx);
+      const runs = await GitHub.fromEnv(ctx.env).latestRuns(site.repo, 5, site.deployWorkflow);
+      return json({ available: runs !== null, runs: runs ?? [] });
+    });
+  },
+};

@@ -4,7 +4,6 @@ export interface Profile {
   name: string;
   tagline: string;
   about: string;
-  skills: string[];
   links: { github?: string; email?: string };
   handles: { codeforces?: string; atcoder?: string };
   atcoderHeuristic?: boolean;
@@ -28,6 +27,9 @@ export interface Project {
   description?: string;
   tags?: string[];
   github?: string;
+  /** 其他連結（網站、Demo、影片…），顯示為「Link」按鈕 */
+  link?: string;
+  /** 舊欄位名稱，等同 link */
   demo?: string;
   image?: string;
 }

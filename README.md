@@ -16,8 +16,8 @@ friedturtleee 的個人網站：一頁式、深色、黑白配色。用 [Astro](
 - **滑鼠流體效果**：移動或捲動時內容後方出現淡淡的白色煙霧（淺色主題為深灰），停下後淡去（參數在 `src/components/FluidCursor.astro` 的 `CONFIG`）
 - **平滑捲動與動態**：滾輪慣性捲動、標題逐字進場、內容淡入、磁吸按鈕等，全部細節見 `DESIGN.md`；系統設定「減少動態效果」時全部關閉
 - **獎項**：依年份排列的時間軸
-- **專案**：點開可看詳細說明
-- **關於**：自我介紹與技能
+- **專案**：名稱、介紹、說明、技術標籤，右上角 GitHub／Link 按鈕
+- **關於**：自我介紹
 - **Blogs**：最新三篇文章，點「所有文章」進入 `/blog/` 文章列表（可搜尋、依標籤篩選）；每篇文章有自己的頁面（`/blog/檔名/`），附目錄、程式碼複製按鈕、上一篇／下一篇；RSS 在 `/rss.xml`
 
 ## 目錄結構
@@ -70,7 +70,7 @@ Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `np
 
 - **個人資料**：`profile.yaml`。改 `handles` 會影響自動抓取的帳號；`atcoderHeuristic: true` 會一併抓 AtCoder Heuristic rating。
 - **新增獎項**：在 `awards.yaml` 照現有格式加一筆。`level` 可填 `international`、`national`、`regional`、`school`；`highlight: true` 會變成重點獎項（標題放大、結果用強調色、左側亮線、進場時一道光掃過），建議只標 2–4 個最重要的。網站會依日期自動排序。
-- **新增專案**：在 `projects.yaml` 加一筆。截圖放到 `public/projects/`，`image` 寫成 `/projects/檔名.png`。
+- **新增專案**：在 `projects.yaml` 加一筆。`github` 是原始碼連結、`link` 是其他連結（網站、Demo、影片…），留空就不顯示該按鈕。截圖放到 `public/projects/`，`image` 寫成 `/projects/檔名.png`。
 
 ### 寫部落格文章
 

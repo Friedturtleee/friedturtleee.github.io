@@ -1,0 +1,39 @@
+# 本機開發用的環境變數範例
+#
+# 用法（在 admin 資料夾的 PowerShell 裡）：
+#   Copy-Item .dev.vars.example .dev.vars
+#   notepad .dev.vars
+#   npm.cmd run dev          ← 然後打開 http://localhost:8787
+#
+# .dev.vars 已經列在 .gitignore，不會被 commit。
+# 這個 .example 檔「會」被 commit 到公開 repo，所以只能放範例值，不要把真的 token 或 secret 寫在這裡。
+#
+# ⚠ 注意：GITHUB_TOKEN 填「可以寫入網站 repo」的 token 時，在本機後台按「儲存」會真的 commit 到 GitHub，
+#   網站也會跟著重新部署。建議用只能寫入測試 repo 的 token，或用假 GitHub（見 README.md 第 5 節）。
+
+# 本機登入用的 email：不經過 Google 登入，直接當成這個帳號登入。
+# 三個條件都成立才有效：用 npm run dev 啟動、這裡有設定、網址是 localhost 或 127.0.0.1。
+# 部署到正式環境的版本一律不會走這個捷徑。
+# 不要用 --ip 0.0.0.0 啟動 dev：這個捷徑會讓連得到的人都直接登入。
+DEV_AUTH_EMAIL=friedturtleee@gmail.com
+
+# 簽 session cookie 和 CSRF token 用的隨機字串，至少 32 個字元。本機自己產生一個，不要和正式環境用同一個。
+# PowerShell 產生方式（Windows PowerShell 5.1 與 PowerShell 7 都可以用，會印出 64 個字元）：
+#   $b = New-Object byte[] 48; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+SESSION_SECRET=replace-with-a-long-random-string
+
+# GitHub fine-grained token（github_pat_ 開頭）。
+# 建議：另外建一個只給「測試用 repo」Contents 讀寫的 token。fine-grained token 一定能讀公開 repo，
+#   所以本機看得到網站的真實內容，但存檔到網站 repo 會被 GitHub 拒絕。
+# 用假 GitHub 時填 dev。
+GITHUB_TOKEN=github_pat_REPLACE_ME
+
+# 選填，本機開發登入用不到，不用填。
+# GOOGLE_CLIENT_ID 已經寫在 wrangler.jsonc；GOOGLE_CLIENT_SECRET 只放在正式環境（wrangler secret put）。
+# 完整的 Google 登入流程由 npm test 用假 Google 測試。
+# GOOGLE_CLIENT_ID=REPLACE-ME.apps.googleusercontent.com
+# GOOGLE_CLIENT_SECRET=REPLACE-ME
+
+# 選填，平常不用設。只給測試用的假 GitHub：只接受 http://localhost 或 http://127.0.0.1 開頭的網址，
+# 填其他網址會報錯；沒設時 token 只會送到 https://api.github.com。
+# GITHUB_API_BASE=http://127.0.0.1:12345

@@ -10,3 +10,4 @@
 3. 用繁體中文和使用者溝通、寫文件與註解。
 4. 修改後至少跑 `npm run build`，並確認深色／淺色、手機版、「減少動態效果」都正常。
 5. 使用者沒有要求時，不要 commit 或 push。
+6. `admin/` 是後台（Cloudflare Worker），安全規則寫在 HANDOFF.md 第 9 節，修改時不能弱化；改完跑 `cd admin && npm test` 和 `npm run typecheck`。

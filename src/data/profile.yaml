@@ -3,10 +3,6 @@ name: friedturtleee            # 顯示名稱（開頭區「Hello, I'm ___」）
 tagline: 寫題、寫程式，偶爾寫點小工具。   # 一句話介紹（只用在搜尋引擎與分享預覽的描述）
 about: |
   TODO：用兩三句話介紹自己，例如就讀學校、從什麼時候開始打競程、平常喜歡做什麼。
-skills:                         # 技能清單（關於區塊）
-  - C++
-  - Python
-  - JavaScript
 links:
   github: https://github.com/Friedturtleee
   email: ""                     # TODO：留空就不顯示

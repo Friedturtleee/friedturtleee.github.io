@@ -1,0 +1,100 @@
+// 讀寫 YAML／Markdown，盡量保留原檔的註解與格式
+import { parseDocument, Document, isScalar, isSeq, type Scalar } from 'yaml';
+import { HttpError } from '../../http';
+
+const TO_STRING = { lineWidth: 0 } as const;
+
+const parse = (text: string, path: string) => {
+  const doc = parseDocument(text);
+  if (doc.errors.length > 0) throw new HttpError(422, `${path} 的 YAML 格式有錯，請先在 GitHub 上修正。`);
+  return doc;
+};
+
+// ---------- 清單 ----------
+
+export const readList = (text: string, path: string): Record<string, unknown>[] => {
+  const v = parse(text, path).toJS();
+  if (v === null || v === undefined) return [];
+  if (!Array.isArray(v)) throw new HttpError(422, `${path} 的內容不是清單。`);
+  return v.map((item) => (item && typeof item === 'object' && !Array.isArray(item) ? item : { value: item }));
+};
+
+/** 換掉整個清單，保留檔案開頭的註解 */
+export const writeList = (text: string, items: Record<string, unknown>[], path: string): string => {
+  const doc = parse(text, path);
+  // 開頭的註解可能掛在文件、清單或第一個項目上（看有沒有空行），三個地方都收集
+  const contents = doc.contents as { commentBefore?: string | null; items?: { commentBefore?: string | null }[] } | null;
+  const top = [doc.commentBefore, contents?.commentBefore, isSeq(doc.contents) ? contents?.items?.[0]?.commentBefore : null]
+    .filter(Boolean)
+    .join('\n');
+  doc.contents = doc.createNode(items) as typeof doc.contents;
+  if (isSeq(doc.contents)) {
+    // 純文字陣列（例如 tags）用 [a, b] 的寫法，比較好讀
+    for (const item of doc.contents.items) {
+      if (item && typeof item === 'object' && 'items' in item) {
+        for (const pair of (item as { items: { value: unknown }[] }).items) {
+          const v = pair.value;
+          if (isSeq(v) && v.items.every((x) => isScalar(x))) v.flow = true;
+        }
+      }
+    }
+  }
+  doc.commentBefore = top || null;
+  return doc.toString(TO_STRING);
+};
+
+// ---------- 物件 ----------
+
+const keyPath = (key: string) => key.split('.');
+
+export const readObject = (text: string, keys: string[], path: string): Record<string, unknown> => {
+  const doc = parse(text, path);
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    const v = doc.getIn(keyPath(k));
+    out[k] = v === null || v === undefined ? '' : v;
+  }
+  return out;
+};
+
+/** 只改指定的欄位：已有的值直接換掉（保留同一行的註解），沒有的欄位才新增 */
+export const writeObject = (text: string, values: Record<string, unknown>, path: string): string => {
+  const doc = parse(text, path);
+  for (const [k, value] of Object.entries(values)) {
+    const p = keyPath(k);
+    const node = doc.getIn(p, true);
+    if (isScalar(node)) {
+      const s = node as Scalar;
+      s.value = value;
+      if (typeof value === 'string' && value.includes('\n')) s.type = 'BLOCK_LITERAL';
+      else if (s.type === 'BLOCK_LITERAL' || s.type === 'BLOCK_FOLDED') s.type = undefined;
+    } else {
+      doc.setIn(p, value);
+    }
+  }
+  return doc.toString(TO_STRING);
+};
+
+// ---------- Markdown（frontmatter ＋ 內文） ----------
+
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
+
+export const readMarkdown = (text: string, path: string): { data: Record<string, unknown>; body: string } => {
+  const m = FRONTMATTER.exec(text);
+  if (!m) return { data: {}, body: text };
+  const data = parse(m[1], path).toJS() ?? {};
+  if (typeof data !== 'object' || Array.isArray(data)) throw new HttpError(422, `${path} 的 frontmatter 格式有錯。`);
+  return { data, body: m[2].replace(/^\r?\n/, '') };
+};
+
+export const writeMarkdown = (data: Record<string, unknown>, body: string): string => {
+  const doc = new Document(data);
+  if (doc.contents && 'items' in doc.contents) {
+    for (const pair of (doc.contents as { items: { value: unknown }[] }).items) {
+      if (isSeq(pair.value) && pair.value.items.every((x) => isScalar(x))) pair.value.flow = true;
+    }
+  }
+  const fm = doc.toString(TO_STRING);
+  const content = body.replace(/\r\n/g, '\n').replace(/^\n+/, '').replace(/\s+$/, '');
+  return `---\n${fm}---\n\n${content}\n`;
+};
