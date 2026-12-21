@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T10:10:59.860Z",
+  "updatedAt": "2026-12-21T21:05:02.252Z",
   "codeforces": {
     "handle": "friedturtleee",
     "rating": 1810,
@@ -666,7 +666,7 @@
       },
       {
         "id": "abc424",
-        "name": "AtCoder Beginner Contest 424",
+        "name": "AtCoder × Engineer Guild オンサイトコンテスト ～集結！高レート人材～予選（AtCoder Beginner Contest 424）",
         "date": "2025-09-20T13:40:00.000Z",
         "oldRating": 46,
         "newRating": 147,
@@ -693,7 +693,7 @@
       },
       {
         "id": "abc437",
-        "name": "UNIQUE VISION Programming Contest 2025 Christmas (AtCoder Beginner Contest 437)",
+        "name": "ユニークビジョンプログラミングコンテスト2025 クリスマス（AtCoder Beginner Contest 437）",
         "date": "2025-12-20T13:40:00.000Z",
         "oldRating": 426,
         "newRating": 517,
@@ -711,7 +711,7 @@
       },
       {
         "id": "abc439",
-        "name": "AtCoder Beginner Contest 439",
+        "name": "AtCoder Beginner Contest 439（Promotion of AtCoderJobs）",
         "date": "2026-01-03T13:40:00.000Z",
         "oldRating": 576,
         "newRating": 714,
@@ -720,7 +720,7 @@
       },
       {
         "id": "abc440",
-        "name": "AtCoder Beginner Contest 440",
+        "name": "AtCoder Beginner Contest 440 (Promotion of Engineer Guild Fes)",
         "date": "2026-01-10T13:40:00.000Z",
         "oldRating": 714,
         "newRating": 801,
@@ -738,7 +738,7 @@
       },
       {
         "id": "abc442",
-        "name": "JPRS Programming Contest 2026#1 (AtCoder Beginner Contest 442)",
+        "name": "JPRSプログラミングコンテスト2026#1（AtCoder Beginner Contest 442）",
         "date": "2026-01-24T13:40:00.000Z",
         "oldRating": 829,
         "newRating": 828,
@@ -747,7 +747,7 @@
       },
       {
         "id": "abc443",
-        "name": "Denso Create Programming Contest 2026（AtCoder Beginner Contest 443）",
+        "name": "デンソークリエイトプログラミングコンテスト2026（AtCoder Beginner Contest 443）",
         "date": "2026-01-31T13:40:00.000Z",
         "oldRating": 828,
         "newRating": 857,
@@ -774,7 +774,7 @@
       },
       {
         "id": "abc446",
-        "name": "AtCoder Beginner Contest 446",
+        "name": "AtCoder × Engineer Guild オンサイトコンテスト ～ACからはじまる27卒キャリア～予選　（AtCoder Beginner Contest 446）",
         "date": "2026-02-21T13:40:00.000Z",
         "oldRating": 960,
         "newRating": 969,
@@ -828,7 +828,7 @@
       },
       {
         "id": "abc454",
-        "name": "Keysight Technologies Programming Contest（AtCoder Beginner Contest 454）",
+        "name": "キーサイト・テクノロジープログラミングコンテスト（AtCoder Beginner Contest 454）",
         "date": "2026-04-18T13:40:00.000Z",
         "oldRating": 978,
         "newRating": 1032,
@@ -837,7 +837,7 @@
       },
       {
         "id": "abc455",
-        "name": "Ｓｋｙ Inc, Programming Contest 2026 (AtCoder Beginner Contest 455)",
+        "name": "Ｓｋｙ株式会社プログラミングコンテスト2026（AtCoder Beginner Contest 455）",
         "date": "2026-04-25T13:40:00.000Z",
         "oldRating": 1032,
         "newRating": 1060,
@@ -846,7 +846,7 @@
       },
       {
         "id": "abc456",
-        "name": "AtCoder Beginner Contest 456",
+        "name": "AtCoder Beginner Contest 456（Promotion of AtCoder Career Design DAY）",
         "date": "2026-05-02T13:40:00.000Z",
         "oldRating": 1060,
         "newRating": 1087,
@@ -855,7 +855,7 @@
       },
       {
         "id": "abc457",
-        "name": "Polaris.AI Programming Contest 2026（AtCoder Beginner Contest 457）",
+        "name": "Polaris.AI プログラミングコンテスト 2026（AtCoder Beginner Contest 457）",
         "date": "2026-05-09T13:40:00.000Z",
         "oldRating": 1087,
         "newRating": 1107,
@@ -873,7 +873,7 @@
       },
       {
         "id": "abc458",
-        "name": "SMBC Programming Contest #1 (AtCoder Beginner Contest 458)",
+        "name": "SMBCプログラミングコンテスト #1（AtCoder Beginner Contest 458）",
         "date": "2026-05-16T13:40:00.000Z",
         "oldRating": 1073,
         "newRating": 1099,
@@ -900,7 +900,7 @@
       },
       {
         "id": "abc462",
-        "name": "CodeQUEEN 2026 -qual- (AtCoder Beginner Contest 462)",
+        "name": "CodeQUEEN 2026 予選 (AtCoder Beginner Contest 462)",
         "date": "2026-06-13T13:40:00.000Z",
         "oldRating": 1145,
         "newRating": 1152,
@@ -918,7 +918,7 @@
       },
       {
         "id": "abc464",
-        "name": "Japanese Student Championship 2026 -Advance- Qualification (AtCoder Beginner Contest 464)",
+        "name": "第七回日本最強プログラマー学生選手権～Advance～ -予選- （AtCoder Beginner Contest 464）",
         "date": "2026-06-27T13:40:00.000Z",
         "oldRating": 1199,
         "newRating": 1235,
@@ -999,7 +999,7 @@
       },
       {
         "id": "abc470",
-        "name": "JPRS Programming Contest 2026#2 (AtCoder Beginner Contest 470)",
+        "name": "JPRSプログラミングコンテスト2026#2 （AtCoder Beginner Contest 470）",
         "date": "2026-08-08T13:40:00.000Z",
         "oldRating": 1333,
         "newRating": 1382,
@@ -1008,7 +1008,7 @@
       },
       {
         "id": "arc226",
-        "name": "UNIQUE VISION Programming Contest 2026 Summer (AtCoder Regular Contest 226)",
+        "name": "ユニークビジョンプログラミングコンテスト2026 夏（AtCoder Regular Contest 226）",
         "date": "2026-08-09T14:00:00.000Z",
         "oldRating": 1382,
         "newRating": 1462,
@@ -1017,7 +1017,7 @@
       },
       {
         "id": "abc472",
-        "name": "AtCoder Beginner Contest 472",
+        "name": "AtCoder Talent Quest 〜 今から28卒には脱出してもらいます〜予選（AtCoder Beginner Contest 472）",
         "date": "2026-08-22T13:40:00.000Z",
         "oldRating": 1462,
         "newRating": 1453,
@@ -1053,7 +1053,7 @@
       },
       {
         "id": "abc476",
-        "name": "JIJ Programming Contest 2026（AtCoder Beginner Contest 476）",
+        "name": "JIJプログラミングコンテスト 2026（AtCoder Beginner Contest 476）",
         "date": "2026-09-19T13:40:00.000Z",
         "oldRating": 1592,
         "newRating": 1580,
@@ -1062,7 +1062,7 @@
       },
       {
         "id": "abc477",
-        "name": "UNICORNProgramming Contest2026(AtCoder Beginner Contest 477)",
+        "name": "UNICORNプログラミングコンテスト2026(AtCoder Beginner Contest 477)",
         "date": "2026-09-26T13:40:00.000Z",
         "oldRating": 1580,
         "newRating": 1556,
@@ -1089,7 +1089,7 @@
       },
       {
         "id": "abc479",
-        "name": "AtCoder Beginner Contest 479",
+        "name": "オムロンプログラミングコンテスト2026 （AtCoder Beginner Contest 479）",
         "date": "2026-10-11T13:40:00.000Z",
         "oldRating": 1610,
         "newRating": 1570,
@@ -1098,7 +1098,7 @@
       },
       {
         "id": "abc481",
-        "name": "SMBC Programming Contest #2 (AtCoder Beginner Contest 481）",
+        "name": "SMBCプログラミングコンテスト #2（AtCoder Beginner Contest 481）",
         "date": "2026-10-24T13:40:00.000Z",
         "oldRating": 1570,
         "newRating": 1591,
@@ -1161,7 +1161,7 @@
       },
       {
         "id": "abc489",
-        "name": "UNIQUE VISION Programming Contest 2026 Christmas (AtCoder Beginner Contest 489)",
+        "name": "ユニークビジョンプログラミングコンテスト2026 クリスマス（AtCoder Beginner Contest 489）",
         "date": "2026-12-20T13:40:00.000Z",
         "oldRating": 1599,
         "newRating": 1628,
