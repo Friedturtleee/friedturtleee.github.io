@@ -35,6 +35,10 @@ if errorlevel 1 (
   echo No new changes to commit.
 )
 
+rem Get changes made on GitHub first (for example the CNAME file), then push.
+git pull --rebase origin master
+if errorlevel 1 goto fail
+
 git push origin master
 if errorlevel 1 goto fail
 

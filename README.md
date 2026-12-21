@@ -2,7 +2,7 @@
 
 friedturtleee 的個人網站：一頁式、深色、黑白配色。用 [Astro](https://astro.build) 建置，部署在 GitHub Pages。
 
-網址：https://friedturtleee.github.io
+網址：https://friedturtleee.me（https://friedturtleee.github.io 會自動轉址過去）
 
 > 要接手或修改這個專案，先看 [`HANDOFF.md`](HANDOFF.md)。
 

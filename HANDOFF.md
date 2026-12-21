@@ -10,10 +10,10 @@
 ## 1. 專案是什麼
 
 friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網站，部署在 GitHub Pages：
-<https://friedturtleee.github.io>
+<https://friedturtleee.me>（自訂網域；<https://friedturtleee.github.io> 會自動轉址過去）
 
-> 注意：repo 的 Pages 設定裡目前有自訂網域 **friedturtleee.me**（舊網站留下的），所以 github.io 會自動轉址到 friedturtleee.me。
-> `astro.config.mjs` 的 `site` 仍是 github.io；要正式用 .me 就把 `site` 改成 `https://friedturtleee.me`，不用就到 Settings → Pages 把自訂網域移除。
+- repo 根目錄的 `CNAME`（內容 `friedturtleee.me`）是使用者在 GitHub 上建立的；`astro.config.mjs` 的 `site` 也設成 `https://friedturtleee.me`。
+- 用 GitHub Actions 部署時，自訂網域以 repo 的 Settings → Pages 為準，`CNAME` 檔只是紀錄。
 
 - **首頁（一頁式，由上往下捲）**：開頭大標題「Hello, I'm friedturtleee」→ Rating（CF／AtCoder 並排、數字＋走勢圖）→ 獎項 → 專案 → 關於 → Blogs（最新三篇）→ 頁尾。
 - **`/blog/`**：文章列表（搜尋、標籤篩選）。
@@ -82,7 +82,8 @@ src/
 public/  favicon.svg, og.png（1200×630 分享圖）, robots.txt
 start-dev.cmd           Windows 雙擊啟動 dev server（CRLF）
 upload-to-github.cmd    Windows 雙擊上傳：把「Claude outputs」裡的 workflow 移進 .github/workflows（只有第一次），
-                        git add -A → commit → push origin master（CRLF、純 ASCII）
+                        git add -A → commit → pull --rebase → push origin master（CRLF、純 ASCII）
+CNAME                   自訂網域 friedturtleee.me（使用者在 GitHub 上建立）
 DESIGN.md / README.md / HANDOFF.md / CLAUDE.md
 ```
 
@@ -137,7 +138,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 - [ ] 使用者要換成自己的內容：`profile.yaml`（tagline、about、email）、`awards.yaml`、`projects.yaml`（現在都是「範例」）、兩篇範例文章。
 - [ ] GitHub repo 的 Settings → Pages → Source 要選「GitHub Actions」，部署才會成功（Claude 看不到設定頁，未確認）。
-- [ ] 決定要不要保留自訂網域 friedturtleee.me（見第 1 節）。
+- [ ] 2026-12-21 狀態：程式碼已在 GitHub（commit aebe5ef「Update project」＋ 919f31d「Create CNAME」），**但 `.github/workflows/` 還沒上傳**，所以線上仍是舊網站。使用者執行 `upload-to-github.cmd` 後才會部署。
 - [ ] 文章的數學公式（KaTeX）：需要 `remark-math`、`rehype-katex` 套件，還沒加。
 - [ ] `atcoderHeuristic` 目前關閉（使用者有 Heuristic rating，暫定 490）。
 
@@ -145,7 +146,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
-- **2026-12-21**｜文字選取關閉（輸入框、文章程式碼除外）；煙霧不透明度 0.2 → 0.13；新增 HANDOFF.md、CLAUDE.md、upload-to-github.cmd｜`global.css`、`FluidCursor.astro`、文件
+- **2026-12-21**｜網址改用自訂網域 friedturtleee.me（`site`、RSS）；上傳腳本先 pull --rebase 再 push｜`astro.config.mjs`、`rss.xml.ts`、`upload-to-github.cmd`、文件
+- 2026-12-21｜文字選取關閉（輸入框、文章程式碼除外）；煙霧不透明度 0.2 → 0.13；新增 HANDOFF.md、CLAUDE.md、upload-to-github.cmd｜`global.css`、`FluidCursor.astro`、文件
 - 2026-12-21｜Blogs：首頁區塊、`/blog/` 列表（搜尋、標籤篩選）、文章頁（目錄、程式碼複製、段落連結、上一篇／下一篇）、RSS、換頁動畫、hover 預載｜`content.config.ts`、`content/blog/`、`pages/blog/`、`PostList`、`Blogs`、`PageTitle`、`Nav`、`astro.config.mjs`
 - 2026-12-21｜全站離開效果、區塊標題改等寬字並逐字進場、圖表色帶不做漸層、資料點半透明、只有選到的點有外框、深色段位色加飽和＋數字光暈、煙霧改白色變淡變小｜`Layout`、`Section`、`RatingChart`、`ranks.ts`、`RatingStats`、`FluidCursor`
 - 2026-12-21｜平滑捲動、標題逐字進場與波浪、磁吸按鈕、強調色＝段位色、回到頂端按鈕、捲動尾流、無障礙修正（axe 0）｜`SmoothScroll`、`Hero`、`BackToTop`、`Layout`、`global.css`

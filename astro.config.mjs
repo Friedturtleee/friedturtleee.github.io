@@ -2,7 +2,7 @@
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
-  site: 'https://friedturtleee.github.io',
+  site: 'https://friedturtleee.me',
   // 滑鼠移到站內連結上時先預載該頁，點下去幾乎立即切換
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
   markdown: {

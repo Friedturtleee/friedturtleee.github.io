@@ -1,0 +1,66 @@
+name: Update ratings
+
+on:
+  schedule:
+    # 每 6 小時一次（UTC 00:17、06:17、12:17、18:17）
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: update-ratings
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch ratings
+        id: fetch
+        # 抓取失敗不讓整個流程變紅燈；失敗訊息會留在 log 與下方的警告註記
+        continue-on-error: true
+        run: npm run fetch-ratings
+
+      - name: Warn on fetch failure
+        if: steps.fetch.outcome == 'failure'
+        run: echo "::warning title=Rating 抓取失敗::所有平台都抓取失敗，沿用舊資料。請查看 Fetch ratings 步驟的 log。"
+
+      - name: Commit and push if changed
+        id: commit
+        run: |
+          if git diff --quiet -- src/data/ratings.json; then
+            echo "ratings.json 沒有變化"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/ratings.json
+          git commit -m "chore: update ratings"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: fetch
+    if: needs.fetch.outputs.changed == 'true'
+    # GITHUB_TOKEN 推送的 commit 不會觸發 push 事件，所以直接呼叫部署 workflow
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml

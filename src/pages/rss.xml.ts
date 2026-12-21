@@ -7,7 +7,7 @@ const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const GET: APIRoute = async ({ site }) => {
-  const base = site ?? new URL('https://friedturtleee.github.io');
+  const base = site ?? new URL('https://friedturtleee.me');
   const posts = await getPosts();
   const items = posts
     .map((p) => {
