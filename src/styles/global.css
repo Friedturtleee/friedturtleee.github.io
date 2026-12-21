@@ -1,5 +1,23 @@
 /* 全站 token 與基礎樣式。數值來源：DESIGN.md。元件請使用變數，不要寫死色碼。 */
 
+/* 字型：原始檔在 fonts/，建置時裁成只含網站用到的字（integrations/font-subset.mjs）。
+   兩個都是可變字重 400–700；用到常用字以外的罕見字時，那個字會改用系統字型顯示。 */
+@font-face {
+  font-family: 'Noto Sans TC Variable';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/noto-sans-tc.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono.woff2') format('woff2');
+}
+
 :root {
   color-scheme: dark;
 
@@ -317,20 +335,18 @@ html.theme-vt::view-transition-new(root) {
 }
 
 /* 捲動淡入：只有 html.motion（JS 已啟用且沒有設定減少動態效果）時才先隱藏 */
+/* 進場只動 opacity 和 transform（GPU 合成）；不用 filter 模糊，捲動時比較順 */
 html.motion [data-reveal] {
   opacity: 0;
   transform: translateY(18px);
-  filter: blur(6px);
 }
 
 html.motion [data-reveal].is-visible {
   opacity: 1;
   transform: none;
-  filter: none;
   transition:
     opacity var(--dur-reveal) var(--ease-out) var(--reveal-delay, 0ms),
-    transform calc(var(--dur-reveal) + 160ms) cubic-bezier(0.19, 1, 0.22, 1) var(--reveal-delay, 0ms),
-    filter var(--dur-reveal) var(--ease-out) var(--reveal-delay, 0ms);
+    transform calc(var(--dur-reveal) + 160ms) cubic-bezier(0.19, 1, 0.22, 1) var(--reveal-delay, 0ms);
 }
 
 /* 磁吸：滑鼠靠近時元件微微跟著移動（位置由 Layout 的 script 設定） */

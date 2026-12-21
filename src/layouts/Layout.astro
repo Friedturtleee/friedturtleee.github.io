@@ -1,11 +1,5 @@
 ---
-import '@fontsource-variable/noto-sans-tc';
-import '@fontsource/jetbrains-mono/latin-500.css';
-import '@fontsource/jetbrains-mono/latin-600.css';
-import '@fontsource/jetbrains-mono/latin-700.css';
 import '../styles/global.css';
-// 開頭大標題用的字型先預載，進場動畫時不會因為換字型而跳動
-import heroFont from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2?url';
 import FluidCursor from '../components/FluidCursor.astro';
 import SmoothScroll from '../components/SmoothScroll.astro';
 import { profile, ratings } from '../lib/data';
@@ -43,7 +37,9 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="alternate" type="application/rss+xml" title={`${profile.name} Blogs`} href="/rss.xml" />
-    <link rel="preload" href={heroFont} as="font" type="font/woff2" crossorigin />
+    <!-- 字型先預載：建置時會換成只含網站用到的字、有 hash 的檔名（integrations/font-subset.mjs） -->
+    <link rel="preload" href="/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/noto-sans-tc.woff2" as="font" type="font/woff2" crossorigin />
 
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />

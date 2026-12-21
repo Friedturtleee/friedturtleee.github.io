@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `README.md` 為準；三份文件要保持一致。
 
-最後更新：2026-12-21（admin.friedturtleee.me 後台框架）
+最後更新：2026-12-21（效能優化、後台 Google 登入）
 
 ---
 
@@ -34,7 +34,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 |---|---|
 | 框架 | Astro 7（靜態輸出），TypeScript |
 | Node | 22.23 以上 |
-| 套件 | `astro`、`yaml`、`@fontsource-variable/noto-sans-tc`、`@fontsource/jetbrains-mono`。**沒有其他 UI 套件**；動畫、平滑捲動、流體效果都是自己寫的 |
+| 套件 | `astro`、`yaml`；開發用 `subset-font`（建置時裁字型）。**沒有其他 UI 套件**；動畫、平滑捲動、流體效果都是自己寫的。字型不用 @fontsource（見「字型」） |
 | 文章 | Astro content collections（`src/content.config.ts`），Markdown，Shiki 上色（深色 `github-dark-default`／淺色 `github-light-high-contrast`） |
 | 部署 | GitHub Actions → GitHub Pages（`withastro/action`） |
 | Rating 資料 | GitHub Actions 每 6 小時執行 `scripts/fetch-ratings.mjs`，有變動才 commit `src/data/ratings.json` 並重新部署 |
@@ -120,6 +120,17 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - 專案全部直接展開（不用 `<details>`），GitHub／Link 用全站共用的 `.pill-btn`（`global.css`，Rating 的 Profile 也用它）。
 - 按鈕的 `aria-label` 要以畫面上的文字開頭（例如「GitHub：專案名（開新分頁）」），否則 axe 會報 label-content-name-mismatch。
 
+### 字型與效能（2026-12-21 依 Lighthouse 報告優化）
+- 原始字型在 `fonts/`：`noto-sans-tc-common.woff2`（Noto Sans TC，Big5 常用字 5401＋符號＋當時網站用到的字，可變字重 400–700，1.5 MB）、`jetbrains-mono-latin.woff2`（拉丁字母，400–700，16 KB），授權 OFL（`fonts/OFL-*.txt`）。
+- `integrations/font-subset.mjs`：建置完成後掃 dist 所有 html／js／css／xml 的文字，用 `subset-font` 裁字，存成 `dist/fonts/<名稱>.<hash>.woff2`，再把 html／css 裡的 `/fonts/noto-sans-tc.woff2`、`/fonts/jetbrains-mono.woff2` 換成有 hash 的網址。開發模式由 middleware 直接提供原始字型。裁字失敗或沒裝 `subset-font` 時改用原始字型（網站照常、只是比較大）。
+- `@font-face` 寫在 `global.css` 最上面；`Layout.astro` 預載兩個字型。
+- `astro.config.mjs`：`build.inlineStylesheets: 'always'`（CSS 內嵌，沒有阻擋畫面的 CSS 請求）。
+- 進場動畫（逐字、`[data-reveal]`）只動 opacity／transform，不用 filter（Lighthouse 的 non-composited animations）。離開效果（捲動時 inline filter blur）保留。
+- 流體效果第一次移動滑鼠才初始化 WebGL（開頁不再有約 100ms 的長任務）。
+- 結果（Lighthouse 行動版，本機）：97 分、FCP 1.5s、TBT 0、CLS 0；首次載入約 156 KB（原本約 885 KB）。LCP 2.4s 主要是 rating 數字的進場動畫（刻意的），要再快只能讓第一個畫面的內容不做進場動畫，等使用者決定。
+- 快取：GitHub Pages 固定 10 分鐘，不能改。要長效快取得讓 Cloudflare proxy 網站並設 Cache Rule，或把網站搬到 Cloudflare 託管；字型縮小後效益不大，尚未處理。
+- 寫到常用字以外的罕見字：那個字會用系統字型。要納入就用 fontTools 重新產生 `fonts/noto-sans-tc-common.woff2`（步驟見 `fonts/README.md`）。
+
 ### Rating 資料
 - 型別：`src/lib/types.ts` 的 `RatingsData`。CF unrated 帳號 rating＝0、沒有 rank，元件用 `contests.length === 0` 判斷。
 - Claude 的沙盒連不到 codeforces.com／atcoder.jp；目前的 `ratings.json` 是用使用者電腦的內建瀏覽器抓真實資料後產生的（2026-12-21）。之後由 GitHub Actions 自動更新。
@@ -163,7 +174,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
-- **2026-12-21**｜使用者建好 Google OAuth client，Client ID 已填進 `admin/wrangler.jsonc`（不是機密）｜`admin/wrangler.jsonc`
+- **2026-12-21**｜效能優化（字型建置時裁字、CSS 內嵌、進場動畫不用 filter、流體效果延後初始化）；重點獎項改成只比最初版本大 2.5%｜`fonts/`、`integrations/font-subset.mjs`、`astro.config.mjs`、`Layout.astro`、`global.css`、`Hero.astro`、`PageTitle.astro`、`Section.astro`、`FluidCursor.astro`、`Awards.astro`、`package.json`、文件
+- 2026-12-21｜使用者建好 Google OAuth client，Client ID 已填進 `admin/wrangler.jsonc`（不是機密）｜`admin/wrangler.jsonc`
 - 2026-12-21｜後台登入改成 Worker 自己處理 Google 登入（不用 Cloudflare Zero Trust，因為它要付款資料）；新增登出、登入相關頁面、http 轉 https、登入紀錄（Workers Logs）、105 項測試；第二次安全審查的建議（ID token 10 分鐘內、azp、token 交換逾時、同名 cookie、登出失敗不假裝成功）都已套用｜`admin/src/auth.ts`、`admin/src/index.ts`、`admin/src/env.ts`、`admin/wrangler.jsonc`、`admin/public/app.js`、`admin/public/index.html`、`admin/public/auth.css`、`admin/test/*`、`admin/README.md`
 - 2026-12-21｜新增後台 admin.friedturtleee.me 框架（`admin/`：Worker、Access JWT＋CSRF、模組架構、「網站內容」功能、介面、測試、設定教學）；重點獎項改成只比最初版本大 10%｜`admin/**`、`Awards.astro`、`.gitignore`、`tsconfig.json`、文件
 - 2026-12-21｜烏龜點擊轉一圈（可連點、換頁接續）｜`Nav.astro`、文件

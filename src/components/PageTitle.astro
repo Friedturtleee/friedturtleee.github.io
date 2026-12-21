@@ -102,16 +102,15 @@ const chars = lines.map((line) => [...line].map((ch) => ({ ch: ch === ' ' ? '\u0
     animation-delay: calc(min(var(--i), 40) * 18ms + 60ms);
   }
 
+  /* 只動 opacity 和 transform（GPU 合成，不會卡）；不用 filter 模糊，逐字動畫才不會在手機上掉格 */
   @keyframes ch-in {
     from {
       opacity: 0;
       transform: translateY(0.45em);
-      filter: blur(6px);
     }
     to {
       opacity: 1;
       transform: none;
-      filter: none;
     }
   }
 </style>

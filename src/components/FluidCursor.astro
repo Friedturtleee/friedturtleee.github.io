@@ -558,15 +558,23 @@
   }
 
   if (canvas) {
-    let ok = false;
-    if (finePointer && root.classList.contains('motion')) {
-      try {
-        ok = start(canvas);
-      } catch {
-        ok = false;
-      }
+    if (!finePointer || !root.classList.contains('motion')) {
+      canvas.remove();
+    } else {
+      // 第一次移動滑鼠時才初始化 WebGL（編譯 shader 約 100ms），不拖慢開頁；效果本來就要移動才會出現
+      const boot = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse') return;
+        window.removeEventListener('pointermove', boot);
+        let ok = false;
+        try {
+          ok = start(canvas);
+        } catch {
+          ok = false;
+        }
+        if (!ok) canvas.remove();
+      };
+      window.addEventListener('pointermove', boot, { passive: true });
     }
-    if (!ok) canvas.remove();
   }
 </script>
 
