@@ -1,7 +1,7 @@
 # HANDOFF.md：交接文件
 
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
-> 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `README.md` 為準；三份文件要保持一致。
+> 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
 最後更新：2026-12-23（Activity 熱力圖與動態頁）
 
@@ -102,7 +102,7 @@ start-dev.cmd           Windows 雙擊啟動 dev server（CRLF）
 upload-to-github.cmd    Windows 雙擊上傳：把「Claude outputs」裡的 workflow 移進 .github/workflows（只有第一次），
                         git add -A → commit → pull --rebase → push origin master（CRLF、純 ASCII）
 CNAME                   自訂網域 friedturtleee.me（使用者在 GitHub 上建立）
-DESIGN.md / README.md / HANDOFF.md / CLAUDE.md
+README.md（一行簡介）/ GUIDE.md（使用說明）/ DESIGN.md / HANDOFF.md / CLAUDE.md
 admin/                  後台子專案（見第 9 節）；根目錄 tsconfig 已排除它，.gitignore 排除 admin/node_modules、.wrangler、.dev.vars
 ```
 
@@ -230,6 +230,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2026-12-23**｜`README.md` 改成只有一行簡介，原本的使用說明搬到 `GUIDE.md`｜`README.md`、`GUIDE.md`、`CLAUDE.md`、`HANDOFF.md`
 - **2026-12-23**｜Rating 區新增 Activity（取代前一晚剛上線的圓點月曆 Practice、題目難度、`/contests/`；`ratings.json` 裡舊的 `activity` 欄位沒有用了，下次 rating 有變動時腳本會自動拿掉）：CF 和 AtCoder 合併的解題熱力圖（顏色＝目前段位色，深淺四級），三個數字用圖示；點某一天到新的動態頁 `/activity/`，看那天解了哪些題、打了哪場比賽（比賽當天解的題目收成 A、B、C 方格），可篩選平台／類型、搜尋、往前看半年，打開時直接向 Codeforces 與 AtCoder Problems 抓最新紀錄｜`scripts/fetch-ratings.mjs`、`tests/fetch-ratings.test.mjs`（`npm test`）、`src/data/solves.json`、`lib/{activity,heatmap,live,contests,data,types}.ts`、`components/{Activity,Heatmap,Stats,RatingStats,Icon,Nav,CompetitiveProgramming,RatingChart,QuickSearch}.astro`、`pages/activity.astro`、`search.json.ts`、`sitemap.xml.ts`、`global.css`（`.chart-tip`、`.tag-btn` 改成共用）、`.github/workflows/update-ratings.yml`
 - **2026-12-22**｜效能與相容性：捲動時先讀完所有位置再寫樣式（CPU 降速 4 倍時 `updateExit` 總耗時約少一半以上）、走勢圖的資料只留用得到的欄位（首頁 HTML 少 13 KB）；用 WebKit（Safari 同源引擎）實際測過，修好文章列表的焦點框被裁掉；很舊的瀏覽器沒有 `color-mix()` 時的備用樣式；平板寬度三個數字擠到第二行；中文字型補上日文假名（269 字，比賽名稱用）｜`Layout.astro`、`RatingChart.astro`、`PostList.astro`、`Stats.astro`、`global.css`、`fonts/`
 - **2026-12-22**｜快速搜尋（Ctrl+K、/、導覽列放大鏡）：文章內文、專案、獎項、比賽、連結、跳到區塊、切換主題｜`QuickSearch.astro`、`search.json.ts`、`lib/blog.ts`、`Nav.astro`、`Icon.astro`、`ThemeToggle.astro`（按鈕樣式改成共用的 `.icon-btn`）、`SmoothScroll.astro`、`global.css`

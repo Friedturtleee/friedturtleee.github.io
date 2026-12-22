@@ -1,0 +1,132 @@
+# 使用說明
+
+friedturtleee 的個人網站：一頁式、深色、黑白配色。用 [Astro](https://astro.build) 建置，部署在 GitHub Pages。
+
+網址：https://friedturtleee.me（https://friedturtleee.github.io 會自動轉址過去）
+
+> 要接手或修改這個專案，先看 [`HANDOFF.md`](HANDOFF.md)。
+
+## 網站內容
+
+由上往下捲動依序是：
+
+- **開頭**：「Hello, I'm friedturtleee」大標題
+- **Rating**：Codeforces 與 AtCoder 並排，顯示目前 rating、最高 rating、參賽場數與歷史曲線（自動更新），右上角連到個人頁面
+- **Activity**：CF 和 AtCoder 合併的解題熱力圖；點某一天到 `/activity/`，看那天解了哪些題、打了哪場比賽，也可以依平台、類型、關鍵字篩選。打開動態頁時會直接抓最新的紀錄
+- **快速搜尋**：按 `Ctrl+K` 或 `/`（或導覽列的放大鏡），搜尋文章內文、專案、獎項，也能跳到區塊、切換主題
+- **深色／淺色主題**：導覽列右上角切換，會記住選擇
+- **滑鼠流體效果**：移動或捲動時內容後方出現淡淡的白色煙霧（淺色主題為深灰），停下後淡去（參數在 `src/components/FluidCursor.astro` 的 `CONFIG`）
+- **平滑捲動與動態**：滾輪慣性捲動、標題逐字進場、內容淡入、磁吸按鈕等，全部細節見 `DESIGN.md`；系統設定「減少動態效果」時全部關閉
+- **獎項**：依年份排列的時間軸
+- **專案**：依日期由新到舊；名稱、介紹、說明、日期、技術標籤，右上角 GitHub／Link 按鈕
+- **關於**：自我介紹
+- **Blogs**：最新三篇文章，點「所有文章」進入 `/blog/` 文章列表（可搜尋、依標籤篩選）；每篇文章有自己的頁面（`/blog/檔名/`），附目錄、程式碼複製按鈕、圖片點擊放大、相關文章、上一篇／下一篇，貼連結時有自己的預覽圖；RSS 在 `/rss.xml`
+
+## 目錄結構
+
+```
+src/
+  content/blog/      部落格文章（一篇一個 .md 檔）
+  content.config.ts  文章欄位定義（標題、日期、摘要、標籤）
+  data/
+    profile.yaml     個人資料、競程 handle、連結
+    awards.yaml      獎項清單
+    projects.yaml    專案清單
+    ratings.json     rating 與比賽紀錄（由腳本自動產生，不要手動改）
+    solves.json      解過的每一題（由腳本自動產生，不要手動改）
+  components/        各區塊元件
+  layouts/           頁面外框
+  lib/               型別、資料讀取、段位色
+  pages/index.astro  首頁
+  pages/blog/        文章列表（index.astro）與文章頁（[...slug].astro）
+  pages/activity.astro  動態頁（每天的解題與比賽）
+  pages/404.astro    找不到頁面
+  styles/global.css  全站樣式變數
+public/              靜態檔案（favicon、專案截圖放 public/projects/）
+scripts/
+  fetch-ratings.mjs  抓取 Codeforces / AtCoder 的 rating 與解題紀錄
+integrations/        建置時的處理：字型裁字、圖片尺寸、數學公式、分享預覽圖
+.github/workflows/
+  deploy.yml         推送到 master 時自動部署
+  update-ratings.yml 每 6 小時自動更新 rating
+DESIGN.md            設計規範（配色、字體、間距、元件）
+HANDOFF.md           交接文件（現況、檔案地圖、重要機制、待辦、變更紀錄）
+CLAUDE.md            給 Claude 的工作規則（每次修改都要更新 HANDOFF.md）
+```
+
+## 本機開發
+
+需要 Node.js 22.23 以上。
+
+```bash
+npm install          # 安裝套件
+npm start            # 開發伺服器並自動開啟瀏覽器，網址 http://localhost:4321
+npm run dev          # 同上，但不自動開瀏覽器
+npm run build        # 建置到 dist/
+npm run preview      # 預覽建置結果
+npm run fetch-ratings  # 手動抓一次最新 rating 與解題紀錄，寫入 src/data/
+npm test             # 測試抓取腳本（不連網路）
+```
+
+Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `npm` 換成 `npm.cmd` 即可，例如 `npm.cmd start`。也可以直接雙擊專案裡的 `start-dev.cmd`。
+
+## 修改內容
+
+所有內容都在 `src/data/`，改完存檔即可，不用動程式碼。
+
+- **個人資料**：`profile.yaml`。改 `handles` 會影響自動抓取的帳號；`atcoderHeuristic: true` 會一併抓 AtCoder Heuristic rating。
+- **新增獎項**：在 `awards.yaml` 照現有格式加一筆。`level` 可填 `international`、`national`、`regional`、`school`；`highlight: true` 會變成重點獎項（標題放大、結果用強調色、左側亮線、進場時一道光掃過），建議只標 2–4 個最重要的。網站會依日期自動排序。
+- **新增專案**：在 `projects.yaml` 加一筆。`github` 是原始碼連結、`link` 是其他連結（網站、Demo、影片…），留空就不顯示該按鈕。截圖放到 `public/projects/`，`image` 寫成 `/projects/檔名.png`（用後台可以直接上傳）。`date` 寫 `YYYY-MM` 或年份：網站依日期由新到舊排序，日期相同的照檔案裡的先後順序，沒寫日期的排在最後。
+- 欄位漏寫或格式錯誤（例如獎項沒有日期）時，建置會失敗並說明是哪一筆，網站維持上一版。
+
+### 寫部落格文章
+
+在 `src/content/blog/` 新增一個 `.md` 檔，檔名就是網址（例如 `my-first-post.md` → `/blog/my-first-post/`，建議用英文和 `-`）。開頭寫：
+
+```markdown
+---
+title: 文章標題
+date: 2026-12-21
+summary: 列表上顯示的一兩句摘要
+tags: [心得, Codeforces]
+draft: false   # 改成 true 就不會出現在網站上
+updated: 2027-01-05   # 選填：大幅修改後的日期，會顯示在文章開頭
+---
+
+這裡開始是內文，用一般的 Markdown 語法。
+程式碼用三個反引號包起來並寫語言（例如 cpp），會自動上色。
+```
+
+數學公式：行內寫 `$O(n \log n)$`；自己一段的 `$$ … $$`（同一行或分三行都可以）會置中放大。語法是 LaTeX，支援的指令見 [KaTeX 文件](https://katex.org/docs/supported.html)。公式裡要寫中文就放在 `\text{…}` 裡。金額的錢字號寫成 `\$`，才不會被當成公式。公式打錯時文章會用紅字顯示原文，建置的 log 會說是哪一條。表格裡的公式不能直接寫 `|`，改用 `\mid` 或 `\lvert`。
+
+文章會依日期自動排序，首頁顯示最新三篇。現在的兩篇是範例，可以直接刪掉。
+
+## 部署
+
+### 第一次部署前
+
+到 GitHub repo 的 **Settings → Pages → Build and deployment → Source**，選 **GitHub Actions**。
+
+之後每次推送到 `master` 都會自動建置並部署。
+
+### 上傳
+
+雙擊專案裡的 `upload-to-github.cmd`：會把所有變更 commit 並推送到 `master`（第一次執行時，也會把 `Claude outputs` 裡的兩個 workflow 檔移進 `.github/workflows/`）。也可以在 PowerShell 指定 commit 訊息：
+
+```powershell
+.\upload-to-github.cmd "更新獎項"
+```
+
+### Rating 自動更新
+
+`update-ratings.yml` 每 6 小時執行一次：
+
+1. 執行 `scripts/fetch-ratings.mjs`，從 Codeforces API 和 AtCoder 抓取最新 rating 與比賽歷史，以及解過的每一題（AtCoder 官方沒有提供提交紀錄，用的是 [AtCoder Problems](https://kenkoooo.com/atcoder/) 的公開 API）。每題只算第一次 AC 的那一天，以台北時間分日。
+2. 如果 `src/data/` 的 `ratings.json` 或 `solves.json` 有變化，就以 `github-actions[bot]` 身分 commit 並 push。
+3. 有變化時接著重新部署網站。
+
+某個平台抓取失敗時會沿用舊資料，網站不會壞掉；解題紀錄抓不到也只是沿用舊的，不影響 rating；所有平台都失敗時 workflow 會留下警告，但不會變紅燈。
+
+**手動觸發**：到 repo 的 **Actions** 頁面 → 左側選 **Update ratings** → **Run workflow**。
+
+> **注意**：公開 repo 如果 60 天內沒有任何活動（commit 等），GitHub 會自動停用排程 workflow。只要有解題或比賽 rating 變動就會有自動 commit，但如果長時間都沒有，記得到 **Actions → Update ratings** 重新啟用（Enable workflow）。
