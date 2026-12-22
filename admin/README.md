@@ -1,6 +1,14 @@
 # admin.friedturtleee.me 後台
 
-管理 friedturtleee 各個網站內容的後台，跑在 Cloudflare Worker 上。目前的功能是「網站內容」：在網頁上編輯個人網站（https://friedturtleee.me）的獎項、專案、文章與個人資料。按下儲存，後台會透過 GitHub API 在 repo 建立一個 commit，網站的 GitHub Actions 接著自動重新部署。之後要管理其他網站或加新功能，都在這個 Worker 裡擴充（見第 6 節）。
+friedturtleee 的管理後台，跑在 Cloudflare Worker 上。它由一個個功能模組組成，個人網站只是其中一個模組管理的一個網站：
+
+| 模組 | 內容 |
+| --- | --- |
+| Websites | 管理的網站。目前有個人網站（https://friedturtleee.me）：獎項、專案、文章、個人資料。按下儲存，後台會透過 GitHub API 在 repo 建立一個 commit，網站的 GitHub Actions 接著自動重新部署 |
+| Deployments | 所有網站的自動工作（部署、更新 rating…）成功或失敗、花了多久 |
+| System | GitHub token 到期日與連線、登入設定、這台電腦的草稿 |
+
+要管理其他網站或加新功能，都在這個 Worker 裡擴充（見第 6 節）。
 
 ## 目錄
 
@@ -38,9 +46,9 @@
 | `src/index.ts` | 入口：登入流程（`/auth/*`）→ session 檢查 → API／靜態檔案 → 安全標頭 |
 | `src/auth.ts` | Google 登入（OpenID Connect）、session cookie、本機開發登入、CSRF token |
 | `src/lib/github.ts` | GitHub API（讀檔、寫檔、刪檔、修改紀錄、部署紀錄） |
-| `src/modules/` | 功能模組。`site-content/` 是「網站內容」，網站清單在 `site-content/sites.ts` |
-| `public/` | 介面（純 HTML/CSS/JS，不用建置）。`app.js` 路由與 API、`nav.js` 導覽列與深淺色、`ui.js` 元件、`drafts.js` 草稿、`upload.js` 圖片壓縮；模組介面在 `public/modules/<id>.js`；`auth.css` 是登入相關小頁面的樣式 |
-| `scripts/sync-site.mjs` | 從個人網站的原始碼產生 `public/gen/`（字型、顏色與字級、滑鼠流體效果），讓後台和網站長得一樣。`wrangler dev`／`deploy` 之前會自動執行（`wrangler.jsonc` 的 `build`），`public/gen/` 不進 git |
+| `src/modules/` | 功能模組。`site-content/`（Websites，網站清單在 `site-content/sites.ts`）、`deployments/`、`system/` |
+| `public/` | 介面（純 HTML/CSS/JS，不用建置）。`app.js` 路由、API、總覽；`shell.js` 側欄、頂列、深淺色；`palette.js` 搜尋面板；`ui.js` 元件；`drafts.js` 草稿、`upload.js` 圖片壓縮；模組介面在 `public/modules/<id>.js`；`auth.css` 是登入相關小頁面的樣式 |
+| `scripts/sync-site.mjs` | 從個人網站的原始碼產生 `public/gen/`（字型、顏色、公式樣式），兩邊共用同一份。`wrangler dev`／`deploy` 之前會自動執行（`wrangler.jsonc` 的 `build`），`public/gen/` 不進 git |
 | `test/` | 整合測試（假 GitHub＋假 Google，不會碰到真的 repo 或 Google 帳號） |
 
 Worker 只有 `admin.friedturtleee.me` 一個入口：`wrangler.jsonc` 關掉了 `*.workers.dev` 和預覽網址，Google 的回呼網址也只登記這一個。主網站 `friedturtleee.me` 的 DNS 記錄（僅 DNS，指向 GitHub Pages）不受影響，不用改。
@@ -210,7 +218,7 @@ npx.cmd wrangler deploy
 
 1. 用無痕視窗打開 https://admin.friedturtleee.me ：會轉到 Google 選擇帳號，選 friedturtleee@gmail.com 後回到後台，頁面最下方顯示你的 email。Google 登入畫面上顯示的可能是網域而不是 App name，這是正常的（沒有送品牌審核）。
 2. **把所有無痕視窗都關掉**（同一個瀏覽器的無痕視窗會共用登入狀態），再開一個新的無痕視窗打開後台，這次用**別的 Google 帳號**登入：應該看到「Sign-in failed」頁面，寫著「（那個帳號）沒有權限使用這個後台。請改用允許的 Google 帳號登入。」。如果是 Google 直接顯示「Error 403: access_denied」，也代表被擋下了，同樣算通過。
-3. 導覽列的 Awards、Projects、Blogs、Profile 都讀得到內容（Contents 權限正常），標題下方有部署狀態（Actions 權限正常）。
+3. 側欄 Websites → friedturtleee.me 底下的 Awards、Projects、Blogs、Profile 都讀得到內容（Contents 權限正常），Deployments 有執行紀錄（Actions 權限正常）。
 4. **確認同一次登入可以連續存檔好幾次**：新增一篇勾選「草稿」的文章 → 建立 → 改一下內文再存一次 → 刪除。三次都要成功；GitHub 上會多三個 `admin:` 開頭的 commit，草稿不會出現在網站上。如果第二次以後出現「登入狀態已更新」，見第 7 節。
 5. 按頁面最下方的「登出」：應該看到「Signed out」頁面。再打開 https://admin.friedturtleee.me 會重新轉到 Google。登出只登出後台，不會登出 Google 帳號。
 6. Cloudflare → **Workers & Pages** → `friedturtleee-admin` → **Settings** → **Domains & Routes**：應該只有 `admin.friedturtleee.me`，workers.dev 和 Preview URLs 都是關閉的。
@@ -223,14 +231,21 @@ npx.cmd wrangler deploy
 
 ## 4. 日常使用
 
-打開 https://admin.friedturtleee.me （主網站上沒有連結，自己加書籤）。登入一次可以用 12 小時，時間到要重新登入（不會自動延長）；寫到一半到期也沒關係，沒存的內容會留在這台電腦的瀏覽器裡，登入回來可以接著改。頁面最下方有「登出」。
+打開 https://admin.friedturtleee.me （主網站上沒有連結，自己加書籤）。登入一次可以用 12 小時，時間到要重新登入（不會自動延長）；寫到一半到期也沒關係，沒存的內容會留在這台電腦的瀏覽器裡，登入回來可以接著改。側欄最下方是目前的帳號和登出按鈕。
 
-首頁列出每個網站的內容類別（筆數、最新一筆）、部署狀態和最近的修改。只有一個網站時，導覽列直接是它的內容類別：
+左邊的側欄是所有功能，`Ctrl+K`（Mac 是 `⌘K`）可以搜尋任何頁面、獎項、專案、文章和動作（寫新文章、打開網站、切換深淺色、登出）。手機上側欄收在左上角的選單裡。
 
-- **Awards（獎項）**、**Projects（專案）**：畫面和網站一樣依日期由新到舊排列，點一筆就在原地展開編輯。改日期後會自動移到對的位置；**同日期有兩筆以上時，右邊會出現拖曳圖示**，按住拖曳（或用鍵盤上下鍵、展開後的「上移／下移」）調整先後。日期寫 `YYYY-MM`，或只寫年份；`2026/5`、`2026年5月` 會自動整理成 `2026-05`。專案沒填日期的排在最後。
+- **Overview**：需要處理的事（部署失敗、草稿還沒發布、有改到一半的內容、GitHub token 快到期）、每個網站的狀態、最近的修改和執行紀錄。
+- **Websites**：管理的網站清單。點一個網站看它的部署狀態、每種內容的筆數、最近的修改；側欄也會直接列出它的內容。
+- **Deployments**：所有網站的 GitHub Actions 執行紀錄，可以只看失敗的或某一種工作，點一列打開 GitHub 上的 log。有工作在跑時會自動更新。
+- **System**：GitHub token 到期日（剩 21 天內會在 Overview 提醒）、API 剩餘次數、這次登入什麼時候到期、機密有沒有設定（不會顯示內容）、這台電腦上沒存完的草稿。
+
+個人網站的內容：
+
+- **Awards（獎項）**、**Projects（專案）**：依日期由新到舊的表格，點一列就在原地展開編輯；項目多的時候上面可以篩選。改日期後會自動移到對的位置；**同日期有兩筆以上時，左邊會出現拖曳把手**，按住拖曳（或用鍵盤上下鍵、展開後的「上移／下移」）調整先後。日期寫 `YYYY-MM`，或只寫年份；`2026/5`、`2026年5月` 會自動整理成 `2026-05`。專案沒填日期的排在最後。
   - 「重點獎項」會在網站上突出顯示，建議只標 2–4 個。
   - 專案的 `GitHub` 和 `Link` 留空就不顯示那個按鈕。截圖可以直接選檔案或拖進來。
-- **Blogs（文章）**：「新文章」→ 填檔名（就是網址 `/blog/檔名/`，只能小寫英文、數字和 `-`，建立後不能改）、標題、日期、摘要、標籤、內文（Markdown）。支援數學公式：行內 `$O(n \log n)$`，自己一段的 `$$ … $$` 會置中；金額的錢字號寫成 `\$`。預覽和網站的排版一樣。勾選「草稿」就不會出現在網站上；「更新日期」是選填，有大幅修改再填。刪除文章會直接從 GitHub 刪掉檔案（還能從 git 紀錄找回）。
+- **Blogs（文章）**：「寫新文章」→ 左邊寫標題和內文，右邊是設定：檔名（就是網址 `/blog/檔名/`，只能小寫英文、數字和 `-`，建立後不能改）、日期、摘要、標籤、草稿。內文是 Markdown，支援數學公式：行內 `$O(n \log n)$`，自己一段的 `$$ … $$` 會置中；金額的錢字號寫成 `\$`。預覽和網站的排版一樣。勾選「草稿」就不會出現在網站上；「更新日期」是選填，有大幅修改再填。刪除文章會直接從 GitHub 刪掉檔案（還能從 git 紀錄找回）。
 - **Profile（個人資料）**：只會改畫面上的欄位，`profile.yaml` 裡的其他設定和註解保持不動。改了 Codeforces／AtCoder 帳號後，rating 會在下次自動更新（每 6 小時）時重抓，也可以到 GitHub → **Actions** → **Update ratings** → **Run workflow** 手動跑。
 
 內文編輯區的快捷鍵（Mac 把 Ctrl 換成 ⌘），上方的工具列也有同樣的按鈕：
@@ -248,9 +263,9 @@ npx.cmd wrangler deploy
 存檔：
 
 - 有修改時底部會出現存檔列。按「儲存」（或 Ctrl+S）＝ 一個 commit。改多筆獎項再存一次，就只有一個 commit。
-- 內容差不多的項目（例如每年都有的比賽）：打開那一筆，按「複製一筆」再改。
+- 內容差不多的項目（例如每年都有的比賽）：打開那一筆，按「複製」再改。
 - 下方可以寫這次改了什麼（選填），會變成 commit 說明，固定以 `admin:` 開頭。
-- 存檔後網站約 1–2 分鐘更新。標題下方的部署狀態會跟著這一次存檔更新（等待部署 → 部署中 → 已部署／部署失敗），上線時右上角會通知，點它可以看 GitHub Actions 的詳細 log。
+- 存檔後網站約 1–2 分鐘更新。標題下方的部署狀態會跟著這一次存檔更新（等待部署 → 部署中 → 已部署／部署失敗），上線時右上角會通知（換到別的頁面也會），點它可以看 GitHub Actions 的詳細 log。
 - 內容沒變就不會產生 commit。
 - 有沒存的修改時，切換頁面或關分頁會先提醒你。沒存的內容也會暫存在這台電腦的瀏覽器（14 天），下次打開同一頁會問要不要接著改；存檔、按「捨棄」或登出就會刪掉。
 - **改錯了要復原**：標題下方的「歷史版本」列出這個檔案最近 20 次修改，按「載入這個版本」把舊內容放回畫面，確認後再按儲存。
@@ -321,7 +336,7 @@ npm.cmd run typecheck
        {
          id: 'posts',
          label: '文章',                         // 說明文字與 commit 訊息用
-         title: 'Posts',                       // 標題與導覽列用
+         title: 'Posts',                       // 標題與側欄用
          type: 'markdown-folder',              // 一個資料夾裡的 .md 檔
          dir: 'src/content/posts',
          titleField: 'title',
@@ -337,7 +352,7 @@ npm.cmd run typecheck
    },
    ```
 
-   - 內容類型（`type`）：`yaml-list`（YAML 清單，要 `path`、`titleField`；可加 `summaryField`、`metaFields`（標題下面那一行）、`highlightField`、`sortField`（依日期排序，同日期可手動調整；沒設定就整份手動排序））、`yaml-object`（YAML 物件，要 `path`；只改列出的欄位，巢狀欄位用 `links.github` 這種寫法）、`markdown-folder`（如上）。
+   - 內容類型（`type`）：`yaml-list`（YAML 清單，要 `path`、`titleField`；可加 `summaryField`（標題下面的灰字）、`metaFields`（表格的其他欄位）、`highlightField`、`sortField`（依日期排序，同日期可手動調整；沒設定就整份手動排序））、`yaml-object`（YAML 物件，要 `path`；只改列出的欄位，巢狀欄位用 `links.github` 這種寫法）、`markdown-folder`（如上）。
    - 欄位類型：`text`、`textarea`、`url`、`image`（可上傳，類別要設定 `uploads: { dir, publicPath }`）、`email`、`month`（YYYY-MM 或 YYYY）、`date`（YYYY-MM-DD）、`select`（要 `options`）、`boolean`、`tags`。可加 `required`、`help`、`placeholder`、`max`、`default`、`wide`（表單上佔整列）。
    - 完整定義在 `src/modules/site-content/schema.ts`，個人網站的設定可以當範例。
 2. 讓 token 也能存取那個 repo：GitHub → **Settings** → **Developer settings** → **Fine-grained tokens** → `friedturtleee-admin` → 編輯 **Repository access**，加入那個 repo（權限一樣是 Contents 讀寫、Actions 唯讀）。token 本身不用換。
@@ -345,6 +360,7 @@ npm.cmd run typecheck
 
 注意：
 
+- 加好之後，側欄、Overview、Deployments、搜尋都會自動出現這個網站，不用改介面。
 - 部署狀態顯示 `deployWorkflow` 指定的那個 workflow 的紀錄（沒設定的話是 repo 裡所有 workflow 最新的一筆）。用別的方式部署（例如 Cloudflare Pages 直接連 GitHub）的網站，會顯示「還沒有部署紀錄」。
 - 檔名不符合「小寫英數與 `-`」的 Markdown 檔，不會出現在後台的文章清單。
 - 文章編輯頁的檔名說明會依 `publicUrl` 顯示網址（沒設定的話顯示檔案路徑）。
@@ -362,9 +378,8 @@ npm.cmd run typecheck
 
    export const hello: AdminModule = {
      id: 'hello', // API 在 /api/m/hello/...，介面在 #/m/hello
-     name: '範例',
-     description: '總覽頁上的一句話說明。',
-     summary: () => ['（選用）總覽頁的摘要'],
+     name: 'Hello', // 側欄與標題，用英文
+     icon: 'pulse', // 側欄圖示：public/ui.js 的 ICONS 其中一個，沒有合適的就在那裡加
 
      routes(r) {
        // GET /api/m/hello/ping
@@ -380,24 +395,24 @@ npm.cmd run typecheck
    };
    ```
 
-2. 在 `src/modules/index.ts` 註冊（陣列順序＝總覽頁的順序）：
+2. 在 `src/modules/index.ts` 註冊（陣列順序＝側欄與總覽的順序）：
 
    ```ts
    import { hello } from './hello';
 
-   export const MODULES: AdminModule[] = [siteContent, hello];
+   export const MODULES: AdminModule[] = [siteContent, deployments, system, hello];
    ```
 
 3. 介面 `public/modules/hello.js`：
 
    ```js
-   // app 的內容見 public/app.js 的 const app（api、h、toast、confirm、setDirty、navigate、setNav…）
-   import { bigTitle } from '../ui.js';
+   // app 的內容見 public/app.js 的 const app（api、toast、confirm、setDirty、navigate、setCrumbs…）
+   import { h, pageHead, section, facts } from '../ui.js';
 
-   export async function mount(el, app, route) {
-     const { h } = app;
-     app.setNav({ links: [{ id: 'home', label: 'Hello', href: '#/m/hello' }], current: 'home' });
+   export async function mount(el, app, route, alive) {
+     app.setCrumbs([{ label: 'Hello' }]); // 頂列的目前位置，也是分頁標題
      const { email } = await app.api('GET', '/m/hello/ping');
+     if (!alive()) return; // 等待期間已經換到別頁
 
      const input = h('input', { class: 'input', type: 'text', 'aria-label': '文字' });
      const send = async () => {
@@ -408,18 +423,19 @@ npm.cmd run typecheck
          app.toast(err.message, 'error');
        }
      };
-
-     el.replaceChildren(
-       h('header', { class: 'page-head' }, bigTitle(['Hello'])),
-       h('p', {}, `已登入：${email}`),
-       input,
-       h('button', { class: 'pill-btn', type: 'button', onclick: send }, '送出'),
-     );
+     const button = h('button', { class: 'btn is-primary', type: 'button', onclick: send }, '送出');
+     el.replaceChildren(h('div', { class: 'page' }, pageHead('Hello', { actions: [button] }), facts([['已登入', email], ['文字', input]])));
    }
-
-   // 選用：總覽頁上這個功能的內容，沒有的話顯示名稱、說明和連結
-   // export function overview(app) { return app.h('section', { class: 'section' }, '…'); }
    ```
+
+   其他都是選用，匯出了後台才會用（完整說明在 `public/app.js` 開頭）：
+
+   | 匯出 | 出現在哪裡 |
+   | --- | --- |
+   | `nav(app)` | 側欄底下的項目 `[{ label, href, children }]`；筆數和狀態圓點用 `app.setNavInfo(href, { count, dot })` 補 |
+   | `overview(app)` | Overview 的區塊（`ui.js` 的 `section()`） |
+   | `attention(app)` | Overview 的「需要處理的事」 |
+   | `search(app)`、`commands(app)` | Ctrl+K 搜尋面板的內容與動作 |
 
    `route` 是 `#/m/hello/` 後面的路徑（陣列），可以用來做子頁面。class 名稱以 `public/app.css` 為準。
 
@@ -515,7 +531,7 @@ token 到期後，後台會顯示「GitHub token 無效或已過期。」，所�
 
 ### 自動部署（推上 GitHub 就更新後台）
 
-`.github/workflows/deploy-admin.yml`：`admin/` 有修改並推上 `master` 時，先跑型別檢查和全部測試，通過才部署到 Cloudflare。網站的顏色、字級、流體效果或字型改了也會觸發，因為後台的外觀是從它們產生的。只需要設定一次：
+`.github/workflows/deploy-admin.yml`：`admin/` 有修改並推上 `master` 時，先跑型別檢查和全部測試，通過才部署到 Cloudflare。網站的顏色或字型改了也會觸發，因為後台用的是同一份。只需要設定一次：
 
 1. **建立 Cloudflare 的金鑰**
    1. 打開 https://dash.cloudflare.com ，按 `Ctrl+K`，搜尋並打開 **Account API tokens**（也可以從左側 **Manage account** 進去）。

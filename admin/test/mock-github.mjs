@@ -8,9 +8,9 @@ const blobSha = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`
 
 /**
  * @param {{ token: string, repo: string, branch: string, seed: Record<string, string> }} opts
- *   seed：repo 內路徑 → 檔案內容
+ *   seed：repo 內路徑 → 檔案內容；tokenExpires：token 到期日（GitHub 標頭的格式）；extraRuns：另外加的執行紀錄
  */
-export function startMock({ token, repo, branch, seed, runDelay = 2000, google = { clientId: 'test-client', clientSecret: 'test-google-secret' } }) {
+export function startMock({ token, repo, branch, seed, runDelay = 2000, tokenExpires = '2099-01-01 00:00:00 UTC', extraRuns = [], google = { clientId: 'test-client', clientSecret: 'test-google-secret' } }) {
   const files = new Map(); // path -> Buffer
   for (const [p, text] of Object.entries(seed)) files.set(p, Buffer.from(text, 'utf8'));
   let jwks = { keys: [] };
@@ -54,6 +54,11 @@ export function startMock({ token, repo, branch, seed, runDelay = 2000, google =
 
     if (req.headers.authorization !== `Bearer ${token}`) return send(res, 401, { message: 'Bad credentials' });
 
+    if (url.pathname === '/rate_limit') {
+      if (tokenExpires) res.setHeader('github-authentication-token-expiration', tokenExpires);
+      return send(res, 200, { resources: { core: { limit: 5000, remaining: 4987, reset: Math.floor(Date.now() / 1000) + 1800 } } });
+    }
+
     if (url.pathname === '/graphql' && req.method === 'POST') {
       const { variables } = JSON.parse(body || '{}');
       if (`${variables?.owner}/${variables?.name}` !== repo) return send(res, 200, { data: { repository: null }, errors: [{ message: 'not found' }] });
@@ -83,10 +88,15 @@ export function startMock({ token, repo, branch, seed, runDelay = 2000, google =
           status: age > runDelay * 3 ? 'completed' : 'in_progress',
           conclusion: age > runDelay * 3 ? 'success' : null,
           created_at: c.date,
+          run_started_at: c.date,
+          updated_at: new Date(new Date(c.date).getTime() + 74_000).toISOString(),
+          event: 'push',
           html_url: `https://github.com/${repo}/actions/runs/${i + 1}`,
           display_title: c.message,
           head_sha: c.sha,
         }));
+      // 沒指定 workflow 時，連其他工作的紀錄一起回傳
+      if (rest.startsWith('/actions/runs')) runs.push(...extraRuns);
       return send(res, 200, { workflow_runs: runs.slice(0, Number(url.searchParams.get('per_page') ?? 30)) });
     }
 

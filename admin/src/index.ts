@@ -7,7 +7,7 @@
 //   4. 其他路徑：回傳 public/ 的介面檔案
 //   5. 所有回應加上安全標頭（CSP、禁止被嵌入、快取規則…）
 import type { Env } from './env';
-import { LOCAL_HOSTS, authenticate, clearSessionCookie, csrfToken, handleAuthRoute, verifyCsrf, type User } from './auth';
+import { LOCAL_HOSTS, SESSION_TTL, authenticate, clearSessionCookie, csrfToken, handleAuthRoute, verifyCsrf, type User } from './auth';
 import { Router } from './router';
 import { HttpError, errorResponse, json, withSecurityHeaders } from './http';
 import { MODULES } from './modules';
@@ -21,6 +21,8 @@ router.get('/session', async ({ env, user }) => {
     dev: Boolean(user.dev),
     csrf: await csrfToken(user, env.SESSION_SECRET),
     canLogout: !user.dev,
+    // 這次登入什麼時候到期（本機開發沒有期限）
+    expiresAt: user.dev ? null : new Date((user.iat + SESSION_TTL) * 1000).toISOString(),
   });
 });
 
@@ -31,13 +33,7 @@ router.post('/logout', () => {
   return res;
 });
 
-router.get('/modules', async ({ env }) =>
-  json({
-    modules: await Promise.all(
-      MODULES.map(async (m) => ({ id: m.id, name: m.name, description: m.description, summary: (await m.summary?.(env)) ?? [] })),
-    ),
-  }),
-);
+router.get('/modules', () => json({ modules: MODULES.map(({ id, name, icon }) => ({ id, name, icon })) }));
 
 for (const m of MODULES) m.routes(router.scope(`/m/${m.id}`));
 

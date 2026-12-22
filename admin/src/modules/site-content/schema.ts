@@ -1,4 +1,4 @@
-// 「網站內容」的設定格式：每個網站 = 一個 GitHub repo ＋ 幾個可以編輯的內容集合
+// Websites 的設定格式：每個網站 = 一個 GitHub repo ＋ 幾個可以編輯的內容集合
 import type { RepoRef } from '../../lib/github';
 
 export type FieldType =

@@ -1,76 +1,95 @@
-// 各內容類別共用：部署狀態、頁首資訊、存檔列、歷史版本、沒存完的草稿
-import { h, ext, timeAgo, shortTime, commitTitle } from '../../ui.js';
+// 各內容類別共用：部署狀態、頁首資訊、篩選、存檔列、歷史版本、沒存完的草稿
+import { h, ext, icon, timeAgo, shortTime, commitTitle } from '../../ui.js';
 
 export const BASE = '#/m/site-content';
 export const collectionApi = (site, col) => `/m/site-content/sites/${site.id}/collections/${col.id}`;
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
+/** 顯示用的網站名稱：網域 */
+export const siteName = (site) => site.url.replace(/^https?:\/\//, '');
+
 // ---------------- 部署狀態 ----------------
-// 平常只載入一次；部署中，或剛存檔在等這次的部署時，每幾秒更新一次
+// 每個網站一份狀態，畫面上的 .deploy 和側欄的圓點都跟著它更新。
+// 平常載入一次；部署中，或剛存檔在等這次的部署時，每幾秒更新一次（換到別的頁面也會繼續，好了會通知）
 
 const POLL = 5000;
+const FRESH = 10_000;
 const WATCH = 6 * 60_000;
-let pollTimer = 0;
-/** 剛存檔、還沒上線的 commit：{ site, commit, until } */
-let watching = null;
-
-const statusLine = (cls, text) => [h('span', { class: `dot ${cls}`, 'aria-hidden': 'true' }), text];
-/** 內容一樣就不動畫面，螢幕閱讀器才不會每幾秒重念一次 */
-const show = (el, ...parts) => {
-  const next = h('p', {}, parts);
-  if (next.innerHTML !== el.innerHTML) el.replaceChildren(...next.childNodes);
+/** 網站 id → { cls, text, url, at, timer, until, watching: 剛存檔、還沒上線的 commit } */
+const deploys = new Map();
+const deployOf = (site) => {
+  if (!deploys.has(site.id)) deploys.set(site.id, { cls: '', text: '', url: '', at: 0, timer: 0, until: 0, watching: null });
+  return deploys.get(site.id);
 };
 
-async function loadDeploys(app, site, el, until = Date.now() + WATCH) {
-  clearTimeout(pollTimer);
-  if (watching && Date.now() > watching.until) watching = null;
+/** 內容一樣就不動畫面，螢幕閱讀器才不會每幾秒重念一次 */
+function fillDeploy(el, d) {
+  if (!d.text) return;
+  const next = h('p', {}, h('span', { class: `dot ${d.cls}`, 'aria-hidden': 'true' }), d.url ? ext(d.url, d.text, 'quiet-link') : d.text);
+  if (next.innerHTML !== el.innerHTML) el.replaceChildren(...next.childNodes);
+}
+
+function setDeploy(app, site, cls, text, url = '') {
+  const d = deployOf(site);
+  Object.assign(d, { cls, text, url });
+  app.setNavInfo(`${BASE}/${site.id}`, { dot: cls, hint: text });
+  for (const el of document.querySelectorAll('.deploy')) if (el.dataset.site === site.id) fillDeploy(el, d);
+}
+
+export async function refreshDeploys(app, site) {
+  const d = deployOf(site);
+  clearTimeout(d.timer);
+  d.at = Date.now();
+  if (d.watching && Date.now() > d.until) d.watching = null;
   let again = false;
   try {
     const { available, runs } = await app.api('GET', `/m/site-content/sites/${site.id}/deploys`);
-    if (!el.isConnected) return;
     const run = runs[0];
-    if (!available) watching = null;
-    const mine = watching?.site === site.id ? watching : null;
-    if (mine && !runs.some((r) => r.commit === mine.commit)) {
+    if (!available) d.watching = null;
+    if (d.watching && !runs.some((r) => r.commit === d.watching)) {
       // GitHub 還沒開始這次的部署，不要顯示上一次的「已部署」
-      show(el, statusLine('is-running', '等待部署…'));
+      setDeploy(app, site, 'is-running', '等待部署…');
       again = true;
-    } else if (!available || !run) show(el, available ? '還沒有部署紀錄' : '看不到部署狀態（token 沒有 Actions 讀取權限）');
+    } else if (!available || !run) setDeploy(app, site, '', available ? '還沒有部署紀錄' : '看不到部署狀態（token 沒有 Actions 讀取權限）');
     else {
       again = run.status !== 'completed';
-      const label = again ? '部署中' : run.conclusion === 'success' ? '已部署' : run.conclusion === 'cancelled' ? '部署已取消' : '部署失敗';
-      const cls = again ? 'is-running' : run.conclusion === 'success' ? 'is-ok' : 'is-bad';
-      show(el, statusLine(cls, ext(run.url, `${label}，${timeAgo(run.createdAt)}`, 'quiet-link')));
-      if (mine && !again) {
-        watching = null;
-        if (run.conclusion === 'success') app.toast('網站已經更新好了。', 'ok', { label: '打開網站', onclick: () => window.open(site.url, '_blank', 'noopener') });
-        else if (run.conclusion !== 'cancelled') app.toast('網站部署失敗，還是上一版的內容。點「部署失敗」可以看原因。', 'error');
+      const ok = run.conclusion === 'success';
+      const label = again ? '部署中' : ok ? '已部署' : run.conclusion === 'cancelled' ? '部署已取消' : '部署失敗';
+      setDeploy(app, site, again ? 'is-running' : ok ? 'is-ok' : run.conclusion === 'cancelled' ? '' : 'is-bad', `${label}，${timeAgo(run.createdAt)}`, run.url);
+      if (d.watching && !again) {
+        d.watching = null;
+        if (ok) app.toast(`${siteName(site)} 已經更新好了。`, 'ok', { label: '打開網站', onclick: () => window.open(site.url, '_blank', 'noopener') });
+        else if (run.conclusion !== 'cancelled') app.toast(`${siteName(site)} 部署失敗，還是上一版的內容。`, 'error', { label: '看原因', onclick: () => window.open(run.url, '_blank', 'noopener') });
       }
     }
   } catch {
-    if (!el.isConnected) return;
-    show(el, '無法取得部署狀態');
-    again = Boolean(watching);
+    if (!d.text) setDeploy(app, site, '', '無法取得部署狀態');
+    again = Boolean(d.watching);
   }
-  if (again && Date.now() < until) pollTimer = setTimeout(() => el.isConnected && loadDeploys(app, site, el, until), POLL);
+  if (!d.until) d.until = Date.now() + WATCH;
+  if (again && Date.now() < d.until) d.timer = setTimeout(() => refreshDeploys(app, site), POLL);
+  else d.until = 0;
 }
 
 export function deployStatus(app, site) {
-  const el = h('p', { class: 'deploy', 'aria-live': 'polite' });
-  // 等元素放進頁面再載入
-  queueMicrotask(() => requestAnimationFrame(() => loadDeploys(app, site, el)));
+  const el = h('span', { class: 'deploy', 'aria-live': 'polite', dataset: { site: site.id } });
+  const d = deployOf(site);
+  fillDeploy(el, d);
+  if (Date.now() - d.at > FRESH) refreshDeploys(app, site);
   return el;
 }
 
 /** 存檔（或刪除）之後：盯著這個 commit，上線時通知 */
 export function startDeployWatch(app, site, commit) {
+  // 筆數、搜尋結果要重新讀（site-content.js）
+  window.dispatchEvent(new CustomEvent('content-saved', { detail: { app, site } }));
   if (!commit) return;
-  watching = { site: site.id, commit, until: Date.now() + WATCH };
-  const el = document.querySelector('.deploy');
-  if (!el) return;
-  clearTimeout(pollTimer);
-  show(el, statusLine('is-running', '等待部署…'));
-  pollTimer = setTimeout(() => el.isConnected && loadDeploys(app, site, el), 3000);
+  const d = deployOf(site);
+  d.watching = commit;
+  d.until = Date.now() + WATCH;
+  setDeploy(app, site, 'is-running', '等待部署…');
+  clearTimeout(d.timer);
+  d.timer = setTimeout(() => refreshDeploys(app, site), 3000);
 }
 
 // ---------------- 錯誤 ----------------
@@ -91,7 +110,7 @@ export function failed(app, err, form) {
  */
 export function metaRow(app, site, { source, historyPath, onLoad, extra = [] }) {
   const panel = h('div', { class: 'history', id: 'history-panel', hidden: true });
-  const btn = h('button', { class: 'quiet-btn', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'history-panel' }, '歷史版本');
+  const btn = h('button', { class: 'quiet-btn', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'history-panel' }, icon('history'), '歷史版本');
   btn.addEventListener('click', async () => {
     const open = panel.hidden;
     panel.hidden = !open;
@@ -100,20 +119,20 @@ export function metaRow(app, site, { source, historyPath, onLoad, extra = [] }) 
     panel.replaceChildren(h('p', { class: 'loading' }, '載入中…'));
     try {
       const { commits } = await app.api('GET', historyPath);
-      if (commits.length === 0) return panel.replaceChildren(h('p', { class: 'empty' }, '還沒有修改紀錄。'));
+      if (commits.length === 0) return panel.replaceChildren(h('p', { class: 'note' }, '還沒有修改紀錄。'));
       const list = h(
         'ol',
-        { class: 'activity' },
+        { class: 'log' },
         commits.map((c, i) => {
           const title = commitTitle(c.title);
           return h(
             'li',
-            { class: 'activity-item' },
+            {},
             h('time', { class: 'mono', datetime: c.date }, shortTime(c.date)),
             h(
               'div',
-              { class: 'activity-main' },
-              h('span', { class: 'activity-title' }, title),
+              { class: 'log-main' },
+              h('span', {}, title),
               i === 0
                 ? h('span', { class: 'note' }, '目前的版本')
                 : h('button', { class: 'text-btn', type: 'button', 'aria-label': `載入這個版本：${shortTime(c.date)} ${title}`, onclick: (e) => pick(c, e.currentTarget) }, '載入這個版本'),
@@ -154,6 +173,19 @@ export function metaRow(app, site, { source, historyPath, onLoad, extra = [] }) 
   return historyPath ? [row, panel] : [row];
 }
 
+// ---------------- 篩選 ----------------
+
+/** 清單上方的搜尋框；onFilter(比對函式, 有沒有在篩選)。內容用 normalize 過的小寫文字比對 */
+export function filterBox(label, onFilter) {
+  const input = h('input', { class: 'input filter-input', type: 'search', placeholder: label, 'aria-label': label, autocomplete: 'off', spellcheck: 'false' });
+  input.addEventListener('input', () => {
+    const terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    onFilter((text) => terms.every((t) => text.includes(t)), terms.length > 0);
+  });
+  const el = h('div', { class: 'filter' }, icon('search', 15), input);
+  return { el, input };
+}
+
 // ---------------- 沒存完的草稿 ----------------
 
 /**
@@ -192,9 +224,9 @@ export function draftNotice(app, draft, stale, { lock, onRestore, onDrop }) {
 export function saveBar(app, site, { label = '儲存', ready = false, draft, snapshot, onSave, onSaved, reload }) {
   const msg = h('input', { class: 'input dock-msg', type: 'text', maxlength: 120, placeholder: '這次改了什麼？（選填）', 'aria-label': '這次修改的說明（選填，會寫進 commit 訊息）' });
   const text = h('span', {}, label);
-  const btn = h('button', { class: 'save-btn', type: 'button', 'aria-keyshortcuts': 'Control+S Meta+S', title: IS_MAC ? '⌘S' : 'Ctrl+S' }, h('span', { class: 'save-icon', 'aria-hidden': 'true' }), text);
+  const btn = h('button', { class: 'btn is-primary save-btn', type: 'button', 'aria-keyshortcuts': 'Control+S Meta+S', title: IS_MAC ? '⌘S' : 'Ctrl+S' }, h('span', { class: 'save-icon', 'aria-hidden': 'true' }), text);
   const discardBtn = h('button', { class: 'text-btn is-quiet', type: 'button' }, '捨棄');
-  const bar = h('div', { class: 'dock-bar', role: 'region', 'aria-label': '儲存變更' }, h('div', { class: 'container dock-inner' }, msg, h('div', { class: 'dock-actions' }, discardBtn, btn)));
+  const bar = h('div', { class: 'dock-bar', role: 'region', 'aria-label': '儲存變更' }, h('div', { class: 'dock-inner' }, msg, h('div', { class: 'dock-actions' }, discardBtn, btn)));
   app.dock.replaceChildren(bar);
 
   let phase = 'idle';

@@ -1,10 +1,16 @@
-// 後台核心：登入資訊、API、路由（#/…）、未儲存提醒、Ctrl/⌘+S 存檔
-// 功能模組的介面放在 /modules/<id>.js：
-//   export function mount(el, app, route)          必要：#/m/<id>/… 的頁面；用 app.setNav() 設定導覽列
-//   export function overview(app)                  選用：總覽頁上這個功能的內容，回傳元素
-//   export function homeNav(app)                   選用：只有一個功能時，總覽頁的導覽列
-import { h, toast, confirmDialog, announce, bigTitle, reducedMotion } from './ui.js';
-import { setNav, onScroll } from './nav.js';
+// 後台核心：登入資訊、API、路由（#/…）、總覽、未儲存提醒、Ctrl/⌘+S 存檔。
+// 這裡不認得任何一個功能；側欄、總覽、搜尋都是問各模組要來的。
+//
+// 功能模組的介面放在 /modules/<id>.js，可以匯出：
+//   mount(el, app, route, alive)   必要：#/m/<id>/… 的頁面；換頁後 alive() 會變成 false。用 app.setCrumbs() 設定目前位置
+//   nav(app)                       選用：側欄底下的項目 [{ label, href, children }]；筆數和狀態用 app.setNavInfo() 補
+//   overview(app)                  選用：總覽頁上的區塊（ui.js 的 section），回傳元素或元素陣列
+//   attention(app)                 選用：需要處理的事 [{ level: 'is-bad' | 'is-warn' | 'is-accent', text, href, label }]
+//   search(app)                    選用：搜尋得到的內容 [{ label, hint, href, keywords }]
+//   commands(app)                  選用：搜尋面板的動作 [{ label, icon, href 或 run }]
+import { h, toast, confirmDialog, announce, pageHead, section, status, reducedMotion } from './ui.js';
+import { setTree, setNavInfo, setCrumbs, syncActive, flatTree, closeDrawer, toggleTheme } from './shell.js';
+import { initPalette } from './palette.js';
 import { clearAllDrafts } from './drafts.js';
 
 const main = document.getElementById('main');
@@ -86,6 +92,12 @@ function navigate(hash) {
   else location.hash = hash;
 }
 
+/** 換掉網址但不重新載入（例如從搜尋打開某一筆之後，網址改回清單） */
+function replaceHash(hash) {
+  history.replaceState(null, '', hash);
+  lastHash = hash;
+}
+
 /** 編輯頁註冊存檔動作，Ctrl/⌘+S 會呼叫它；換頁時自動清掉 */
 function onSave(fn) {
   saveHandler = fn;
@@ -109,6 +121,9 @@ const app = {
   get dirty() {
     return dirty;
   },
+  get session() {
+    return session;
+  },
   api,
   h,
   toast,
@@ -116,21 +131,21 @@ const app = {
   announce,
   setDirty,
   navigate,
+  replaceHash,
   onSave,
   onLeave,
   relogin,
-  setNav,
+  setCrumbs,
+  setNavInfo,
   main,
   dock,
   ApiError,
 };
 
-/** 換頁後的進場：直接子元素依序淡入上移 */
+/** 內容載入後淡入（後台每天用，動畫短一點，也不排隊等） */
 export function enter(el) {
   if (reducedMotion()) return;
-  [...el.children].slice(0, 8).forEach((c, i) =>
-    c.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: i * 60, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' }),
-  );
+  el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
 }
 app.enter = enter;
 
@@ -141,29 +156,34 @@ const load = async (id) => {
   if (!loaded.has(id)) loaded.set(id, await import(`/modules/${id}.js`));
   return loaded.get(id);
 };
+const loadAll = () => Promise.all(modules.map(async (m) => ({ m, impl: await load(m.id) })));
 
+/** 總覽：需要處理的事＋每個模組自己的區塊 */
 async function renderHome(id) {
-  const title = bigTitle(['Welcome back,', session.email.split('@')[0]], { size: 'xl' });
-  title.dataset.parallax = '';
-  const body = h('div', { class: 'home-body' });
-  main.replaceChildren(h('header', { class: 'home-head' }, title), body);
-  if (modules.length === 0) {
-    setNav();
-    body.append(h('p', { class: 'empty' }, '目前沒有可以使用的功能。'));
-    return;
-  }
-  const mods = await Promise.all(modules.map(async (m) => ({ m, impl: await load(m.id) })));
+  setCrumbs([{ label: 'Overview' }]);
+  const todo = h('div', {}, h('p', { class: 'loading' }, '檢查中…'));
+  const grid = h('div', { class: 'overview' });
+  main.replaceChildren(h('div', { class: 'page' }, pageHead('Overview'), section('Attention', todo), grid));
+  const mods = await loadAll();
   if (id !== renderId) return;
-  const only = mods.length === 1 ? mods[0] : null;
-  setNav(only?.impl.homeNav ? await only.impl.homeNav(app) : { links: modules.map((m) => ({ id: m.id, label: m.name, href: `#/m/${m.id}` })) });
+  for (const { impl } of mods) if (impl.overview) grid.append(...[impl.overview(app)].flat());
+  const lists = await Promise.all(mods.map(({ m, impl }) => (impl.attention ? impl.attention(app).catch((err) => [{ level: 'is-bad', text: `${m.name}：${err.message}`, href: `#/m/${m.id}`, label: '查看' }]) : [])));
   if (id !== renderId) return;
-  for (const { m, impl } of mods) {
-    body.append(
-      impl.overview
-        ? impl.overview(app)
-        : h('section', { class: 'section' }, bigTitle([m.name], { tag: 'h2', size: 'sm' }), h('p', { class: 'lead' }, m.description), h('p', {}, h('a', { class: 'text-link', href: `#/m/${m.id}` }, h('span', {}, '打開')))),
-    );
-  }
+  const order = ['is-bad', 'is-warn', 'is-accent'];
+  const all = lists.flat().sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
+  todo.replaceChildren(
+    all.length === 0
+      ? h('p', { class: 'todo-none' }, status('is-ok', '沒有需要處理的事。'))
+      : h(
+          'ul',
+          { class: 'todo' },
+          all.map((x) => {
+            const out = /^https?:/.test(x.href);
+            return h('li', {}, status(x.level, x.text), h('a', { class: 'text-btn', href: x.href, target: out ? '_blank' : undefined, rel: out ? 'noopener noreferrer' : undefined }, x.label));
+          }),
+        ),
+  );
+  enter(todo);
 }
 
 /** 網址裡的一段；打錯的編碼（例如 #/%）當成一般文字，會落到「找不到頁面」 */
@@ -182,7 +202,8 @@ async function render() {
   saveHandler = null;
   leaveHandler = null;
   dock.replaceChildren();
-  requestAnimationFrame(onScroll);
+  document.documentElement.classList.remove('has-dock');
+  syncActive();
   try {
     if (route.length === 0) return await renderHome(id);
     if (route[0] === 'm' && modules.some((m) => m.id === route[1])) {
@@ -194,23 +215,23 @@ async function render() {
     if (id === renderId) showError(err);
     return;
   }
-  setNav();
-  main.replaceChildren(
-    h('div', { class: 'page-head' }, bigTitle(['Not found'])),
-    h('div', { class: 'empty' }, h('p', {}, '找不到這個頁面。網址可能打錯了，或這個功能已經移除。'), h('p', {}, h('a', { class: 'text-link', href: '#/' }, h('span', {}, '回到總覽')))),
-  );
+  setCrumbs([{ label: 'Not found' }]);
+  main.replaceChildren(notFound('找不到這個頁面。網址可能打錯了，或這個功能已經移除。', '#/', '回到 Overview'));
 }
+
+/** 找不到：{說明}＋回去的連結（模組也用） */
+const notFound = (text, href, label) => h('div', { class: 'page' }, pageHead('Not found'), h('div', { class: 'empty' }, h('p', {}, text), h('p', {}, h('a', { class: 'btn', href }, label))));
+app.notFound = notFound;
 
 function showError(err) {
   console.error(err);
   const expired = err?.status === 401;
   main.replaceChildren(
-    h('div', { class: 'page-head' }, bigTitle(['Error'])),
     h(
       'div',
-      { class: 'empty', role: 'alert' },
-      h('p', {}, err?.message ?? '發生錯誤。'),
-      h('p', {}, h('button', { class: 'pill-btn', type: 'button', onclick: () => (expired ? relogin() : render()) }, expired ? '重新登入' : '重試')),
+      { class: 'page' },
+      pageHead('Error'),
+      h('div', { class: 'empty', role: 'alert' }, h('p', {}, err?.message ?? '發生錯誤。'), h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => (expired ? relogin() : render()) }, expired ? '重新登入' : '重試'))),
     ),
   );
 }
@@ -228,6 +249,7 @@ window.addEventListener('hashchange', async () => {
     history.replaceState(null, '', target);
   }
   lastHash = location.hash || '#/';
+  closeDrawer();
   render();
   main.focus({ preventScroll: true });
   window.scrollTo({ top: 0 });
@@ -252,34 +274,60 @@ window.addEventListener('hashchange', async () => {
       lastHash = back;
     }
   } catch {}
-  document.getElementById('who').textContent = session.dev ? `${session.email}（本機開發）` : session.email;
-  const logout = document.getElementById('logout');
+  const who = document.getElementById('who');
+  who.textContent = session.dev ? `${session.email}（本機開發）` : session.email;
+  who.title = session.email;
   if (session.canLogout) {
-    logout.hidden = false;
-    logout.addEventListener('click', async () => {
-      if (dirty && !(await confirmDialog('有還沒儲存的變更，登出後會捨棄。確定要登出？', '捨棄並登出'))) return;
-      // 登出失敗（例如在別的分頁重新登入過，這裡的 CSRF token 舊了）時，重新取得 token 再試一次；
-      // 還是失敗就顯示錯誤，不要假裝已登出
-      try {
-        await api('POST', '/logout', {});
-      } catch {
-        try {
-          session = await api('GET', '/session');
-          await api('POST', '/logout', {});
-        } catch (err) {
-          toast(`登出失敗：${err.message}`, 'error');
-          return;
-        }
-      }
-      setDirty(false);
-      clearAllDrafts();
-      location.href = '/auth/logged-out';
-    });
+    const btn = document.getElementById('logout');
+    btn.hidden = false;
+    btn.addEventListener('click', logout);
   }
+  setTree([{ label: 'Overview', href: '#/', icon: 'overview' }, ...modules.map((m) => ({ label: m.name, href: `#/m/${m.id}`, icon: m.icon }))]);
+  initPalette({ pages: palettePages, content: paletteContent });
   render();
+  buildNav();
 })();
 
-document.getElementById('to-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }));
+/** 側欄：模組底下的項目（例如 Websites 底下的每個網站）各自載入，慢的或失敗的不影響其他的 */
+async function buildNav() {
+  const mods = await loadAll().catch(() => []);
+  const kids = await Promise.all(mods.map(({ impl }) => (impl.nav ? impl.nav(app).catch(() => []) : [])));
+  setTree([{ label: 'Overview', href: '#/', icon: 'overview' }, ...mods.map(({ m }, i) => ({ label: m.name, href: `#/m/${m.id}`, icon: m.icon, children: kids[i] }))]);
+}
+
+async function logout() {
+  if (dirty && !(await confirmDialog('有還沒儲存的變更，登出後會捨棄。確定要登出？', '捨棄並登出'))) return;
+  // 登出失敗（例如在別的分頁重新登入過，這裡的 CSRF token 舊了）時，重新取得 token 再試一次；
+  // 還是失敗就顯示錯誤，不要假裝已登出
+  try {
+    await api('POST', '/logout', {});
+  } catch {
+    try {
+      session = await api('GET', '/session');
+      await api('POST', '/logout', {});
+    } catch (err) {
+      toast(`登出失敗：${err.message}`, 'error');
+      return;
+    }
+  }
+  setDirty(false);
+  clearAllDrafts();
+  location.href = '/auth/logged-out';
+}
+
+// ---------- 搜尋面板 ----------
+
+const palettePages = () => [
+  ...flatTree().map((t) => ({ group: '頁面', label: t.label, hint: t.path.join(' / '), href: t.href, icon: modules.find((m) => `#/m/${m.id}` === t.href)?.icon ?? (t.href === '#/' ? 'overview' : 'file') })),
+  ...[...loaded.values()].flatMap((impl) => impl.commands?.(app) ?? []).map((c) => ({ group: '動作', ...c })),
+  { group: '動作', label: '切換深淺色', icon: 'sun', keywords: 'theme dark light', run: toggleTheme },
+  ...(session.canLogout ? [{ group: '動作', label: '登出', icon: 'logout', keywords: 'logout sign out', run: logout }] : []),
+];
+const paletteContent = async () => {
+  const all = await Promise.all((await loadAll()).map(({ impl }) => (impl.search ? impl.search(app).catch(() => []) : [])));
+  return all.flat().map((e) => ({ group: '內容', ...e }));
+};
+
 // 網址的 # 是路由用的，「跳到主要內容」不能真的改網址
 document.getElementById('skip').addEventListener('click', (e) => {
   e.preventDefault();

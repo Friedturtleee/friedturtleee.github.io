@@ -22,7 +22,13 @@ export function autoGrow(ta) {
     if (window.scrollY !== y) window.scrollTo(0, y);
   };
   ta.addEventListener('input', fit);
-  requestAnimationFrame(fit);
+  // 欄位寬度變了（切到並排、轉螢幕方向）行數也會變；開始觀察時會先觸發一次
+  let width = 0;
+  new ResizeObserver(([e]) => {
+    if (e.contentRect.width === width) return;
+    width = e.contentRect.width;
+    fit();
+  }).observe(ta);
   return fit;
 }
 
@@ -39,7 +45,7 @@ function imageField(app, site, col, f, id, value) {
   const input = h('input', { class: 'input mono', id, type: 'text', value: value ?? '', placeholder: '/projects/檔名.webp 或 https://…', spellcheck: 'false' });
   const thumb = h('img', { class: 'thumb', alt: '', hidden: true });
   const file = h('input', { type: 'file', accept: ACCEPT, hidden: true, tabindex: '-1' });
-  const pick = h('button', { class: 'pill-btn', type: 'button' }, icon('image'), h('span', {}, '選擇圖片'));
+  const pick = h('button', { class: 'btn', type: 'button' }, icon('image'), h('span', {}, '選擇圖片'));
   const clear = h('button', { class: 'text-btn is-quiet', type: 'button' }, '移除');
   const show = () => {
     const src = previewUrl(input.value.trim(), site);
@@ -96,7 +102,7 @@ function imageField(app, site, col, f, id, value) {
 }
 
 /**
- * 回傳 { el, get(), set(key, value), control(key), clearErrors(), showErrors(details) }；ctx：{ app, site, col }
+ * 回傳 { el, get(), set(key, value), control(key), field(key), clearErrors(), showErrors(details) }；ctx：{ app, site, col }
  * onChange(f, { value, changed, committed })：只回報那一個欄位，沒動過的欄位不會被改寫
  * （例如標籤裡本來就有逗號、選項清單裡沒有的值）。committed＝離開欄位時；changed＝和上次回報的不一樣。
  */
@@ -199,6 +205,8 @@ export function fieldsForm(ctx, fields, values, onChange) {
   return {
     el: h('div', { class: 'fields' }, nodes),
     control: (key) => controls.get(key)?.control,
+    /** 整個欄位（標籤、輸入框、錯誤訊息），要另外擺位置時用 */
+    field: (key) => nodes[fields.findIndex((f) => f.key === key)],
     get() {
       const out = {};
       for (const [key, { f, control }] of controls) out[key] = valueOf(f, control);

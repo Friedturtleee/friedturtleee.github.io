@@ -1,4 +1,4 @@
-// 介面小工具：建立元素、圖示、大標題、提示訊息、確認對話框、螢幕閱讀器通知、時間格式、Markdown 預覽
+// 介面小工具：建立元素、圖示、頁首、表格、提示訊息、確認對話框、螢幕閱讀器通知、時間格式、Markdown 預覽
 
 /** h('div', { class: 'x', onclick: fn }, child1, 'text', [more]) */
 export function h(tag, attrs = {}, ...children) {
@@ -41,6 +41,20 @@ const ICONS = {
   list: 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   quote: 'M5 5v14M10 8h10M10 12h10M10 16h6',
   math: 'M17.5 7.5V5H6.5l6 7-6 7h11v-2.5',
+  // 側欄與頂列（功能模組的 icon 也從這裡選）
+  overview: 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z',
+  globe: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M3.5 12h17M12 3.5c2.4 2.5 3.6 5.3 3.6 8.5s-1.2 6-3.6 8.5c-2.4-2.5-3.6-5.3-3.6-8.5S9.6 6 12 3.5',
+  pulse: 'M3 12h4l3 7.5 4-15 3 7.5h4',
+  settings: 'M4 7.5h8.5M18.5 7.5H20M4 16.5h1.5M11.5 16.5H20M15.5 4.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M8.5 13.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
+  search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M20 20l-4.8-4.8',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6 6 18',
+  logout: 'M13 4.5H5v15h8M10 12h10.5M17 8.5l3.5 3.5-3.5 3.5',
+  history: 'M4 5v4.5h4.5M4.6 9.5A8 8 0 1 1 4 12M12 8v4.2l2.8 1.8',
+  file: 'M6 3.5h8l4 4v13H6zM14 3.5v4h4',
+  trash: 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.5v5.5M13.8 10.5v5.5',
+  star: 'm12 4 2.4 5.1 5.6.7-4.1 3.9 1.1 5.6-5-2.8-5 2.8 1.1-5.6L4 9.8l5.6-.7z',
+  sun: 'M12 7.8a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.55 1.55M17.15 17.15l1.55 1.55M5.3 18.7l1.55-1.55M17.15 6.85l1.55-1.55',
 };
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -50,7 +64,7 @@ export function icon(name, size = 14) {
   const attrs = { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': name === 'grip' ? 2.6 : 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: `icon icon-${name}` };
   for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, String(v));
   const p = document.createElementNS(SVG, 'path');
-  p.setAttribute('d', ICONS[name]);
+  p.setAttribute('d', ICONS[name] ?? ICONS.file);
   svg.append(p);
   return svg;
 }
@@ -58,48 +72,41 @@ export function icon(name, size = 14) {
 /** 外部連結（新分頁） */
 export const ext = (href, text, cls = 'link') => h('a', { class: cls, href, target: '_blank', rel: 'noopener noreferrer' }, text, icon('external', 12));
 
-// ---------------- 大標題 ----------------
+// ---------------- 頁首、區塊、表格 ----------------
 
-/** 不能拆開的一段：英文單字整個算一段，標點跟著前後的字（和網站的 src/lib/words.ts 同一套規則） */
-function splitWords(text) {
-  const out = [];
-  let open = '';
-  for (const part of text.match(/\s+|[\x21-\x7e]+|[\s\S]/gu) ?? []) {
-    if (/^\s+$/.test(part)) out.push(null);
-    else if (/^[，。、；：！？）」』》】〉…]$/.test(part) && out.at(-1)) out.at(-1).push(part);
-    else if (/^[（「『《【〈]$/.test(part)) open += part;
-    else {
-      out.push([...open, ...part]);
-      open = '';
-    }
-  }
-  if (open) out.push([...open]);
-  return out;
-}
+/** 頁首：標題、（選用）說明、右邊的按鈕。之後要補內容用 .page-head 和 .actions 找 */
+export const pageHead = (title, { desc, actions = [] } = {}) =>
+  h('header', { class: 'page-head' }, h('div', { class: 'page-head-row' }, h('h1', { class: 'page-title mono' }, title), h('div', { class: 'actions' }, actions)), desc && h('p', { class: 'page-desc' }, desc));
+
+/** 頁面裡的一段：小標題（英文）＋內容；action：右邊的連結 { label, href } */
+export const section = (title, content, { action, cls = '' } = {}) =>
+  h('section', { class: `section ${cls}` }, h('div', { class: 'section-head' }, h('h2', { class: 'section-title' }, title), action && h('a', { class: 'quiet-link', href: action.href }, action.label)), content);
 
 /**
- * 和網站一樣的等寬大標題：逐字浮現、滑過的字母會抬起並變強調色。
- * 英文單字包在一起，換行時不會從字母中間斷開。
+ * 表格。columns：[{ label, cls }]（cls 套在整欄，例如 'c-num'、'c-lo'＝窄螢幕隱藏）；
+ * rows：[{ cells: [內容…], href, search }]，有 href 的列點哪裡都會打開（第一格要自己放連結，鍵盤才到得了）
  */
-export function bigTitle(lines, { tag = 'h1', size = 'lg', animate = true } = {}) {
-  let i = 0;
-  const char = (c) => {
-    const el = h('span', { class: 'ch' }, c);
-    el.style.setProperty('--i', String(Math.min(i++, 40)));
+export function dataTable(label, columns, rows) {
+  const tr = (r) => {
+    const el = h('tr', { class: r.href ? 'is-link' : undefined, dataset: r.data }, columns.map((c, i) => h('td', { class: c.cls }, r.cells[i])));
+    if (r.href) {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('a, button') || String(getSelection())) return;
+        if (e.ctrlKey || e.metaKey) window.open(r.href, '_blank', 'noopener');
+        else if (/^https?:/.test(r.href)) window.open(r.href, '_blank', 'noopener');
+        else location.hash = r.href;
+      });
+    }
     return el;
   };
-  return h(
-    tag,
-    { class: `big-title mono ${size}${animate ? '' : ' is-still'}`, 'aria-label': lines.join(' ') },
-    lines.map((line) =>
-      h(
-        'span',
-        { class: 'line', 'aria-hidden': 'true' },
-        splitWords(line).map((w) => (w ? h('span', { class: `word${w.length <= 16 ? ' keep' : ''}` }, w.map(char)) : ' ')),
-      ),
-    ),
-  );
+  return h('div', { class: 'table-wrap' }, h('table', { class: 'table', 'aria-label': label }, h('thead', {}, h('tr', {}, columns.map((c) => h('th', { class: c.cls, scope: 'col' }, c.label)))), h('tbody', {}, rows.map(tr))));
 }
+
+/** 狀態圓點＋文字；cls：is-ok、is-bad、is-warn、is-running、is-accent（沒有就是灰色） */
+export const status = (cls, ...text) => h('span', { class: 'status' }, h('span', { class: `dot ${cls}`, 'aria-hidden': 'true' }), h('span', {}, text));
+
+/** 名稱與內容的清單：[[名稱, 內容], …] */
+export const facts = (rows) => h('dl', { class: 'facts' }, rows.filter(Boolean).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
 
 /** 使用者是否設定「減少動態效果」 */
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -154,6 +161,14 @@ const TPE = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: '
 
 /** 「12/22 13:26」（台北時間） */
 export const shortTime = (iso) => TPE.format(new Date(iso)).replace(/\s+/g, ' ');
+
+const FULL = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** 「2027/03/21 21:00」（台北時間） */
+export const fullTime = (iso) => FULL.format(new Date(iso)).replace(/\s+/g, ' ');
+
+/** 「1 分 24 秒」 */
+export const duration = (s) => (s === null ? '' : s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`);
 
 /** 「3 分鐘前」 */
 export function timeAgo(iso) {

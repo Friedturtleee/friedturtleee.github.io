@@ -1,10 +1,10 @@
 // 清單（獎項、專案）與物件（個人資料）的編輯
-// 清單長得和網站上一樣：左邊年份、右邊項目，點一筆就在原地展開表單。
+// 清單是表格：每個欄位一直行，點一列就在原地展開表單。
 // 有 sortField 的清單依日期由新到舊自動排序，同日期的項目可以拖曳（或用上下鍵）調整順序。
 import { h, icon, reducedMotion } from '../../ui.js';
 import { draftStore } from '../../drafts.js';
 import { fieldsForm, tidyMonth } from './form.js';
-import { collectionApi, draftNotice, failed, metaRow, saveBar } from './shared.js';
+import { BASE, collectionApi, draftNotice, failed, filterBox, metaRow, saveBar } from './shared.js';
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
@@ -28,7 +28,14 @@ function slide(el, open) {
   );
 }
 
-export async function listEditor(page, app, site, col, alive) {
+/** 每個欄位在表格裡的寬度 */
+const WIDTH = { month: '5.5rem', date: '6.5rem', select: '5rem', tags: 'minmax(7rem, 15rem)', text: 'minmax(6rem, 11rem)' };
+
+/** 搜尋結果用來指定一筆的 key：同名的獎項每年都有，所以連日期一起比對 */
+export const itemKey = (col, data) => [col.sortField && data[col.sortField], data[col.titleField]].filter(Boolean).join(' ');
+
+/** openKey：進來就打開這一筆（itemKey） */
+export async function listEditor(page, app, site, col, alive, openKey) {
   const api = collectionApi(site, col);
   const res = await app.api('GET', api);
   if (!alive()) return;
@@ -44,9 +51,37 @@ export async function listEditor(page, app, site, col, alive) {
   /** 可以互相調整順序的項目：同日期的；沒有日期欄位的清單就是全部 */
   const siblings = (r) => (sortKey ? rows.filter((x) => dateOf(x) === dateOf(r)) : rows);
 
-  const list = h('ol', { class: 'timeline', 'aria-label': `${col.label}清單` });
-  const addBtn = h('button', { class: 'pill-btn', type: 'button', 'data-magnetic': '' }, icon('plus'), h('span', {}, '新增'));
-  const empty = h('div', { class: 'empty', hidden: true }, h('p', {}, `還沒有任何${col.label}，按「新增」開始。`));
+  // 欄位順序：日期、標題、其他。標題那一欄用剩下的寬度
+  const field = (key) => col.fields.find((f) => f.key === key);
+  const rest = (col.metaFields ?? []).filter((k) => k !== sortKey);
+  const list = h('ol', { class: 'rows', 'aria-label': `${col.label}清單` });
+  const headRow = h('div', { class: 'rows-head', 'aria-hidden': 'true' }, sortKey && h('span', {}, field(sortKey)?.label), h('span', {}, field(col.titleField)?.label), rest.map((k) => h('span', { class: 'c-lo' }, field(k)?.label ?? '')));
+  const table = h('div', { class: 'rows-table' }, headRow, list);
+  table.style.setProperty('--cols', [sortKey && WIDTH.month, 'minmax(0, 1fr)', ...rest.map((k) => WIDTH[field(k)?.type] ?? WIDTH.text)].filter(Boolean).join(' '));
+  const addBtn = h('button', { class: 'btn is-primary', type: 'button' }, icon('plus'), h('span', {}, `新增${col.label}`));
+  const empty = h('div', { class: 'empty', hidden: true }, h('p', {}, `還沒有任何${col.label}，按「新增${col.label}」開始。`));
+  const none = h('p', { class: 'empty', hidden: true }, '沒有符合的項目。');
+  const total = h('span', { class: 'note' });
+
+  // 篩選：只藏起來，不影響順序；篩選時不能拖曳（中間藏著別的項目）
+  let match = null;
+  const applyFilter = () => {
+    let shown = 0;
+    for (const r of rows) {
+      const ok = !match || r.open || r.isNew || match(JSON.stringify(Object.values(r.data)).toLowerCase() + metaText(r));
+      r.li.hidden = !ok;
+      if (ok) shown++;
+    }
+    list.classList.toggle('is-filtered', Boolean(match));
+    none.hidden = !match || shown > 0;
+    total.textContent = match ? `${shown} / ${rows.length} 筆` : `${rows.length} 筆`;
+  };
+  /** 選項欄位存的是代號（national），搜尋要找得到畫面上的字（全國） */
+  const metaText = (r) => rest.map((k) => field(k)?.options?.find((o) => o.value === r.data[k])?.label ?? '').join(' ').toLowerCase();
+  const filter = filterBox(`篩選${col.label}`, (fn, on) => {
+    match = on ? fn : null;
+    applyFilter();
+  });
 
   const snapshot = () => ({ sha, items: rows.map((r) => r.data) });
   const bar = saveBar(app, site, {
@@ -86,6 +121,7 @@ export async function listEditor(page, app, site, col, alive) {
           if (!r.open) toggle(r, true, false);
           first ??= r.form.showErrors(mine);
         });
+        applyFilter(); // 有錯的那幾筆可能正被篩選藏起來
         first?.focus();
         app.toast(err.message, 'error');
         return null;
@@ -95,31 +131,30 @@ export async function listEditor(page, app, site, col, alive) {
 
   // ---------- 一筆的畫面 ----------
 
-  const metaParts = (r) =>
-    (col.metaFields ?? []).flatMap((k) => {
-      const f = col.fields.find((x) => x.key === k);
-      const v = r.data[k];
-      if (v === undefined || v === null || v === '') return [];
-      if (f?.type === 'tags') return (Array.isArray(v) ? v : []).map((t) => h('span', { class: 'mono' }, t));
-      if (f?.type === 'select') return [h('span', {}, f.options.find((o) => o.value === v)?.label ?? v)];
-      if (f?.type === 'month') {
-        const m = /^\d{4}-(\d{2})$/.exec(tidyMonth(String(v)))?.[1];
-        // 年份已經在左邊，這裡只寫月份
-        return m ? [h('span', {}, `${Number(m)} 月`)] : sortKey === k ? [] : [h('span', {}, String(v))];
-      }
-      return [h('span', { class: 'item-result' }, String(v))];
-    });
+  /** 一格的內容 */
+  const cellOf = (key, v) => {
+    const f = field(key);
+    if (v === undefined || v === null || v === '') return [];
+    if (f?.type === 'tags') return [(Array.isArray(v) ? v : [v]).join('、')];
+    if (f?.type === 'select') return [f.options.find((o) => o.value === v)?.label ?? String(v)];
+    if (f?.type === 'month') return [tidyMonth(String(v)).replace('-', '/')];
+    return [String(v)];
+  };
 
   const makeRow = (data, flags = {}) => {
     const r = { key: ++keySeq, data, form: null, open: false, isNew: false, edited: false, ...flags };
     const name = h('span', { class: 'item-name' });
     const mark = h('span', { class: 'item-flag' });
+    const star = col.highlightField ? h('span', { class: 'item-star', title: field(col.highlightField)?.label }, icon('star', 14), h('span', { class: 'sr-only' }, field(col.highlightField)?.label)) : null;
     const summary = col.summaryField ? h('span', { class: 'item-summary' }) : null;
-    const meta = h('span', { class: 'item-meta' });
-    const head = h('button', { class: 'item-head', type: 'button', 'aria-expanded': 'false', onclick: () => toggle(r, !r.open) }, h('span', { class: 'item-title' }, name, mark), summary, meta, icon('chevron', 18));
-    const handle = h('button', { class: 'handle', type: 'button', title: '拖曳調整順序（也可以按上下鍵）' }, icon('grip', 18));
+    // 窄螢幕放不下其他欄位，改接在標題下面
+    const sub = summary || rest.length === 0 ? null : h('span', { class: 'item-summary is-narrow' });
+    const date = sortKey ? h('span', { class: 'item-date mono' }) : null;
+    const cells = rest.map((k) => ({ k, el: h('span', { class: `item-cell c-lo${field(k)?.type === 'tags' ? ' mono' : ''}` }) }));
+    const head = h('button', { class: 'item-head', type: 'button', 'aria-expanded': 'false', onclick: () => toggle(r, !r.open) }, date, h('span', { class: 'item-title' }, h('span', { class: 'item-line' }, name, star, mark), summary, sub), cells.map((c) => c.el), icon('chevron', 16));
+    const handle = h('button', { class: 'handle', type: 'button', title: '拖曳調整順序（也可以按上下鍵）' }, icon('grip', 16));
     r.panel = h('div', { class: 'item-panel', id: `panel-${r.key}`, hidden: true });
-    r.li = h('li', { class: 'item' }, h('span', { class: 'item-mark', 'aria-hidden': 'true' }), head, handle, r.panel);
+    r.li = h('li', { class: 'item' }, head, handle, r.panel);
     r.head = head;
     r.handle = handle;
     head.setAttribute('aria-controls', r.panel.id);
@@ -135,9 +170,11 @@ export async function listEditor(page, app, site, col, alive) {
     r.refresh = () => {
       name.textContent = titleOf(r);
       if (summary) summary.textContent = String(r.data[col.summaryField] ?? '');
-      meta.replaceChildren(...metaParts(r));
+      if (date) date.replaceChildren(...cellOf(sortKey, r.data[sortKey]));
+      for (const c of cells) c.el.replaceChildren(...cellOf(c.k, r.data[c.k]));
+      if (sub) sub.textContent = rest.flatMap((k) => cellOf(k, r.data[k])).join('　');
+      if (star) star.hidden = r.data[col.highlightField] !== true;
       mark.textContent = r.isNew ? '新增' : r.edited ? '已修改' : '';
-      r.li.classList.toggle('is-highlight', Boolean(col.highlightField) && r.data[col.highlightField] === true);
       r.li.classList.toggle('is-open', r.open);
       const sib = siblings(r);
       const i = sib.indexOf(r);
@@ -191,7 +228,7 @@ export async function listEditor(page, app, site, col, alive) {
     r.up = h('button', { class: 'text-btn', type: 'button', onclick: () => move(r, -1, r.up) }, '上移');
     r.down = h('button', { class: 'text-btn', type: 'button', onclick: () => move(r, 1, r.down) }, '下移');
     r.moves = h('span', { class: 'moves' }, r.up, r.down);
-    r.panel.replaceChildren(r.form.el, h('div', { class: 'item-actions' }, r.moves, h('button', { class: 'text-btn', type: 'button', onclick: () => duplicate(r) }, '複製一筆'), h('button', { class: 'text-btn is-danger', type: 'button', onclick: () => remove(r) }, '刪除這筆')));
+    r.panel.replaceChildren(r.form.el, h('div', { class: 'item-actions' }, r.moves, h('button', { class: 'text-btn', type: 'button', onclick: () => duplicate(r) }, '複製'), h('button', { class: 'text-btn is-danger', type: 'button', onclick: () => remove(r) }, '刪除')));
   };
 
   // ---------- 排序與畫面更新 ----------
@@ -212,7 +249,7 @@ export async function listEditor(page, app, site, col, alive) {
 
   let layout = '';
   /**
-   * 依日期重排（同日期維持目前順序），再依年份分組放進畫面；順序沒變就只更新文字。
+   * 依日期重排（同日期維持目前順序）再放進畫面；順序沒變就只更新文字。
    * anchor：這一筆在畫面上的位置保持不動（正在編輯它），其他項目平滑移到新位置。
    */
   const arrange = (anchor = null) => {
@@ -222,29 +259,21 @@ export async function listEditor(page, app, site, col, alive) {
         .sort((a, b) => (a.d === b.d ? 0 : a.d < b.d ? 1 : -1))
         .map((x) => x.r);
     }
-    const groups = [];
-    for (const r of rows) {
-      const year = sortKey ? dateOf(r).slice(0, 4) : '';
-      if (groups.at(-1)?.year === year) groups.at(-1).items.push(r);
-      else groups.push({ year, items: [r] });
-    }
     empty.hidden = rows.length > 0;
-    const next = groups.map((g) => `${g.year}:${g.items.map((r) => r.key)}`).join('|');
+    table.hidden = rows.length === 0;
+    const next = rows.map((r) => r.key).join();
     if (next !== layout) {
       layout = next;
       const active = document.activeElement;
       const top = anchor?.li.isConnected ? anchor.li.getBoundingClientRect().top : null;
       const before = new Map(rows.filter((r) => r.li.isConnected).map((r) => [r, r.li.getBoundingClientRect().top]));
-      list.replaceChildren(
-        ...groups.map((g) =>
-          h('li', { class: `year-group${sortKey ? '' : ' is-plain'}` }, sortKey && h('h2', { class: 'year mono' }, g.year || '沒填日期'), h('ul', { class: 'items' }, g.items.map((r) => r.li))),
-        ),
-      );
+      list.replaceChildren(...rows.map((r) => r.li));
       if (top !== null) window.scrollBy(0, anchor.li.getBoundingClientRect().top - top);
       if (active && active !== document.activeElement && list.contains(active)) active.focus({ preventScroll: true });
       flip(before);
     }
     for (const r of rows) r.refresh();
+    applyFilter();
   };
 
   /** FLIP：讓移動過的項目從原本位置滑到新位置 */
@@ -292,7 +321,7 @@ export async function listEditor(page, app, site, col, alive) {
     let moved = false;
     r.li.classList.add('is-dragging');
 
-    // 位置都用 offsetTop（不受動畫中的 transform 影響）；同日期的項目一定在同一個 <ul> 裡
+    // 位置都用 offsetTop（不受動畫中的 transform 影響）
     const onMove = (ev) => {
       let dy = ev.pageY - startY;
       const d = dy > 0 ? 1 : -1;
@@ -396,7 +425,7 @@ export async function listEditor(page, app, site, col, alive) {
   const headBox = page.querySelector('.page-head');
   headBox.querySelector('.actions').replaceChildren(addBtn);
   headBox.append(
-    h('p', { class: 'lead' }, col.description),
+    h('p', { class: 'page-desc' }, col.description),
     ...metaRow(app, site, {
       source: col.source,
       historyPath: `${api}/history`,
@@ -406,11 +435,12 @@ export async function listEditor(page, app, site, col, alive) {
       },
     }),
   );
+  const tools = h('div', { class: 'toolbar' }, filter.el, total);
   const saved = draft.load();
   const notice =
     saved && Array.isArray(saved.items) && JSON.stringify(saved.items) !== JSON.stringify(res.items)
       ? draftNotice(app, saved, saved.sha !== sha, {
-          lock: [headBox.querySelector('.actions'), headBox.querySelector('.page-meta'), list, empty],
+          lock: [headBox.querySelector('.actions'), headBox.querySelector('.page-meta'), tools, table, empty],
           onRestore: () => {
             setRows(saved.items);
             bar.markDirty();
@@ -419,8 +449,19 @@ export async function listEditor(page, app, site, col, alive) {
         })
       : null;
   if (saved && !notice) draft.clear();
-  page.replaceChildren(headBox, ...(notice ? [notice] : []), empty, list);
+  page.replaceChildren(headBox, ...(notice ? [notice] : []), tools, empty, table, none);
   setRows(res.items);
+  // 幾筆而已就不需要篩選
+  filter.el.hidden = res.items.length < 6;
+  if (openKey) {
+    const hit = rows.find((r) => itemKey(col, r.data) === openKey);
+    app.replaceHash(`${BASE}/${site.id}/${col.id}`);
+    if (hit) {
+      toggle(hit, true, false);
+      hit.li.scrollIntoView({ block: 'center' });
+      hit.head.focus({ preventScroll: true });
+    }
+  }
 }
 
 // ---------------- 物件（個人資料） ----------------
@@ -432,7 +473,7 @@ export async function objectEditor(page, app, site, col, alive) {
   let sha = res.sha;
   let form = null;
   const draft = draftStore(`${site.id}/${col.id}`);
-  const box = h('div', {});
+  const box = h('div', { class: 'form-narrow' });
   const setData = (data) => {
     form = fieldsForm({ app, site, col }, col.fields, data, (_, { changed }) => changed && bar.markDirty());
     box.replaceChildren(form.el);
@@ -462,7 +503,7 @@ export async function objectEditor(page, app, site, col, alive) {
   });
   const headBox = page.querySelector('.page-head');
   headBox.append(
-    h('p', { class: 'lead' }, col.description),
+    h('p', { class: 'page-desc' }, col.description),
     ...metaRow(app, site, {
       source: col.source,
       historyPath: `${api}/history`,

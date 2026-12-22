@@ -54,6 +54,19 @@ export function draftStore(key) {
   };
 }
 
+/** 這台電腦上所有沒存完的草稿：[{ key: 'personal/awards', at }] */
+export function listDrafts() {
+  try {
+    return Object.keys(localStorage)
+      .filter((k) => k.startsWith(PREFIX))
+      .map((k) => k.slice(PREFIX.length))
+      .map((key) => ({ key, at: draftStore(key).load()?.at }))
+      .filter((d) => d.at);
+  } catch {
+    return [];
+  }
+}
+
 export function clearAllDrafts() {
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k);

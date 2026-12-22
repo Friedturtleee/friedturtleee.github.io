@@ -1,4 +1,4 @@
-// 功能模組「網站內容」：編輯各網站存在 GitHub 上的內容檔，存檔＝一個 commit，網站的 GitHub Actions 會自動重新部署
+// 功能模組 Websites：編輯各網站存在 GitHub 上的內容檔，存檔＝一個 commit，網站的 GitHub Actions 會自動重新部署
 import type { AdminModule } from '../types';
 import type { Ctx } from '../../router';
 import { HttpError, json, readJson } from '../../http';
@@ -123,13 +123,26 @@ const parseYaml = (col: Exclude<Collection, MarkdownFolderCollection>, text: str
   return { items: col.sortField ? sortByDate(items, col.sortField) : items };
 };
 
+interface Summary {
+  count: number;
+  latest: string;
+  /** 草稿與格式有錯的篇數（只有文章有） */
+  drafts?: number;
+  broken?: number;
+}
+
 /** 總覽用：這個類別有幾筆、最新的是哪一筆。讀不到或格式有錯時回傳 null，不影響其他類別 */
-const summarize = async (gh: GitHub, site: SiteConfig, col: Collection): Promise<{ count: number; latest: string } | null> => {
+const summarize = async (gh: GitHub, site: SiteConfig, col: Collection): Promise<Summary | null> => {
   try {
     if (col.type === 'yaml-object') return null;
     if (col.type === 'markdown-folder') {
       const { entries, total } = await listPosts(gh, site, col);
-      return { count: total, latest: entries[0] ? String(entries[0].data[col.titleField] ?? entries[0].slug) : '' };
+      return {
+        count: total,
+        latest: entries[0] ? String(entries[0].data[col.titleField] ?? entries[0].slug) : '',
+        drafts: entries.filter((e) => e.data.draft === true).length,
+        broken: entries.filter((e) => e.broken).length,
+      };
     }
     const file = await gh.getFile(site.repo, col.path);
     const items = file ? (parseYaml(col, file.text).items ?? []) : [];
@@ -142,12 +155,10 @@ const summarize = async (gh: GitHub, site: SiteConfig, col: Collection): Promise
 
 export const siteContent: AdminModule = {
   id: 'site-content',
-  name: '網站內容',
-  description: '編輯各網站的獎項、專案、文章與個人資料；存檔後網站會自動重新部署。',
+  name: 'Websites',
+  icon: 'globe',
 
   imageOrigins: SITES.map((s) => new URL(s.url).origin),
-
-  summary: () => SITES.map((s) => `${s.name}（${s.url.replace(/^https?:\/\//, '')}）`),
 
   routes(r) {
     r.get('/sites', () =>
@@ -186,7 +197,7 @@ export const siteContent: AdminModule = {
         gh.listCommits(site.repo, 30),
       ]);
       // 自動更新 rating 的 commit 每 6 小時一筆，不是使用者改的，不列出來
-      const recent = commits.filter((c) => !c.title.startsWith('chore: update ratings')).slice(0, 6);
+      const recent = commits.filter((c) => !c.title.startsWith('chore: update ratings')).slice(0, 10);
       return json({ collections, commits: recent });
     });
 

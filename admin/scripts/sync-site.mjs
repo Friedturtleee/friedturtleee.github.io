@@ -1,12 +1,11 @@
-// 讓後台和個人網站長得一樣：從網站的原始碼產生 public/gen/（不進 git）。
+// 後台和個人網站共用顏色與字型：從網站的原始碼產生 public/gen/（不進 git）。
 // wrangler 在 dev 和 deploy 之前會自動執行（wrangler.jsonc 的 build.command），不用手動跑。
 //
 //   tokens.css           ← ../src/styles/global.css 的 @font-face、:root、淺色主題、手機尺寸；強調色＝目前的 CF 段位色
 //   *.woff2              ← ../fonts/（完整的常用字，不裁字，因為後台會輸入任何文字）
-//   fluid.js             ← ../src/components/FluidCursor.astro 的 script（同一份滑鼠流體效果）
 //   katex.js、katex.css、katex-*.woff2 ← katex 套件（文章預覽的數學公式）
 //
-// 所以改網站的顏色、字級或流體效果後，重新部署後台就會跟著變，不用改兩個地方。
+// 所以改網站的顏色或字型後，重新部署後台就會跟著變，不用改兩個地方。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,7 +50,7 @@ let esbuild = null;
 try {
   esbuild = await import('esbuild');
 } catch {
-  console.warn('[sync-site] 找不到 esbuild，這次沒有滑鼠流體效果，強調色用預設的藍色。');
+  console.warn('[sync-site] 找不到 esbuild，強調色用預設的藍色。');
 }
 
 // ---------- 設計變數 ----------
@@ -98,14 +97,6 @@ ${faces.join('\n\n')}
 @media (max-width: 720px) ${mobile}
 `,
 );
-
-// ---------- 滑鼠流體效果 ----------
-let fluid = '/* 沒有產生流體效果 */\n';
-if (esbuild) {
-  const script = /<script>([\s\S]*?)<\/script>/.exec(read('src/components/FluidCursor.astro'))?.[1];
-  if (script) fluid = (await esbuild.transform(script, { loader: 'ts', format: 'esm', minify: true })).code;
-}
-write('fluid.js', fluid);
 
 // ---------- 數學公式（文章預覽，用到時才載入） ----------
 const katexDir = [path.join(admin, 'node_modules/katex/dist'), path.join(site, 'node_modules/katex/dist')].find((d) => fs.existsSync(path.join(d, 'katex.mjs')));

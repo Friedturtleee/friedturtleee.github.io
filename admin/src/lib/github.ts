@@ -41,10 +41,21 @@ export interface WorkflowRun {
   status: string;
   conclusion: string | null;
   createdAt: string;
+  /** 跑了幾秒；還在跑或沒有資料時是 null */
+  seconds: number | null;
+  /** 觸發方式：push、schedule、workflow_dispatch… */
+  event: string;
   url: string;
   title: string;
   /** 這次部署是哪一個 commit */
   commit: string;
+}
+
+export interface TokenInfo {
+  /** token 到期時間（ISO）；沒有設定到期日或 GitHub 沒說時是 null */
+  expiresAt: string | null;
+  /** 這個小時還能呼叫幾次、上限多少、什麼時候重新計算（ISO） */
+  rate: { remaining: number; limit: number; resetAt: string } | null;
 }
 
 // UTF-8 ⇄ base64（GitHub Contents API 用 base64）
@@ -226,17 +237,49 @@ export class GitHub {
     if (res.status === 403 || res.status === 404) return null;
     if (!res.ok) throw await this.fail(res, '讀取部署狀態');
     const data = (await res.json()) as {
-      workflow_runs: { name: string; status: string; conclusion: string | null; created_at: string; html_url: string; display_title?: string; head_sha?: string }[];
+      workflow_runs: {
+        name: string;
+        status: string;
+        conclusion: string | null;
+        created_at: string;
+        run_started_at?: string;
+        updated_at?: string;
+        event?: string;
+        html_url: string;
+        display_title?: string;
+        head_sha?: string;
+      }[];
+    };
+    const seconds = (from: string, to?: string) => {
+      const n = to ? Math.round((Date.parse(to) - Date.parse(from)) / 1000) : NaN;
+      return Number.isFinite(n) && n >= 0 ? n : null;
     };
     return data.workflow_runs.map((r) => ({
       name: r.name,
       status: r.status,
       conclusion: r.conclusion,
       createdAt: r.created_at,
+      seconds: r.status === 'completed' ? seconds(r.run_started_at ?? r.created_at, r.updated_at) : null,
+      event: r.event ?? '',
       url: r.html_url,
       title: r.display_title ?? '',
       commit: r.head_sha ?? '',
     }));
+  }
+
+  /** token 的到期日與 API 剩餘次數（/rate_limit 不算次數；到期日在回應標頭裡） */
+  async tokenInfo(): Promise<TokenInfo> {
+    const res = await this.call('GET', '/rate_limit');
+    if (!res.ok) throw await this.fail(res, '檢查 token');
+    const data = (await res.json()) as { resources?: { core?: { limit: number; remaining: number; reset: number } } };
+    const core = data.resources?.core;
+    // 格式：「2027-03-21 13:00:00 UTC」，或「2027-03-21 13:00:00 +0800」
+    const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) (?:UTC|([+-]\d{2}):?(\d{2}))$/.exec(res.headers.get('github-authentication-token-expiration') ?? '');
+    const at = m ? Date.parse(`${m[1]}T${m[2]}${m[3] ? `${m[3]}:${m[4]}` : 'Z'}`) : NaN;
+    return {
+      expiresAt: Number.isFinite(at) ? new Date(at).toISOString() : null,
+      rate: core ? { remaining: core.remaining, limit: core.limit, resetAt: new Date(core.reset * 1000).toISOString() } : null,
+    };
   }
 
   private async fail(res: Response, what: string): Promise<HttpError> {

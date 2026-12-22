@@ -93,7 +93,7 @@ const check = (name, cond, extra = '') => {
   md('pasteUrl', '看‹', null, 'https://a.b');
 }
 
-const mock = await startMock({ token: TOKEN, repo: REPO, branch: 'master', seed: seedFromSite(path.join(here, 'fixtures')), google: { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET } });
+const mock = await startMock({ token: TOKEN, repo: REPO, branch: 'master', seed: seedFromSite(path.join(here, 'fixtures')), tokenExpires: '2027-03-21 21:00:00 +0800', extraRuns: [{ name: 'Update ratings', status: 'completed', conclusion: 'failure', event: 'schedule', created_at: '2026-01-01T00:00:00Z', run_started_at: '2026-01-01T00:00:05Z', updated_at: '2026-01-01T00:00:35Z', html_url: 'https://github.com/x/y/actions/runs/1', display_title: 'Update ratings', head_sha: 'a'.repeat(40) }], google: { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET } });
 const MOCK = `http://127.0.0.1:${mock.port}`;
 
 const procs = [];
@@ -143,7 +143,8 @@ try {
     });
 
   const mods = await (await fetch(`${A}/api/modules`)).json();
-  check('模組清單包含網站內容', mods.modules.some((m) => m.id === 'site-content'));
+  check('模組清單：網站只是其中一個功能', mods.modules.map((m) => m.id).join() === 'site-content,deployments,system' && mods.modules.every((m) => m.name && m.icon), JSON.stringify(mods));
+  for (const m of mods.modules) check(`模組 ${m.id} 有介面檔`, (await fetch(`${A}/modules/${m.id}.js`)).status === 200);
 
   const sites = await (await fetch(`${A}/api/m/site-content/sites`)).json();
   check('網站設定：個人網站有 4 個類別', sites.sites[0]?.collections.length === 4);
@@ -266,7 +267,22 @@ try {
   mock.record('chore: update ratings', ['src/data/ratings.json']);
   const ov = await (await fetch(`${A}/api/m/site-content/sites/personal/overview`)).json();
   check('總覽：筆數與最新一筆', ov.collections.find((c) => c.id === 'projects')?.count === 6 && ov.collections.find((c) => c.id === 'projects')?.latest === '同月 B', JSON.stringify(ov.collections));
-  check('總覽：最近的修改不含自動更新 rating', ov.commits.length > 0 && ov.commits.length <= 6 && !ov.commits.some((c) => c.title.startsWith('chore: update ratings')));
+  check('總覽：最近的修改不含自動更新 rating', ov.commits.length > 0 && ov.commits.length <= 10 && !ov.commits.some((c) => c.title.startsWith('chore: update ratings')));
+  const blogSum = ov.collections.find((c) => c.id === 'blog');
+  check('總覽：草稿與格式有誤的篇數', Number.isInteger(blogSum?.drafts) && Number.isInteger(blogSum?.broken), JSON.stringify(blogSum));
+
+  // ---- Deployments、System ----
+  console.log('\n[Deployments 與 System]');
+  const runs = await (await fetch(`${A}/api/m/deployments/runs`)).json();
+  const sched = runs.runs.find((x) => x.name === 'Update ratings');
+  check('執行紀錄：所有工作都列出來，帶著 repo、觸發方式、耗時', runs.unavailable.length === 0 && runs.runs.some((x) => x.name === 'Deploy to GitHub Pages') && sched?.repo === REPO && sched.event === 'schedule' && sched.seconds === 30 && sched.conclusion === 'failure', JSON.stringify(sched));
+  check('執行紀錄：新到舊', runs.runs.every((x, i) => i === 0 || runs.runs[i - 1].createdAt >= x.createdAt));
+  check('還在跑的工作沒有耗時', runs.runs.every((x) => x.status === 'completed' || x.seconds === null));
+  const sysRes = await (await fetch(`${A}/api/m/system/status`)).text();
+  const sys = JSON.parse(sysRes);
+  check('系統狀態：token 到期日（含時區）與剩餘次數', sys.github.ok === true && sys.github.expiresAt === '2027-03-21T13:00:00.000Z' && sys.github.rate.remaining === 4987, sysRes);
+  check('系統狀態：機密只說有沒有設定', Object.values(sys.secrets).every((v) => v === true) && ![TOKEN, SECRET, CLIENT_SECRET].some((x) => sysRes.includes(x)));
+
   const hist = await (await fetch(`${A}/api${SC}/projects/history`)).json();
   check('歷史版本：只列改過這個檔案的 commit', hist.commits.length === 4 && hist.commits.every((c) => /^[0-9a-f]{40}$/.test(c.sha)), JSON.stringify(hist));
   const old = await (await fetch(`${A}/api${SC}/projects/history/${hist.commits.at(-1).sha}`)).json();
@@ -412,10 +428,11 @@ try {
   check('沒登入拿靜態檔案 → 轉到登入', (await fetch(`${B}/app.js`, { redirect: 'manual' })).status === 302);
   check('登入頁的 auth.css 不用登入', (await fetch(`${B}/auth.css`)).status === 200);
   check('登入頁的字型與設計變數不用登入', (await fetch(`${B}/gen/tokens.css`)).status === 200 && (await fetch(`${B}/gen/jetbrains-mono.woff2`)).status === 200);
-  for (const p of ['/gen/fluid.js', '/gen/katex.js', '/nav.js', '/modules/site-content.js', '/gen/', '/gen/../app.js', '/gen/tokens.css/', '/GEN/tokens.css']) {
+  for (const p of ['/gen/katex.js', '/shell.js', '/palette.js', '/index.html', '/modules/system.js', '/modules/site-content.js', '/gen/', '/gen/../app.js', '/gen/tokens.css/', '/GEN/tokens.css']) {
     check(`其他檔案還是要登入：${p}`, (await fetch(`${B}${p}`, { redirect: 'manual' })).status === 302);
   }
   check('沒登入上傳圖片 → 401', (await fetch(`${B}/api/m/site-content/sites/personal/collections/projects/uploads`, { method: 'POST', body: '{}' })).status === 401);
+  for (const p of ['/api/m/deployments/runs', '/api/m/system/status']) check(`沒登入 ${p} → 401`, (await fetch(`${B}${p}`)).status === 401);
   check('正式版（__DEV__=false）就算設了 DEV_AUTH_EMAIL 也沒有本機捷徑', (await fetch(`${B}/api/modules`)).status === 401);
   check('/auth/login 只接受 GET', (await fetch(`${B}/auth/login`, { method: 'POST' })).status === 405);
 
@@ -434,7 +451,7 @@ try {
   const sessPair = cookiePair(sess);
   r = await fetch(`${B}/api/session`, { headers: { cookie: sessPair } });
   const sB = await r.json();
-  check('登入後可以使用 API', r.status === 200 && sB.email === EMAIL && sB.canLogout === true && sB.csrf.length > 20);
+  check('登入後可以使用 API', r.status === 200 && sB.email === EMAIL && sB.canLogout === true && sB.csrf.length > 20 && Date.parse(sB.expiresAt) > Date.now() + 11 * 3600e3);
   check('登入後可以載入介面', (await fetch(`${B}/`, { headers: { cookie: sessPair } })).status === 200);
 
   // 登入流程本身的攻擊

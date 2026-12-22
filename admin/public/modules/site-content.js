@@ -1,132 +1,228 @@
-// 「網站內容」介面
+// Websites 介面：管理的網站，每個網站底下是它的內容類別
 // 路由：#/m/site-content                     → 網站清單
-//       #/m/site-content/<site>              → 第一個內容類別
+//       #/m/site-content/<site>              → 一個網站的概況（部署、內容、最近的修改）
 //       #/m/site-content/<site>/<col>        → 編輯清單／物件／文章列表
-//       #/m/site-content/<site>/<col>/<slug> → 編輯文章（new＝新文章）
-import { h, ext, icon, shortTime, bigTitle, commitTitle } from '../ui.js';
-import { BASE, deployStatus } from './site-content/shared.js';
-import { listEditor, objectEditor } from './site-content/list.js';
+//       #/m/site-content/<site>/<col>/<slug> → 編輯文章（new＝新文章）；清單類別則是打開那一筆
+import { h, ext, dataTable, facts, pageHead, section, shortTime, commitTitle, timeAgo, fullTime } from '../ui.js';
+import { listDrafts } from '../drafts.js';
+import { BASE, collectionApi, deployStatus, refreshDeploys, siteName } from './site-content/shared.js';
+import { itemKey, listEditor, objectEditor } from './site-content/list.js';
 import { postList, postEditor } from './site-content/posts.js';
 
 let sitesCache = null;
 const getSites = async (app) => (sitesCache ??= (await app.api('GET', '/m/site-content/sites')).sites);
 
-const siteName = (site) => site.url.replace(/^https?:\/\//, '');
-const siteNav = (site, current, exact) => ({
-  crumb: { label: siteName(site), href: `${BASE}/${site.id}` },
-  links: site.collections.map((c) => ({ id: c.id, label: c.title, href: `${BASE}/${site.id}/${c.id}` })),
-  current,
-  exact,
-});
-const sitesNav = (sites) => ({ links: sites.map((s) => ({ id: s.id, label: siteName(s), href: `${BASE}/${s.id}` })) });
+/** 筆數與最近的修改；短時間內重複要就用同一份（側欄、總覽、網站頁都會用到） */
+const FRESH = 15_000;
+const overviews = new Map();
+const getOverview = (app, site) => {
+  const hit = overviews.get(site.id);
+  if (hit && Date.now() - hit.at < FRESH) return hit.data;
+  const data = app.api('GET', `/m/site-content/sites/${site.id}/overview`);
+  overviews.set(site.id, { at: Date.now(), data });
+  data.then(
+    ({ collections }) => {
+      for (const c of collections) if (c.count !== undefined) app.setNavInfo(`${BASE}/${site.id}/${c.id}`, { count: c.count });
+    },
+    () => overviews.delete(site.id),
+  );
+  return data;
+};
 
-/** 總覽頁的導覽列：只有一個網站時直接列出它的內容類別 */
-export async function homeNav(app) {
+window.addEventListener('content-saved', ({ detail: { app, site } }) => {
+  overviews.delete(site.id);
+  searchCache = null;
+  getOverview(app, site).catch(() => {});
+});
+
+// ---------------- 給後台外殼用的 ----------------
+
+/** 側欄：每個網站，底下是它的內容類別 */
+export async function nav(app) {
   const sites = await getSites(app);
-  return sites.length === 1 ? { links: siteNav(sites[0]).links } : sitesNav(sites);
+  for (const s of sites) {
+    getOverview(app, s).catch(() => {});
+    refreshDeploys(app, s);
+  }
+  return sites.map((s) => ({ label: siteName(s), href: `${BASE}/${s.id}`, children: s.collections.map((c) => ({ label: c.title, href: `${BASE}/${s.id}/${c.id}` })) }));
 }
 
-/** 總覽頁：每個網站的內容類別（筆數、最新一筆）、部署狀態、最近的修改 */
+const time = (iso) => h('time', { datetime: iso, title: fullTime(iso) }, timeAgo(iso));
+const failText = (err) => h('p', { class: 'empty', role: 'alert' }, err.message);
+
+/** 所有網站的表格：狀態、內容筆數、最後修改 */
+const sitesTable = (app, sites) =>
+  dataTable(
+    '網站',
+    [{ label: '網站', cls: 'c-main' }, { label: '狀態' }, { label: '內容', cls: 'c-grow c-lo' }, { label: '最後修改', cls: 'c-num c-lo' }],
+    sites.map((s) => {
+      const content = h('span', { class: 'clip' });
+      const last = h('span', {});
+      getOverview(app, s)
+        .then(({ collections, commits }) => {
+          content.textContent = collections.filter((c) => c.count !== undefined).map((c) => `${s.collections.find((x) => x.id === c.id).label} ${c.count}`).join('　');
+          if (commits[0]) last.replaceChildren(time(commits[0].date));
+        })
+        .catch((err) => (content.textContent = err.message));
+      return { href: `${BASE}/${s.id}`, cells: [[h('a', { class: 'row-link', href: `${BASE}/${s.id}` }, siteName(s)), h('span', { class: 'cell-tag c-lo' }, s.name)], deployStatus(app, s), content, last] };
+    }),
+  );
+
+const commitLog = (commits) =>
+  commits.length
+    ? h('ul', { class: 'log' }, commits.map((c) => h('li', {}, h('time', { datetime: c.date, title: fullTime(c.date) }, timeAgo(c.date)), h('span', { class: 'log-main' }, ext(c.url, commitTitle(c.title), 'row-link')))))
+    : h('p', { class: 'empty' }, '還沒有修改紀錄。');
+
 export function overview(app) {
-  const box = h('div', { class: 'overview' }, h('p', { class: 'loading' }, '載入中…'));
+  const table = h('div', {}, h('p', { class: 'loading' }, '載入中…'));
+  const log = h('div', {}, h('p', { class: 'loading' }, '載入中…'));
   (async () => {
     const sites = await getSites(app);
-    if (!box.isConnected) return;
-    box.replaceChildren(
-      ...sites.map((site) => {
-        const lines = new Map();
-        const list = h(
-          'ul',
-          { class: 'col-links' },
-          site.collections.map((c) => {
-            const latest = h('span', { class: 'col-latest' });
-            const count = h('span', { class: 'col-count mono' });
-            lines.set(c.id, { latest, count });
-            return h('li', {}, h('a', { class: 'col-link', href: `${BASE}/${site.id}/${c.id}` }, h('span', { class: 'col-name' }, c.title), latest, count));
-          }),
-        );
-        const activity = h('ol', { class: 'activity' });
-        const activityBox = h('section', { class: 'section', hidden: true }, bigTitle(['Recent'], { tag: 'h2', size: 'sm' }), activity);
-        const el = h(
-          'div',
-          {},
-          h(
-            'section',
-            { class: 'section' },
-            h('div', { class: 'site-head' }, bigTitle([siteName(site)], { tag: 'h2', size: 'sm' }), h('div', { class: 'actions' }, ext(site.url, '網站', 'pill-btn'), ext(site.repoUrl, 'GitHub', 'pill-btn'))),
-            deployStatus(app, site),
-            list,
-          ),
-          activityBox,
-        );
-        fill(app, site, lines, activity, activityBox);
-        return el;
-      }),
-    );
-    app.enter(box);
-  })().catch((err) => box.isConnected && box.replaceChildren(h('p', { class: 'empty', role: 'alert' }, err.message)));
-  return box;
+    table.replaceChildren(sitesTable(app, sites));
+    const all = (await Promise.all(sites.map((s) => getOverview(app, s)))).flatMap((o) => o.commits);
+    log.replaceChildren(commitLog(all.sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 8)));
+  })().catch((err) => {
+    if (table.querySelector('.loading')) table.replaceChildren(failText(err));
+    log.replaceChildren(failText(err));
+  });
+  return [section('Websites', table, { cls: 'is-wide', action: { label: '全部', href: BASE } }), section('Recent changes', log)];
 }
 
-async function fill(app, site, lines, activity, activityBox) {
-  try {
-    const { collections, commits } = await app.api('GET', `/m/site-content/sites/${site.id}/overview`);
+export async function attention(app) {
+  const sites = await getSites(app);
+  const out = [];
+  for (const s of sites) {
+    const { collections } = await getOverview(app, s);
     for (const c of collections) {
-      const line = lines.get(c.id);
-      if (!line || c.count === undefined) continue;
-      line.count.textContent = String(c.count);
-      line.count.append(h('span', { class: 'sr-only' }, ' 筆'));
-      line.latest.textContent = c.latest;
+      const col = s.collections.find((x) => x.id === c.id);
+      const href = `${BASE}/${s.id}/${c.id}`;
+      if (c.broken) out.push({ level: 'is-bad', text: `${siteName(s)} 有 ${c.broken} 篇${col.label}格式有誤`, href, label: '查看' });
+      if (c.drafts) out.push({ level: 'is-accent', text: `${siteName(s)} 有 ${c.drafts} 篇草稿還沒發布`, href, label: '查看' });
     }
-    activity.replaceChildren(
-      ...commits.map((c) =>
-        h('li', {}, h('a', { class: 'activity-item', href: c.url, target: '_blank', rel: 'noopener noreferrer' }, h('time', { class: 'mono', datetime: c.date }, shortTime(c.date)), h('span', { class: 'activity-title' }, commitTitle(c.title), icon('external', 12)))),
-      ),
-    );
-    activityBox.hidden = commits.length === 0;
-    app.enter(activity);
+  }
+  // 這台電腦上改到一半、還沒儲存的內容
+  for (const d of listDrafts()) {
+    const [siteId, colId, slug] = d.key.split('/');
+    const col = sites.find((s) => s.id === siteId)?.collections.find((c) => c.id === colId);
+    if (!col) continue;
+    const what = slug === 'new' ? '新文章' : slug ? `文章 ${slug}` : col.label;
+    out.push({ level: 'is-warn', text: `「${what}」有改到一半、還沒儲存的內容（${shortTime(new Date(d.at).toISOString())}）`, href: `${BASE}/${d.key}`, label: '繼續編輯' });
+  }
+  return out;
+}
+
+export const commands = () =>
+  (sitesCache ?? []).flatMap((s) => [
+    ...s.collections.filter((c) => c.type === 'markdown-folder').map((c) => ({ label: '寫新文章', hint: siteName(s), icon: 'plus', keywords: 'new post blog', href: `${BASE}/${s.id}/${c.id}/new` })),
+    { label: `打開 ${siteName(s)}`, icon: 'external', keywords: 'open website 網站', href: s.url },
+  ]);
+
+/** 搜尋：每一筆獎項、專案、文章 */
+let searchCache = null;
+export async function search(app) {
+  if (searchCache && Date.now() - searchCache.at < 60_000) return searchCache.items;
+  const sites = await getSites(app);
+  const lists = await Promise.all(
+    sites.flatMap((s) =>
+      s.collections
+        .filter((c) => c.type !== 'yaml-object')
+        .map(async (c) => {
+          const res = await app.api('GET', collectionApi(s, c)).catch(() => null);
+          const rows = c.type === 'markdown-folder' ? (res?.entries ?? []).map((e) => ({ key: e.slug, data: e.data })) : (res?.items ?? []).map((data) => ({ key: itemKey(c, data), data }));
+          return rows
+            .filter((r) => r.key)
+            .map(({ key, data }) => ({
+              label: String(data[c.titleField] ?? key),
+              hint: `${c.title}${data.date ? `　${String(data.date).replaceAll('-', '/')}` : ''}`,
+              keywords: [key, c.label, data.summary, data.result, ...(Array.isArray(data.tags) ? data.tags : [])].filter(Boolean).join(' '),
+              href: `${BASE}/${s.id}/${c.id}/${encodeURIComponent(key)}`,
+            }));
+        }),
+    ),
+  );
+  searchCache = { at: Date.now(), items: lists.flat() };
+  return searchCache.items;
+}
+
+// ---------------- 頁面 ----------------
+
+const sitesPage = (el, app, sites) => {
+  app.setCrumbs([{ label: 'Websites' }]);
+  el.replaceChildren(h('div', { class: 'page' }, pageHead('Websites'), sitesTable(app, sites)));
+};
+
+async function sitePage(el, app, site, alive) {
+  app.setCrumbs([{ label: 'Websites', href: BASE }, { label: siteName(site) }]);
+  const cells = new Map();
+  const log = h('div', {}, h('p', { class: 'loading' }, '載入中…'));
+  const table = dataTable(
+    '內容',
+    [{ label: '內容', cls: 'c-main' }, { label: '筆數', cls: 'c-num' }, { label: '最新一筆', cls: 'c-grow c-lo' }, { label: '檔案', cls: 'c-lo mono' }],
+    site.collections.map((c) => {
+      const count = h('span', { class: 'mono' });
+      const latest = h('span', { class: 'clip' });
+      cells.set(c.id, { count, latest });
+      const href = `${BASE}/${site.id}/${c.id}`;
+      return { href, cells: [[h('a', { class: 'row-link', href }, c.title), h('span', { class: 'cell-tag' }, c.label)], count, latest, c.source] };
+    }),
+  );
+  el.replaceChildren(
+    h(
+      'div',
+      { class: 'page' },
+      pageHead(siteName(site), { actions: [ext(site.repoUrl, 'GitHub', 'btn'), ext(site.url, '打開網站', 'btn')] }),
+      facts([
+        ['狀態', deployStatus(app, site)],
+        ['Repo', h('span', { class: 'mono' }, site.repo)],
+        ['分支', h('span', { class: 'mono' }, site.branch)],
+      ]),
+      section('Content', table),
+      section('Recent changes', log),
+    ),
+  );
+  try {
+    const { collections, commits } = await getOverview(app, site);
+    if (!alive()) return;
+    for (const c of collections) {
+      const cell = cells.get(c.id);
+      if (!cell || c.count === undefined) continue;
+      cell.count.textContent = String(c.count);
+      cell.latest.textContent = c.latest;
+    }
+    log.replaceChildren(commitLog(commits));
   } catch (err) {
-    app.toast(err.message, 'error', err.status === 401 ? { label: '重新登入', onclick: app.relogin } : undefined);
+    if (!alive()) return;
+    log.replaceChildren(failText(err));
   }
 }
-
-const notFound = (app, el, text, href, label) => {
-  app.setNav();
-  el.replaceChildren(h('div', { class: 'page-head' }, bigTitle(['Not found'])), h('div', { class: 'empty' }, h('p', {}, text), h('p', {}, h('a', { class: 'text-link', href }, h('span', {}, `回到${label}`)))));
-};
 
 export async function mount(el, app, route, alive) {
   const sites = await getSites(app);
   if (!alive()) return;
   const [siteId, colId, slug] = route;
-
-  if (!siteId) {
-    if (sites.length === 1) return app.navigate(`${BASE}/${sites[0].id}`);
-    app.setNav(sitesNav(sites));
-    el.replaceChildren(h('div', { class: 'page-head' }, bigTitle(['Sites'])), overview(app));
-    return;
-  }
+  if (!siteId) return sitesPage(el, app, sites);
   const site = sites.find((s) => s.id === siteId);
-  if (!site) return notFound(app, el, '找不到這個網站。', '#/', '總覽');
-  if (!colId) return app.navigate(`${BASE}/${site.id}/${site.collections[0].id}`);
+  if (!site) {
+    app.setCrumbs([{ label: 'Websites', href: BASE }, { label: 'Not found' }]);
+    return el.replaceChildren(app.notFound('找不到這個網站。', BASE, '回到 Websites'));
+  }
+  if (!colId) return sitePage(el, app, site, alive);
   const col = site.collections.find((c) => c.id === colId);
-  if (!col) return notFound(app, el, '找不到這個內容類別。', `${BASE}/${site.id}`, siteName(site));
+  const here = [{ label: 'Websites', href: BASE }, { label: siteName(site), href: `${BASE}/${site.id}` }];
+  if (!col) {
+    app.setCrumbs([...here, { label: 'Not found' }]);
+    return el.replaceChildren(app.notFound('找不到這個內容類別。', `${BASE}/${site.id}`, `回到 ${siteName(site)}`));
+  }
 
-  app.setNav(siteNav(site, col.id, !slug));
+  const isPost = col.type === 'markdown-folder' && slug;
+  const trail = [...here, { label: col.title, href: `${BASE}/${site.id}/${col.id}` }];
+  app.setCrumbs(isPost ? [...trail, { label: slug === 'new' ? 'New post' : slug }] : trail);
   // 標題先出現，內容載入後接在下面
-  const page = h('div', { class: 'page' });
-  if (!slug) page.append(h('div', { class: 'page-head' }, h('div', { class: 'page-head-row' }, pageTitle(col.title), h('div', { class: 'actions' }))));
-  page.append(h('p', { class: 'loading' }, '載入中…'));
+  const page = h('div', { class: 'page' }, pageHead(isPost ? (slug === 'new' ? 'New post' : 'Edit post') : col.title), h('p', { class: 'loading' }, '載入中…'));
   el.replaceChildren(page);
 
-  if (col.type === 'yaml-list') return listEditor(page, app, site, col, alive);
+  if (col.type === 'yaml-list') return listEditor(page, app, site, col, alive, slug);
   if (col.type === 'yaml-object') return objectEditor(page, app, site, col, alive);
-  if (slug) return postEditor(page, app, site, col, slug, alive);
+  if (isPost) return postEditor(page, app, site, col, slug, alive, (title) => app.setCrumbs([...trail, { label: title }]));
   return postList(page, app, site, col, alive);
 }
-
-const pageTitle = (text) => {
-  const t = bigTitle([text]);
-  t.dataset.parallax = '';
-  return t;
-};

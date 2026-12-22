@@ -21,7 +21,7 @@ export interface User {
 
 export const SESSION_COOKIE = '__Host-admin_session';
 const OAUTH_COOKIE = '__Host-admin_oauth';
-const SESSION_TTL = 12 * 60 * 60; // 秒
+export const SESSION_TTL = 12 * 60 * 60; // 秒
 const OAUTH_TTL = 10 * 60;
 
 export const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);

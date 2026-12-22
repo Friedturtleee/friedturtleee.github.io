@@ -20,7 +20,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 - **`/blog/`**：文章列表（搜尋、標籤篩選）。
 - **`/blog/<檔名>/`**：文章頁（目錄、程式碼複製、段落連結、圖片放大、相關文章、更新日期、上一篇／下一篇）。
 - **`/rss.xml`**、**`/sitemap.xml`**、**`/404.html`**、**`/search.json`**（快速搜尋的資料）、**`/og.png`** 與 **`/og/<檔名>.png`**（分享預覽圖，建置時產生）。
-- **`admin/`**：另一個子專案，**admin.friedturtleee.me 後台**（Cloudflare Worker），用來管理使用者所有網站的內容；和個人網站的建置互不影響。詳見第 9 節與 `admin/README.md`。
+- **`admin/`**：另一個子專案，**admin.friedturtleee.me 後台**（Cloudflare Worker），管理介面（側欄＋功能模組），個人網站只是 Websites 模組裡的一個網站；和個人網站的建置互不影響。詳見第 9 節與 `admin/README.md`。
 
 使用者偏好（做任何修改前先知道）：
 
@@ -221,7 +221,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - [ ] 使用者要換成自己的內容：`profile.yaml`（about 還是「TODO」）、`projects.yaml`（還是「範例」）、兩篇範例文章。`awards.yaml` 已是真實獎項（2026-12-22 用後台填的）。
 - [x] 部署已正常：2026-12-21 使用者用 `upload-to-github.cmd` 上傳（commit 5a1d2c3「Update site」，含 workflows），friedturtleee.me 已是新網站（Pages Source = GitHub Actions）。
 - [x] **後台已上線**：使用者完成設定並部署，2026-12-22 已用它改過獎項。之後改 `admin/` 的程式，push 到 master 就會自動部署（見下一項）。
-- [ ] 後台之後的功能：使用者說會管理「其他所有網站」並加其他功能。加網站＝在 `admin/src/modules/site-content/sites.ts` 加一筆＋讓 token 能存取那個 repo；加功能＝新模組（見第 9 節）。
+- [ ] 後台之後的功能：使用者說會管理「其他所有網站」並加其他功能（目前的模組：Websites、Deployments、System）。加網站＝在 `admin/src/modules/site-content/sites.ts` 加一筆＋讓 token 能存取那個 repo；加功能＝新模組（見第 9 節）。
 - [x] **後台自動部署**：使用者已設定好 environment `admin` 的兩個 secret，2026-12-22 21:50 第一次執行（commit fb944c1）就成功部署，線上已確認是新版。個人網站的 deploy.yml 目前任何 push 都會重建（含只改 admin/ 的時候），無害，要省時間可加 `paths-ignore: ['admin/**']`（`.github/` Claude 寫不進去，要使用者自己改或透過 upload 流程）。
 - [x] 文章的數學公式（KaTeX）：2026-12-22 完成。
 - [ ] `atcoderHeuristic` 目前關閉（使用者有 Heuristic rating，暫定 490）。
@@ -230,6 +230,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2026-12-23**｜後台改成真正的管理介面（使用者：「現在他不像管理介面，我的個人網站只是一個元件」），取代前一天和網站同一套視覺的版本：左側欄＋頂列、表格、較小的字級，拿掉大標題、逐字動畫、滑鼠流體；個人網站變成 Websites 底下的一個網站，有自己的概況頁。新功能：Overview 的「需要處理的事」、Deployments（所有自動工作的紀錄）、System（GitHub token 到期日、登入、草稿）、Ctrl+K 搜尋、清單篩選。模組介面改成 `nav`／`overview`／`attention`／`search`／`commands` 五個選用的匯出，伺服器端的 `description`、`summary` 換成 `icon`｜`admin/public/{index.html,app.js,shell.js,palette.js,ui.js,drafts.js,app.css}`、`admin/public/modules/**`、`admin/src/modules/**`、`admin/src/{index,auth}.ts`、`admin/src/lib/github.ts`、`admin/scripts/sync-site.mjs`、`admin/test/*`、文件
 - **2026-12-23**｜`README.md` 改成只有一行簡介，原本的使用說明搬到 `GUIDE.md`｜`README.md`、`GUIDE.md`、`CLAUDE.md`、`HANDOFF.md`
 - **2026-12-23**｜Rating 區新增 Activity（取代前一晚剛上線的圓點月曆 Practice、題目難度、`/contests/`；`ratings.json` 裡舊的 `activity` 欄位沒有用了，下次 rating 有變動時腳本會自動拿掉）：CF 和 AtCoder 合併的解題熱力圖（顏色＝目前段位色，深淺四級），三個數字用圖示；點某一天到新的動態頁 `/activity/`，看那天解了哪些題、打了哪場比賽（比賽當天解的題目收成 A、B、C 方格），可篩選平台／類型、搜尋、往前看半年，打開時直接向 Codeforces 與 AtCoder Problems 抓最新紀錄｜`scripts/fetch-ratings.mjs`、`tests/fetch-ratings.test.mjs`（`npm test`）、`src/data/solves.json`、`lib/{activity,heatmap,live,contests,data,types}.ts`、`components/{Activity,Heatmap,Stats,RatingStats,Icon,Nav,CompetitiveProgramming,RatingChart,QuickSearch}.astro`、`pages/activity.astro`、`search.json.ts`、`sitemap.xml.ts`、`global.css`（`.chart-tip`、`.tag-btn` 改成共用）、`.github/workflows/update-ratings.yml`
 - **2026-12-22**｜效能與相容性：捲動時先讀完所有位置再寫樣式（CPU 降速 4 倍時 `updateExit` 總耗時約少一半以上）、走勢圖的資料只留用得到的欄位（首頁 HTML 少 13 KB）；用 WebKit（Safari 同源引擎）實際測過，修好文章列表的焦點框被裁掉；很舊的瀏覽器沒有 `color-mix()` 時的備用樣式；平板寬度三個數字擠到第二行；中文字型補上日文假名（269 字，比賽名稱用）｜`Layout.astro`、`RatingChart.astro`、`PostList.astro`、`Stats.astro`、`global.css`、`fonts/`
@@ -264,13 +265,13 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 ## 9. 後台 admin.friedturtleee.me（`admin/`）
 
-使用者 2026-12-21 決定：用子網域 admin.friedturtleee.me（不是 /admin），而且這個後台之後要管理他「所有網站」的內容，「修改個人網站」只是其中一個功能。
+使用者 2026-12-21 決定：用子網域 admin.friedturtleee.me（不是 /admin），而且這個後台之後要管理他「所有網站」的內容，「修改個人網站」只是其中一個功能。2026-12-23 再次強調：**後台要像管理介面，個人網站只是裡面的一個元件**，不要讓後台長得像網站。
 **登入方式**：原本用 Cloudflare Access（Zero Trust），但它就算免費方案也要填付款資料，使用者不要；2026-12-21 改成 Worker 自己處理 Google 登入（OpenID Connect）。整套設定都不需要付款資料。不要改回 Access，除非使用者要求。
 
 **架構**
 - Cloudflare Worker（`admin/src/index.ts`），只掛在 custom domain admin.friedturtleee.me（`workers_dev`、`preview_urls` 都關掉）。介面是 `admin/public/` 的純 HTML／CSS／ES module，`assets.run_worker_first: true` 讓靜態檔也先經過登入檢查。
 - 依賴只有 `jose`（驗 Google ID token）和 `yaml`；開發用 `wrangler`、`typescript`、`@cloudflare/workers-types`。沒有用 Hono 等框架，路由是 `src/router.ts` 自己寫的。
-- **外觀和網站同步**：`wrangler.jsonc` 的 `build.command` 在 dev／deploy 前執行 `admin/scripts/sync-site.mjs`，從網站原始碼產生 `public/gen/`（gitignore）：`tokens.css`（`global.css` 的 @font-face、:root、淺色主題、手機尺寸，加上目前段位色）、兩個字型（完整常用字，不裁字）、`fluid.js`（`FluidCursor.astro` 的 script 用 esbuild 轉成 JS）。`app.css` 只寫版面，用網站的 token（`--c-*`、`--s-*`、`--fs-*`）。改了 `global.css` 的結構（例如 `:root` 的寫法）時，這個腳本找不到會直接讓部署失敗並說明。
+- **顏色與字型和網站共用**：`wrangler.jsonc` 的 `build.command` 在 dev／deploy 前執行 `admin/scripts/sync-site.mjs`，從網站原始碼產生 `public/gen/`（gitignore）：`tokens.css`（`global.css` 的 @font-face、:root、淺色主題、手機尺寸，加上目前段位色）、兩個字型（完整常用字，不裁字）、KaTeX。`app.css` 是後台自己的版面、字級與密度（`--side-w`、`--fs-ui`…），顏色與字型用網站的 token（`--c-*`、`--f-*`）；不用強調色（段位色），只有文章預覽例外。改了 `global.css` 的結構（例如 `:root` 的寫法）時，這個腳本找不到會直接讓部署失敗並說明。
 
 **安全**（任何修改都不能弱化這些）
 1. Google 登入（`src/auth.ts`）：`/auth/login` 產生 state、nonce、PKCE（S256）放進簽章 cookie `__Host-admin_oauth`（10 分鐘）→ Google → `/auth/callback` 核對 state、用 code＋client secret＋verifier 換 ID token → jose 驗 ID token（Google JWKS、RS256、issuer accounts.google.com、audience＝GOOGLE_CLIENT_ID、必要 claims exp/iat/sub/email/nonce）、nonce、`email_verified === true`、email 白名單 ALLOWED_EMAILS → 發 session cookie `__Host-admin_session`（HMAC(SESSION_SECRET, "session|"+body) 簽章、12 小時、HttpOnly、Secure、SameSite=Lax）。沒有任何由使用者決定的轉址目標（登入後一律回 `/`）。
@@ -285,11 +286,12 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 9. 歷史版本是唯讀 API（commit 要是完整 40 碼 sha）；「復原」＝把舊內容載入畫面，再走正常存檔流程。
 
 **模組（功能）架構**
-- 伺服器：`src/modules/<id>/` 實作 `AdminModule`（`src/modules/types.ts`：id、name、description、`routes(router)`、選用的 `summary()`），在 `src/modules/index.ts` 註冊；API 自動掛在 `/api/m/<id>/…`。
-- 介面：`public/modules/<id>.js` export `mount(el, app, route)`；選用 `overview(app)`（總覽頁上的內容）和 `homeNav(app)`。`app` 提供 `api()`（自動帶 CSRF）、`h()`、`toast()`、`confirm()`、`setDirty()`、`navigate()`、`setNav()`、`onSave()`、`onLeave()`、`dock`…。網址 `#/m/<id>/…`。
-- 介面檔案：`app.js`（路由、API、離開提醒）、`nav.js`（導覽列、深淺色、磁吸）、`ui.js`（元素、大標題、圖示、toast、Markdown 預覽）、`drafts.js`（沒存的內容暫存在 localStorage，14 天）、`upload.js`（圖片在瀏覽器縮到 1600px、轉 WebP，順便去掉 EXIF）、`modules/site-content/{shared,form,list,posts,markdown}.js`（`markdown.js`＝內文工具列與快捷鍵，指令都是純函式，改規則時同步改 `test/run.mjs` 的「Markdown 工具」測試）。清單的 `<li>` 是固定的，重排時只搬動 DOM，焦點和表單內容不會掉。
+- 伺服器：`src/modules/<id>/` 實作 `AdminModule`（`src/modules/types.ts`：id、name（英文）、icon、`routes(router)`），在 `src/modules/index.ts` 註冊；API 自動掛在 `/api/m/<id>/…`。
+- 介面：`public/modules/<id>.js` export `mount(el, app, route, alive)`；選用 `nav`（側欄底下的項目）、`overview`、`attention`（需要處理的事）、`search`、`commands`。`app` 提供 `api()`（自動帶 CSRF）、`toast()`、`confirm()`、`setDirty()`、`navigate()`、`setCrumbs()`、`setNavInfo()`（側欄的筆數與狀態）、`onSave()`、`onLeave()`、`dock`…。網址 `#/m/<id>/…`。
+- 介面檔案：`app.js`（路由、API、總覽、離開提醒；開頭的註解是模組介面的完整說明）、`shell.js`（側欄、頂列、手機抽屜、深淺色；不知道有哪些功能，內容都由模組提供）、`palette.js`（Ctrl+K）、`ui.js`（元素、頁首、表格、圖示、toast、Markdown 預覽）、`drafts.js`（沒存的內容暫存在 localStorage，14 天）、`upload.js`（圖片在瀏覽器縮到 1600px、轉 WebP，順便去掉 EXIF）、`modules/site-content/{shared,form,list,posts,markdown}.js`（`markdown.js`＝內文工具列與快捷鍵，指令都是純函式，改規則時同步改 `test/run.mjs` 的「Markdown 工具」測試）。清單的 `<li>` 是固定的，重排時只搬動 DOM，焦點和表單內容不會掉。
 - **不能弄丟使用者內容的規則**（2026-12-22 審查後訂的，改介面時要守住）：表單只回報「有動過的那個欄位」，沒動過的照原樣送回；設定以外的 YAML 欄位原樣保留；有草稿時先選「接著改／丟掉」，選之前編輯區是 `inert`；草稿只在存檔成功、捨棄成功或確認離開後才刪，關分頁和登入過期時會重寫一份；載入歷史版本前若有未儲存的變更要先問；`await` 之後要確認畫面還在（`isConnected`）才動狀態；插入圖片只能插進內文。
-- 第一個模組「網站內容」（`site-content`）：`sites.ts` 設定每個網站的 repo 與可編輯的集合；集合類型 `yaml-list`（獎項、專案）、`yaml-object`（個人資料，只改列出的欄位、保留註解）、`markdown-folder`（文章，frontmatter＋內文）。欄位類型見 `schema.ts`，伺服器端驗證在 `validate.ts`，YAML 讀寫（保留開頭註解、同行註解）在 `yamlio.ts`。文章列表用 GitHub GraphQL 一次讀完（失敗時改成一篇一篇讀、最多 40 篇）。部署狀態只看 `sites.ts` 的 `deployWorkflow`。
+- Deployments（`deployments`）讀 `SITES` 裡每個 repo 的 Actions 紀錄；System（`system`）讀 `/rate_limit`（到期日在 `github-authentication-token-expiration` 標頭，GitHub 沒給就顯示沒有）。兩個都只讀；System 的機密只回報有沒有設定，不能回傳內容。token 沒有 Actions 寫入權限，所以後台不能重跑工作，不要為了這個加大權限。
+- Websites（`site-content`；id 不要改，草稿和書籤都用它）：`sites.ts` 設定每個網站的 repo 與可編輯的集合；集合類型 `yaml-list`（獎項、專案）、`yaml-object`（個人資料，只改列出的欄位、保留註解）、`markdown-folder`（文章，frontmatter＋內文）。欄位類型見 `schema.ts`，伺服器端驗證在 `validate.ts`，YAML 讀寫（保留開頭註解、同行註解）在 `yamlio.ts`。文章列表用 GitHub GraphQL 一次讀完（失敗時改成一篇一篇讀、最多 40 篇）。部署狀態只看 `sites.ts` 的 `deployWorkflow`。
 - **個人網站的資料格式改了（例如 awards.yaml 加欄位），要同步改 `sites.ts` 的欄位設定**，以及 `admin/test/fixtures/` 的範例檔。
 
-**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程；150 多項，包含日期排序、歷史版本、圖片上傳、偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本；第三次 2026-12-22：改版後，沒有安全漏洞，修正了 10 個會弄丟或寫錯內容的操作順序）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。
+**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程；220 多項，包含日期排序、歷史版本、圖片上傳、偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本；第三次 2026-12-22：改版後，沒有安全漏洞，修正了 10 個會弄丟或寫錯內容的操作順序）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。
