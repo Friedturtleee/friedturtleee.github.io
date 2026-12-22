@@ -2,19 +2,19 @@
 # level: international（國際）/ national（全國）/ regional（區域）/ school（校內）
 # highlight: true = 重點獎項：標題放大、結果用強調色、左側亮線、進場時一道光掃過（建議只標 2–4 個最重要的）
 # 以下為範例資料，請換成你的獎項
+
 - title: 範例：全國資訊學科能力競賽
   result: 二等獎
   date: 2025-12
   level: national
   highlight: true
-  link: ""
 - title: 範例：區域資訊學科能力競賽
   result: 一等獎
   date: 2025-10
   level: regional
   highlight: true
-- title: 範例：校內程式設計競賽
-  result: 第 1 名
-  date: 2024-05
+- title: 校內程式設計競賽
+  result: 第 7 名
+  date: 2024-09
   level: school
-  highlight: false
+  highlight: true
