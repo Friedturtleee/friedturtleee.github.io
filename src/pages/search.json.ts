@@ -1,0 +1,65 @@
+// 快速搜尋（QuickSearch.astro）用的資料；第一次打開搜尋時才下載
+import type { APIRoute } from 'astro';
+import { contests, formatDelta } from '../lib/contests';
+import { awards, formatDate, formatYearMonth, profile, projects } from '../lib/data';
+import { getPosts, plainText, postUrl } from '../lib/blog';
+
+export interface SearchItem {
+  group: 'Blogs' | 'Projects' | 'Awards' | 'Contests' | 'Links';
+  title: string;
+  /** 站內區塊寫成 "/#projects"；站外連結是完整網址 */
+  url: string;
+  /** 標題右邊的小字 */
+  meta?: string;
+  /** 標題下面的一行，也會被搜尋 */
+  text?: string;
+  /** 只用來搜尋（標籤、內文），搜到時顯示前後幾個字 */
+  body?: string;
+}
+
+const MAX_BODY = 6000;
+
+export const GET: APIRoute = async () => {
+  const { codeforces, atcoder } = profile.handles;
+  const items: SearchItem[] = [
+    ...(await getPosts()).map((p) => ({
+      group: 'Blogs' as const,
+      title: p.data.title,
+      url: postUrl(p),
+      meta: formatDate(p.data.date.toISOString()),
+      text: p.data.summary,
+      body: [p.data.tags.map((t) => `#${t}`).join(' '), plainText(p.body)].join(' ').slice(0, MAX_BODY),
+    })),
+    ...projects.map((p) => ({
+      group: 'Projects' as const,
+      title: p.name,
+      url: '/#projects',
+      meta: p.date ? formatYearMonth(p.date) : undefined,
+      text: p.summary,
+      body: p.tags?.join(' '),
+    })),
+    ...awards.map((a) => ({
+      group: 'Awards' as const,
+      title: a.title,
+      url: '/#awards',
+      meta: `${a.result}，${formatYearMonth(a.date)}`,
+    })),
+    ...contests.map((c) => ({
+      group: 'Contests' as const,
+      title: c.name,
+      url: c.url,
+      meta: `${formatDate(c.date)}，rating ${c.rating}（${formatDelta(c.delta)}）`,
+      // 網址最後一段是比賽代號：搜 abc489、abc 489 都找得到
+      body: `${c.platformName} ${c.url.split('/').at(-1)}`,
+    })),
+    ...(
+      [
+        ['GitHub', profile.links.github],
+        ['Codeforces', codeforces && `https://codeforces.com/profile/${codeforces}`],
+        ['AtCoder', atcoder && `https://atcoder.jp/users/${atcoder}`],
+        ['RSS', '/rss.xml'],
+      ] as const
+    ).flatMap(([title, url]) => (url ? [{ group: 'Links' as const, title, url }] : [])),
+  ];
+  return new Response(JSON.stringify(items), { headers: { 'content-type': 'application/json; charset=utf-8' } });
+};

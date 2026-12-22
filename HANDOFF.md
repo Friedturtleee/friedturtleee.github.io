@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `README.md` 為準；三份文件要保持一致。
 
-最後更新：2026-12-22（專案依日期排序、後台改版、主站修正）
+最後更新：2026-12-22（練習紀錄、快速搜尋、文章分享圖、文章頁與後台編輯器功能）
 
 ---
 
@@ -15,10 +15,11 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 - repo 根目錄的 `CNAME`（內容 `friedturtleee.me`）是使用者在 GitHub 上建立的；`astro.config.mjs` 的 `site` 也設成 `https://friedturtleee.me`。
 - 用 GitHub Actions 部署時，自訂網域以 repo 的 Settings → Pages 為準，`CNAME` 檔只是紀錄。
 
-- **首頁（一頁式，由上往下捲）**：開頭大標題「Hello, I'm friedturtleee」→ Rating（CF／AtCoder 並排、數字＋走勢圖）→ Awards（獎項）→ Projects（專案）→ About（關於）→ Blogs（最新三篇）→ 頁尾。導覽列和區塊標題都用英文，內文是中文。
+- **首頁（一頁式，由上往下捲）**：開頭大標題「Hello, I'm friedturtleee」→ Rating（CF／AtCoder 並排、數字＋走勢圖；下面是 Practice 練習紀錄）→ Awards（獎項）→ Projects（專案）→ About（關於）→ Blogs（最新三篇）→ 頁尾。導覽列和區塊標題都用英文，內文是中文。
+- **`/contests/`**：所有 rated 比賽（依月份、可篩選平台）。
 - **`/blog/`**：文章列表（搜尋、標籤篩選）。
-- **`/blog/<檔名>/`**：文章頁（目錄、程式碼複製、段落連結、上一篇／下一篇）。
-- **`/rss.xml`**、**`/sitemap.xml`**、**`/404.html`**。
+- **`/blog/<檔名>/`**：文章頁（目錄、程式碼複製、段落連結、圖片放大、相關文章、更新日期、上一篇／下一篇）。
+- **`/rss.xml`**、**`/sitemap.xml`**、**`/404.html`**、**`/search.json`**（快速搜尋的資料）、**`/og.png`** 與 **`/og/<檔名>.png`**（分享預覽圖，建置時產生）。
 - **`admin/`**：另一個子專案，**admin.friedturtleee.me 後台**（Cloudflare Worker），用來管理使用者所有網站的內容；和個人網站的建置互不影響。詳見第 9 節與 `admin/README.md`。
 
 使用者偏好（做任何修改前先知道）：
@@ -44,46 +45,55 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 ```
 .github/workflows/
   deploy.yml            push 到 master／被呼叫時建置並部署 Pages
-  update-ratings.yml    cron 17 */6 * * *：抓 rating → 有變動就 commit → 呼叫 deploy.yml
+  update-ratings.yml    cron 17 */6 * * *：抓 rating 與練習紀錄 → 有變動就 commit → 呼叫 deploy.yml；
+                        cron 5 16 * * *（台北 00:05）：沒有變動也重新部署，月曆和「最近 30 天」才會跟著日期走
   deploy-admin.yml      admin/（或後台外觀的來源檔）有變動時：測試 → 部署後台到 Cloudflare（environment `admin` 的兩個 secret）
-scripts/fetch-ratings.mjs  抓 CF（官方 API）與 AtCoder（/users/X/history/json，Heuristic 用 ?contestType=heuristic）
+scripts/fetch-ratings.mjs  抓 CF（官方 API）與 AtCoder（/users/X/history/json，Heuristic 用 ?contestType=heuristic）；
+                        練習紀錄：CF user.status、AtCoder Problems（kenkoooo.com）的 v3/user/submissions
+integrations/           建置時的處理：font-subset（裁字）、image-size（圖片尺寸）、math（公式）、og-image（分享預覽圖）
 src/
   data/                 內容資料（使用者會改的地方）
     profile.yaml        名字、介紹、連結、handles、是否抓 AtCoder Heuristic（技能清單已移除）
     awards.yaml         獎項
     projects.yaml       專案（date＝YYYY-MM 或 YYYY；github＝原始碼、link＝其他連結；舊欄位 demo 仍可用）
     ratings.json        自動產生，不要手改（格式見 lib/types.ts 的 RatingsData）
-  content/blog/*.md     文章（frontmatter：title, date, summary, tags, draft）
+  content/blog/*.md     文章（frontmatter：title, date, updated, summary, tags, draft）
   content.config.ts     文章欄位定義
   lib/
     types.ts            全站型別（Profile, Award, Project, RatingsData, Platform…）
     data.ts             讀 yaml/json、檢查欄位（格式錯就讓建置失敗）、依日期排序、日期格式化
     words.ts            大標題斷行用：英文單字不拆開、標點跟著前後的字
+    contests.ts         所有比賽合在一起（/contests/、快速搜尋、走勢圖共用的網址與漲跌格式）
     ranks.ts            段位與段位色（color＝深色主題、light＝淺色主題）、rankVars()
-    blog.ts             getPosts()、readingMinutes()、postUrl()
+    blog.ts             getPosts()、readingMinutes()、postUrl()、lastModified()、relatedPosts()、plainText()（搜尋用）
+    practice.ts         練習紀錄的計算（合併兩個平台、排成週曆、連續天數、難度分組）
   layouts/Layout.astro  <head>（主題初始化、motion 開關、OG、RSS、字型預載、強調色）、
                         捲動淡入／離開效果、磁吸按鈕的 script；放 FluidCursor、SmoothScroll
   styles/global.css     所有 token（顏色／字級／間距）、淺色主題、共用元件、動畫基礎、列印樣式
   components/
     Turtle.astro        烏龜圖示（Claude Fable 繪製，currentColor）
-    Nav.astro           導覽列（左上角是烏龜圖示，回頁首／首頁）（page="home" 錨點＋scrollspy；page="blog" 連回首頁、Blogs 為目前頁）、進度線、滑動底線
+    Nav.astro           導覽列（左上角是烏龜圖示，回頁首／首頁）（page="home" 錨點＋scrollspy；page="blog"／"contests" 連回首頁，目前位置固定是 Blogs／Rating）、進度線、滑動底線
     ThemeToggle.astro   深色／淺色切換（預設跟著系統、View Transition 圓形擴散、localStorage、跨分頁同步）
     Hero.astro          首頁大標題（逐字進場、hover、每 9 秒波浪、捲動淡出）
     PageTitle.astro     其他頁面的大標題（同樣效果，可換行）
     Section.astro       首頁區塊外框（逐字進場的 h2）
     CompetitiveProgramming.astro  Rating 區（兩平台並排、Profile 按鈕）
-    RatingStats.astro   三個數字（目前／最高 rating 用段位色、參賽場數；數字跑動）
+    RatingStats.astro   三個數字（目前／最高 rating 用段位色、參賽場數）
+    Stats.astro         一列大數字的共用樣式與數字跑動（RatingStats、Practice 共用）
+    Practice.astro      練習紀錄：三個數字、最近一年的圓點月曆、CF 題目難度（計算在 lib/practice.ts）
+    QuickSearch.astro   快速搜尋（Ctrl+K、/、導覽列放大鏡；放在 Nav 裡，每頁都有）
     RatingChart.astro   走勢圖（建置時產生 SVG；捲到時畫出；提示框、鍵盤操作）
     Awards.astro / Projects.astro / About.astro / Footer.astro
     Blogs.astro         首頁的 Blogs 區塊；PostList.astro 文章列表（首頁與 /blog/ 共用）
+    Lightbox.astro      文章圖片放大（有圖片的文章才放進頁面，樣式用 is:inline 所以其他文章不會多載入）
     BackToTop.astro     右下角回到頂端
     FluidCursor.astro   WebGL2 滑鼠流體煙霧（CONFIG 在檔案開頭）
     SmoothScroll.astro  滾輪慣性捲動、站內連結緩動、鍵盤捲動
     Icon.astro          內嵌 SVG 圖示
   pages/
-    index.astro, 404.astro, rss.xml.ts, sitemap.xml.ts
+    index.astro, contests.astro, 404.astro, rss.xml.ts, sitemap.xml.ts, search.json.ts
     blog/index.astro, blog/[...slug].astro
-public/  favicon.svg（黑底白烏龜）, apple-touch-icon.png（180×180）, og.png（1200×630 分享圖）, robots.txt
+public/  favicon.svg（黑底白烏龜）, apple-touch-icon.png（180×180）, og.png（分享圖的備用檔；正式的由 integrations/og-image.mjs 產生）, robots.txt
 start-dev.cmd           Windows 雙擊啟動 dev server（CRLF）
 upload-to-github.cmd    Windows 雙擊上傳：把「Claude outputs」裡的 workflow 移進 .github/workflows（只有第一次），
                         git add -A → commit → pull --rebase → push origin master（CRLF、純 ASCII）
@@ -108,7 +118,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - **磁吸**：加 `data-magnetic`；元件若自己有 `transition`，要把 `var(--magnet-t)` 加進清單。
 - **平滑捲動**：`SmoothScroll.astro` 接手滾輪、`a[href^="#"]` 與鍵盤（焦點在 body 時）；有滑鼠的裝置才啟用，手機用原生捲動。`html.smooth-scroll` 時 CSS 的 `scroll-behavior` 是 auto。
 - **流體煙霧**：`FluidCursor.astro`，canvas 在最底層（z-index 極小）；`CONFIG.COLOR_MODE`（mono 預設／tinted／colorful）、`STRENGTH`（目前 0.13）、`SPLAT_RADIUS`、`DENSITY_DISSIPATION`…；停下後淡出並停止運算；只在有滑鼠的裝置啟用。body 背景是透明、背景畫在 html 上，canvas 才看得到。
-- **換頁**：CSS `@view-transition { navigation: auto }`（Chrome／Edge）；主題切換時 `html.theme-vt` 讓換頁動畫不套用、改用圓形擴散。Astro `prefetch`（hover 預載）。
+- **換頁**：CSS `@view-transition { navigation: auto }`（Chrome、Edge、Safari 18.2 以上）；主題切換時 `html.theme-vt` 讓換頁動畫不套用、改用圓形擴散。Astro `prefetch`（hover 預載）。
 
 ### 獎項
 - `awards.yaml` 的 `highlight: true` = 重點獎項（`Awards.astro` 的 `.is-highlight`）：放大標題、強調色結果、左側亮線 `.award-mark`、標題光掃過。
@@ -131,6 +141,16 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 ### 圖片
 - 放在 `public/` 底下，用 `/projects/x.webp`、`/images/blog/x.webp` 引用。`integrations/image-size.mjs` 在建置完成後替站內圖片補上 width／height、延後載入，避免版面跳動。
 
+### 分享預覽圖
+- `integrations/og-image.mjs`：建置完成後從每頁的 JSON-LD 讀標題、日期、標籤，用網站的字型轉成 SVG 路徑（`fontkitten`）再用 `sharp` 輸出 PNG。這兩個是 Astro 帶進來的套件，沒有另外列在 package.json；升級 Astro 後如果建置 log 出現「分享預覽圖產生失敗」，會自動改用 `public/og.png`，網站照常。
+- 標題裡的 emoji 會拿掉；有字型裡沒有的字（韓文、罕見字）時那篇改用共用的圖，建置 log 會寫是哪個字。
+- 文章頁用 `Layout` 的 `image`、`imageAlt` 指定自己的圖；其他頁用 `/og.png`。
+
+### 快速搜尋與對話框
+- `QuickSearch.astro` 用 `<dialog>.showModal()`，資料 `/search.json` 第一次打開（或滑鼠移到按鈕上）才下載。結果一律用 `textContent` 組，不要改成 innerHTML。
+- 按 Enter 前要先判斷輸入法組字（`isComposing`、keyCode 229），不然注音選字會直接跳走。
+- 任何 `<dialog>` 打開時 `global.css` 會鎖住頁面捲動，`SmoothScroll.astro` 也會略過對話框裡的滾輪。
+
 ### 烏龜點擊旋轉
 - `Nav.astro` 的 script：點 `[data-nav-home]` 時用 Web Animations API 對 `.nav-turtle` 的獨立 `rotate` 屬性做 0→360°（820ms，`cubic-bezier(0.34, 1.3, 0.64, 1)`），和 hover 的 `transform` 疊加不衝突。
 - 連點：從 `getComputedStyle().rotate` 目前角度接著多轉 360°。換頁（文章頁 → 首頁）：點擊時把時間存進 sessionStorage `turtle-spin-at`，新頁面用 `animation.currentTime` 從同一個時間點接著轉。沒有 `html.motion` 時不轉。
@@ -140,7 +160,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - 按鈕的 `aria-label` 要以畫面上的文字開頭（例如「GitHub：專案名（開新分頁）」），否則 axe 會報 label-content-name-mismatch。
 
 ### 字型與效能（2026-12-21 依 Lighthouse 報告優化）
-- 原始字型在 `fonts/`：`noto-sans-tc-common.woff2`（Noto Sans TC，Big5 常用字 5401＋符號＋當時網站用到的字，可變字重 400–700，1.5 MB）、`jetbrains-mono-latin.woff2`（拉丁字母，400–700，16 KB），授權 OFL（`fonts/OFL-*.txt`）。
+- 原始字型在 `fonts/`：`noto-sans-tc-common.woff2`（Noto Sans TC，Big5 常用字 5401＋符號＋日文假名＋當時網站用到的字，可變字重 400–700，1.6 MB）、`jetbrains-mono-latin.woff2`（拉丁字母，400–700，16 KB），授權 OFL（`fonts/OFL-*.txt`）。
 - `integrations/font-subset.mjs`：建置完成後掃 dist 所有 html／js／css／xml 的文字，用 `subset-font` 裁字，存成 `dist/fonts/<名稱>.<hash>.woff2`，再把 html／css 裡的 `/fonts/noto-sans-tc.woff2`、`/fonts/jetbrains-mono.woff2` 換成有 hash 的網址。開發模式由 middleware 直接提供原始字型。裁字失敗或沒裝 `subset-font` 時改用原始字型（網站照常、只是比較大）。
 - `@font-face` 寫在 `global.css` 最上面；`Layout.astro` 預載兩個字型。
 - `astro.config.mjs`：`build.inlineStylesheets: 'always'`（CSS 內嵌，沒有阻擋畫面的 CSS 請求）。
@@ -152,6 +172,8 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 
 ### Rating 資料
 - 型別：`src/lib/types.ts` 的 `RatingsData`。CF unrated 帳號 rating＝0、沒有 rank，元件用 `contests.length === 0` 判斷。
+- `activity`（練習紀錄，可能沒有這個欄位，沒有就不顯示 Practice）：`{ codeforces: { handle, solved, days, difficulty }, atcoder: { handle, solved, days } }`。`days` 是全部的日期（不是只有最近一年），所以沒解題時檔案不會變、不會產生 commit；最近一年、連續天數在建置時才算。
+- 練習紀錄抓失敗、題數比原本少、沒有給難度時保留舊的（換帳號時不沿用），也不影響腳本的結束代碼。放在 `ratings.json` 裡是因為 `update-ratings.yml` 只 commit 這一個檔案。
 - Claude 的沙盒連不到 codeforces.com／atcoder.jp；目前的 `ratings.json` 是用使用者電腦的內建瀏覽器抓真實資料後產生的（2026-12-21）。之後由 GitHub Actions 自動更新。
 
 ## 5. 怎麼跑、怎麼驗證
@@ -168,6 +190,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - **上傳到 GitHub**：使用者雙擊 `upload-to-github.cmd`（或 PowerShell `.\upload-to-github.cmd "commit 訊息"`），用使用者自己電腦上的 git 帳號 push；push 到 master 會自動部署。
 - 修改後至少：`npm run build` 成功；深色／淺色、桌機／手機（390、360px）看過；設定「減少動態效果」時內容要直接顯示；捲到底所有 `data-reveal` 都要出現。
 - 之前每次修改都用 axe-core 跑過所有頁面（兩種主題）＝ 0 個問題，維持這個標準。
+- 改了 `scripts/fetch-ratings.mjs` 要跑 `npm test`（假資料，不連網路）。
+- WebKit 可以在雲端環境測：`apt install webkit2gtk-driver libwebkit2gtk-4.1-0 xvfb`，用 WebKitWebDriver 開 MiniBrowser（`--automation`）。Firefox 目前拿不到（下載點被網路允許清單擋住），還沒實測過。
 
 ## 6. Claude 工作時的注意事項
 
@@ -178,21 +202,30 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - 遠端工具寫入前先比對檔案 md5，確認使用者沒有在本機改過同一個檔案。使用者的 Windows git（autocrlf）在 pull／rebase 後會把檔案改成 CRLF，比對時先去掉 `\r`；內容相同但被 git 改寫過的檔案，寫入時要先 device_stage_files 取得 mtime 再寫。
 - 傳給使用者的檔案會存到專案裡的 `Claude outputs/`（已加入 `.gitignore`）。
 - 不要在使用者沒要求時 commit／push。
+- `npm audit` 會報 css-what／svgo 的中度警告（Astro 帶進來、只在建置時用、不處理外來輸入）。不要跑 `npm audit fix --force`，它會把 Astro 降到 5.x；等 Astro 自己更新。
 - 不要加新的 npm 套件，除非必要；加了要提醒使用者重新 `npm install`（啟動指令只在沒有 node_modules 時才安裝）。
 
 ## 7. 待辦／還沒做的
 
 - [ ] 使用者要換成自己的內容：`profile.yaml`（about 還是「TODO」）、`projects.yaml`（還是「範例」）、兩篇範例文章。`awards.yaml` 已是真實獎項（2026-12-22 用後台填的）。
 - [x] 部署已正常：2026-12-21 使用者用 `upload-to-github.cmd` 上傳（commit 5a1d2c3「Update site」，含 workflows），friedturtleee.me 已是新網站（Pages Source = GitHub Actions）。
-- [x] **後台已上線**：使用者完成設定並部署，2026-12-22 已用它改過獎項。之後改 `admin/` 的程式要重新 `npx.cmd wrangler deploy` 才會生效（push 到 GitHub 不會更新 Worker）。
+- [x] **後台已上線**：使用者完成設定並部署，2026-12-22 已用它改過獎項。之後改 `admin/` 的程式，push 到 master 就會自動部署（見下一項）。
 - [ ] 後台之後的功能：使用者說會管理「其他所有網站」並加其他功能。加網站＝在 `admin/src/modules/site-content/sites.ts` 加一筆＋讓 token 能存取那個 repo；加功能＝新模組（見第 9 節）。
-- [ ] **後台自動部署**：workflow 已寫好（`deploy-admin.yml`），等使用者照 `admin/README.md` 第 8 節設定 environment `admin` 的 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`。設定前會跳過、不會紅燈。個人網站的 deploy.yml 目前任何 push 都會重建（含只改 admin/ 的時候），無害，要省時間可加 `paths-ignore: ['admin/**']`（`.github/` Claude 寫不進去，要使用者自己改或透過 upload 流程）。
+- [x] **後台自動部署**：使用者已設定好 environment `admin` 的兩個 secret，2026-12-22 21:50 第一次執行（commit fb944c1）就成功部署，線上已確認是新版。個人網站的 deploy.yml 目前任何 push 都會重建（含只改 admin/ 的時候），無害，要省時間可加 `paths-ignore: ['admin/**']`（`.github/` Claude 寫不進去，要使用者自己改或透過 upload 流程）。
 - [x] 文章的數學公式（KaTeX）：2026-12-22 完成。
 - [ ] `atcoderHeuristic` 目前關閉（使用者有 Heuristic rating，暫定 490）。
 
 ## 8. 變更紀錄
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
+
+- **2026-12-22**｜效能與相容性：捲動時先讀完所有位置再寫樣式（CPU 降速 4 倍時 `updateExit` 總耗時約少一半以上）、走勢圖的資料只留用得到的欄位（首頁 HTML 少 13 KB）；用 WebKit（Safari 同源引擎）實際測過，修好文章列表的焦點框被裁掉；很舊的瀏覽器沒有 `color-mix()` 時的備用樣式；平板寬度三個數字擠到第二行；中文字型補上日文假名（269 字，比賽名稱用）；每天台北 00:05 重新部署｜`Layout.astro`、`RatingChart.astro`、`PostList.astro`、`Stats.astro`、`global.css`、`fonts/`、`.github/workflows/update-ratings.yml`
+- **2026-12-22**｜Rating 區新增 Practice（練習紀錄）：總解題數、最近 30 天、最長連續天數、最近一年的圓點月曆、CF 題目難度分布；資料由原本的 rating 腳本一起抓，存在 `ratings.json` 的 `activity`｜`scripts/fetch-ratings.mjs`、`tests/fetch-ratings.test.mjs`（`npm test`）、`lib/practice.ts`、`Practice.astro`、`Stats.astro`、`RatingStats.astro`、`CompetitiveProgramming.astro`、`types.ts`、`ratings.json`、`global.css`（`.chart-tip` 從 RatingChart 移過來）
+- **2026-12-22**｜新增 `/contests/`：所有 rated 比賽，依月份排列、可篩選平台、標出第一次到的段位｜`pages/contests.astro`、`lib/contests.ts`、`Nav.astro`、`RatingChart.astro`、`sitemap.xml.ts`、`global.css`（`.tag-btn` 從 blog/index 移過來）
+- **2026-12-22**｜快速搜尋（Ctrl+K、/、導覽列放大鏡）：文章內文、專案、獎項、比賽、連結、跳到區塊、切換主題｜`QuickSearch.astro`、`search.json.ts`、`lib/blog.ts`、`Nav.astro`、`Icon.astro`、`ThemeToggle.astro`（按鈕樣式改成共用的 `.icon-btn`）、`SmoothScroll.astro`、`global.css`
+- **2026-12-22**｜分享預覽圖改成建置時產生：每篇文章有自己的一張；首頁那張的網址從舊的 friedturtleee.github.io 改成 friedturtleee.me。頁尾「Rating 更新於」改成「資料更新於」｜`integrations/og-image.mjs`、`astro.config.mjs`、`Layout.astro`、`public/og.png`、`Footer.astro`
+- **2026-12-22**｜文章頁：圖片點擊放大（有圖片的文章才載入）、相關文章 Related（標籤重疊，不重複列上一篇和下一篇）、選填的更新日期 `updated`（文章開頭、JSON-LD、sitemap）、1000px 以下可展開的目錄｜`Lightbox.astro`、`pages/blog/[...slug].astro`、`lib/blog.ts`、`content.config.ts`、`sitemap.xml.ts`
+- **2026-12-22**｜後台寫作體驗：文章多了選填的「更新日期」；內文工具列與快捷鍵（Ctrl+B／I／K／E、清單自動接續、選字貼網址變連結、Tab 只在程式碼與清單縮排）；獎項／專案可「複製一筆」；部署狀態跟著這次存檔的 commit、上線時通知；文章清單搜尋與草稿篩選；字數算法和網站一致｜`admin/public/modules/site-content/{markdown,posts,list,shared}.js`、`admin/public/{ui.js,app.css}`、`admin/src/lib/github.ts`、`admin/src/modules/site-content/{index,sites}.ts`、`admin/test/*`、`admin/README.md`
 
 - **2026-12-22**｜文章支援數學公式（建置時用 KaTeX 畫好，只有有公式的文章才載入樣式），後台預覽同步支援；新增套件 `katex`、`@astrojs/markdown-satteri`（根目錄和 `admin/` 都要重新 `npm install`）｜`integrations/math.mjs`、`astro.config.mjs`、`Layout.astro`、`[...slug].astro`、`admin/public/math.js`、`ui.js`、`posts.js`、`app.css`、`admin/scripts/sync-site.mjs`、`package.json`（兩個）
 - **2026-12-22**｜後台自動部署：`admin/` 推上 master 就先測試再部署（金鑰放在 GitHub environment `admin`，只有部署那一步拿得到）｜`.github/workflows/deploy-admin.yml`、`upload-to-github.cmd`、`admin/README.md`
@@ -243,7 +276,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 **模組（功能）架構**
 - 伺服器：`src/modules/<id>/` 實作 `AdminModule`（`src/modules/types.ts`：id、name、description、`routes(router)`、選用的 `summary()`），在 `src/modules/index.ts` 註冊；API 自動掛在 `/api/m/<id>/…`。
 - 介面：`public/modules/<id>.js` export `mount(el, app, route)`；選用 `overview(app)`（總覽頁上的內容）和 `homeNav(app)`。`app` 提供 `api()`（自動帶 CSRF）、`h()`、`toast()`、`confirm()`、`setDirty()`、`navigate()`、`setNav()`、`onSave()`、`onLeave()`、`dock`…。網址 `#/m/<id>/…`。
-- 介面檔案：`app.js`（路由、API、離開提醒）、`nav.js`（導覽列、深淺色、磁吸）、`ui.js`（元素、大標題、圖示、toast、Markdown 預覽）、`drafts.js`（沒存的內容暫存在 localStorage，14 天）、`upload.js`（圖片在瀏覽器縮到 1600px、轉 WebP，順便去掉 EXIF）、`modules/site-content/{shared,form,list,posts}.js`。清單的 `<li>` 是固定的，重排時只搬動 DOM，焦點和表單內容不會掉。
+- 介面檔案：`app.js`（路由、API、離開提醒）、`nav.js`（導覽列、深淺色、磁吸）、`ui.js`（元素、大標題、圖示、toast、Markdown 預覽）、`drafts.js`（沒存的內容暫存在 localStorage，14 天）、`upload.js`（圖片在瀏覽器縮到 1600px、轉 WebP，順便去掉 EXIF）、`modules/site-content/{shared,form,list,posts,markdown}.js`（`markdown.js`＝內文工具列與快捷鍵，指令都是純函式，改規則時同步改 `test/run.mjs` 的「Markdown 工具」測試）。清單的 `<li>` 是固定的，重排時只搬動 DOM，焦點和表單內容不會掉。
 - **不能弄丟使用者內容的規則**（2026-12-22 審查後訂的，改介面時要守住）：表單只回報「有動過的那個欄位」，沒動過的照原樣送回；設定以外的 YAML 欄位原樣保留；有草稿時先選「接著改／丟掉」，選之前編輯區是 `inert`；草稿只在存檔成功、捨棄成功或確認離開後才刪，關分頁和登入過期時會重寫一份；載入歷史版本前若有未儲存的變更要先問；`await` 之後要確認畫面還在（`isConnected`）才動狀態；插入圖片只能插進內文。
 - 第一個模組「網站內容」（`site-content`）：`sites.ts` 設定每個網站的 repo 與可編輯的集合；集合類型 `yaml-list`（獎項、專案）、`yaml-object`（個人資料，只改列出的欄位、保留註解）、`markdown-folder`（文章，frontmatter＋內文）。欄位類型見 `schema.ts`，伺服器端驗證在 `validate.ts`，YAML 讀寫（保留開頭註解、同行註解）在 `yamlio.ts`。文章列表用 GitHub GraphQL 一次讀完（失敗時改成一篇一篇讀、最多 40 篇）。部署狀態只看 `sites.ts` 的 `deployWorkflow`。
 - **個人網站的資料格式改了（例如 awards.yaml 加欄位），要同步改 `sites.ts` 的欄位設定**，以及 `admin/test/fixtures/` 的範例檔。

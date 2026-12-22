@@ -43,6 +43,8 @@ export interface WorkflowRun {
   createdAt: string;
   url: string;
   title: string;
+  /** 這次部署是哪一個 commit */
+  commit: string;
 }
 
 // UTF-8 ⇄ base64（GitHub Contents API 用 base64）
@@ -224,7 +226,7 @@ export class GitHub {
     if (res.status === 403 || res.status === 404) return null;
     if (!res.ok) throw await this.fail(res, '讀取部署狀態');
     const data = (await res.json()) as {
-      workflow_runs: { name: string; status: string; conclusion: string | null; created_at: string; html_url: string; display_title?: string }[];
+      workflow_runs: { name: string; status: string; conclusion: string | null; created_at: string; html_url: string; display_title?: string; head_sha?: string }[];
     };
     return data.workflow_runs.map((r) => ({
       name: r.name,
@@ -233,6 +235,7 @@ export class GitHub {
       createdAt: r.created_at,
       url: r.html_url,
       title: r.display_title ?? '',
+      commit: r.head_sha ?? '',
     }));
   }
 

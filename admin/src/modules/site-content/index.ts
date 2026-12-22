@@ -267,7 +267,7 @@ export const siteContent: AdminModule = {
 
       if (current && current.text === text) return json({ sha: current.sha, unchanged: true });
       const res = await gh.putFile(site.repo, col.path, text, commitMessage(body.message, `更新${col.label}`), current?.sha);
-      return json({ sha: res.sha, commitUrl: res.commitUrl });
+      return json({ sha: res.sha, commit: res.commitSha, commitUrl: res.commitUrl });
     });
 
     // ---- 文章 ----
@@ -297,7 +297,7 @@ export const siteContent: AdminModule = {
       if (current && current.text === text) return json({ sha: current.sha, unchanged: true });
       const title = String(r.value[col.titleField] ?? slug);
       const res = await gh.putFile(site.repo, path, text, commitMessage(req.message, `${sha ? '更新' : '新增'}文章「${title}」`), current?.sha);
-      return json({ sha: res.sha, commitUrl: res.commitUrl, created: !sha });
+      return json({ sha: res.sha, commit: res.commitSha, commitUrl: res.commitUrl, created: !sha });
     });
 
     r.delete('/sites/:site/collections/:col/entries/:slug', async (ctx) => {
@@ -305,7 +305,7 @@ export const siteContent: AdminModule = {
       const req = await readJson<{ sha?: unknown; message?: unknown }>(ctx.req);
       if (typeof req.sha !== 'string' || !/^[0-9a-f]{40}$/.test(req.sha)) throw new HttpError(400, '請求格式錯誤。');
       const res = await GitHub.fromEnv(ctx.env).deleteFile(site.repo, path, req.sha, commitMessage(req.message, `刪除文章 ${slug}`));
-      return json({ commitUrl: res.commitUrl });
+      return json({ commit: res.commitSha, commitUrl: res.commitUrl });
     });
 
     // ---- 部署狀態 ----

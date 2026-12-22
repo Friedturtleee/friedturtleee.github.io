@@ -32,6 +32,15 @@ const ICONS = {
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   chevron: 'm7 10 5 5 5-5',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',
+  bold: 'M7.5 5H13a3.5 3.5 0 0 1 0 7H7.5zM7.5 12H14a3.5 3.5 0 0 1 0 7H7.5z',
+  italic: 'M10.5 5H17M7 19h6.5M14 5l-4 14',
+  link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  code: 'm8 7-5 5 5 5M16 7l5 5-5 5',
+  codeblock: 'M4 4.5h16v15H4zM10 9l-3 3 3 3M14 9l3 3-3 3',
+  heading: 'M6.5 5v14M17.5 5v14M6.5 12h11',
+  list: 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  quote: 'M5 5v14M10 8h10M10 12h10M10 16h6',
+  math: 'M17.5 7.5V5H6.5l6 7-6 7h11v-2.5',
 };
 const SVG = 'http://www.w3.org/2000/svg';
 

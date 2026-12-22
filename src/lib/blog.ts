@@ -20,3 +20,37 @@ export function readingMinutes(body: string | undefined): number {
 export function postUrl(p: Post): string {
   return `/blog/${p.id}/`;
 }
+
+/** Markdown → 純文字（搜尋用，不求完整）：拿掉程式碼區塊、連結網址、標記符號 */
+export function plainText(body: string | undefined): string {
+  return (body ?? '')
+    .replace(/(```|~~~)[\s\S]*?\1/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^[ \t]*(?:#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '')
+    .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, ' ')
+    // 底線不拿掉，lower_bound 這種名稱才搜得到
+    .replace(/[*`~|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** 最後修改的日期：有填 updated 且比發布日期晚就用它，否則是發布日期 */
+export function lastModified(p: Post): Date {
+  const { date, updated } = p.data;
+  return updated && updated > date ? updated : date;
+}
+
+/** 相關文章：標籤重疊最多的排前面，一樣多時新的優先；完全沒有重疊的不列 */
+export function relatedPosts(post: Post, posts: Post[], exclude: (Post | null)[] = [], limit = 3): Post[] {
+  const skip = new Set([post.id, ...exclude.map((p) => p?.id)]);
+  const norm = (t: string) => t.toLowerCase();
+  const tags = new Set(post.data.tags.map(norm));
+  return posts
+    .filter((p) => !skip.has(p.id))
+    .map((p) => ({ p, n: new Set(p.data.tags.map(norm).filter((t) => tags.has(t))).size }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || b.p.data.date.getTime() - a.p.data.date.getTime())
+    .slice(0, limit)
+    .map((x) => x.p);
+}

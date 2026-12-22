@@ -172,32 +172,6 @@ const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
     margin-top: var(--s-4);
   }
 
-  .tag-btn {
-    padding: 2px 12px;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--c-text-3);
-    font: inherit;
-    font-size: 0.875rem;
-    line-height: 1.7;
-    cursor: pointer;
-    transition:
-      color 220ms ease,
-      border-color 220ms ease,
-      background-color 220ms ease;
-  }
-
-  .tag-btn:hover {
-    color: var(--c-text);
-  }
-
-  .tag-btn[aria-pressed='true'] {
-    border-color: var(--c-line-strong);
-    background: var(--c-raised);
-    color: var(--c-text);
-  }
-
   .list {
     padding-top: var(--s-8);
   }

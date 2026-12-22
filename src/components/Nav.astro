@@ -1,15 +1,17 @@
 ---
+import QuickSearch from './QuickSearch.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import Turtle from './Turtle.astro';
 import { profile } from '../lib/data';
 
 interface Props {
-  /** home：首頁（連結是區塊錨點、有 scrollspy）；blog：文章頁（連回首頁各區塊，Blogs 為目前頁面） */
-  page?: 'home' | 'blog';
+  /** home：首頁（連結是區塊錨點、有 scrollspy）；其他頁連回首頁各區塊，blog 以 Blogs、contests 以 Rating 為目前位置 */
+  page?: 'home' | 'blog' | 'contests';
 }
 const { page = 'home' } = Astro.props;
 const onHome = page === 'home';
 const base = onHome ? '' : '/';
+const current = { home: undefined, blog: 'blogs', contests: 'cp' }[page];
 
 const links = [
   { id: 'cp', href: `${base}#cp`, label: 'Rating' },
@@ -20,7 +22,7 @@ const links = [
 ];
 ---
 
-<header class="nav" data-nav data-nav-current={onHome ? undefined : 'blogs'}>
+<header class="nav" data-nav data-nav-current={current}>
   <span class="nav-progress" data-nav-progress aria-hidden="true"></span>
   <div class="nav-inner container">
     <a class="nav-home" data-nav-home href={onHome ? '#top' : '/'} aria-label={onHome ? `${profile.name}，回到頁首` : `${profile.name}，回到首頁`}>
@@ -36,7 +38,7 @@ const links = [
               <a
                 href={l.href}
                 data-nav-link={l.id}
-                aria-current={!onHome && l.id === 'blogs' ? 'page' : undefined}
+                aria-current={l.id === current ? 'page' : undefined}
               >
                 {l.label}
               </a>
@@ -45,7 +47,10 @@ const links = [
         }
       </ul>
     </nav>
-    <ThemeToggle />
+    <div class="nav-actions">
+      <QuickSearch />
+      <ThemeToggle />
+    </div>
     </div>
   </div>
 </header>
@@ -110,7 +115,7 @@ const links = [
 
   const indicator = document.querySelector<HTMLElement>('[data-nav-indicator]');
   let currentId: string | null = null;
-  // 文章頁：目前頁面固定是 Blogs，不做 scrollspy
+  // 首頁以外：目前位置是固定的，不做 scrollspy
   const fixedCurrent = nav?.dataset.navCurrent ?? null;
 
   let hoverId: string | null = null;
@@ -314,6 +319,12 @@ const links = [
     margin-right: -6px;
   }
 
+  .nav-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 2px;
+  }
+
   .nav-menu {
     position: relative;
   }
@@ -367,9 +378,6 @@ const links = [
     .nav-right {
       min-width: 0;
       gap: var(--s-2);
-    }
-    .nav-right :global(.theme-toggle) {
-      flex-shrink: 0;
     }
     .nav-menu {
       min-width: 0;

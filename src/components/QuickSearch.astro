@@ -1,0 +1,522 @@
+---
+// 快速搜尋：Ctrl+K（Mac 是 ⌘K）或 / 打開，搜尋文章（含內文）、專案、獎項、連結，也能跳到區塊、切換主題。
+// 資料是 /search.json，第一次打開（或滑鼠移到按鈕上）時才下載。
+// 手機導覽列放不下按鈕，不顯示；手機搜尋文章用 /blog/ 的搜尋框。
+import Icon from './Icon.astro';
+---
+
+<button type="button" class="qs-open icon-btn" data-qs-open data-magnetic aria-label="搜尋" aria-keyshortcuts="Control+K" title="搜尋（Ctrl+K）">
+  <Icon name="search" size={18} />
+</button>
+
+<dialog class="qs" data-qs aria-label="搜尋">
+  <div class="qs-inner container">
+    <div class="qs-field">
+      <Icon name="search" size={22} />
+      <input
+        type="text"
+        data-qs-input
+        placeholder="搜尋文章、專案、獎項…"
+        role="combobox"
+        aria-label="搜尋"
+        aria-expanded="true"
+        aria-controls="qs-list"
+        aria-autocomplete="list"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        enterkeyhint="go"
+      />
+      <button type="button" class="qs-close mono" data-qs-close aria-label="Esc：關閉搜尋">Esc</button>
+    </div>
+    <div id="qs-list" class="qs-list" data-qs-list role="listbox" aria-label="搜尋結果" tabindex="-1"></div>
+    <p class="qs-empty" data-qs-empty role="status"></p>
+  </div>
+</dialog>
+
+<script>
+  import type { SearchItem } from '../pages/search.json';
+
+  interface Entry extends Omit<SearchItem, 'group'> {
+    group: string;
+    action?: () => void;
+  }
+
+  const dialog = document.querySelector<HTMLDialogElement>('[data-qs]');
+  const openBtn = document.querySelector<HTMLButtonElement>('[data-qs-open]');
+  const input = dialog?.querySelector<HTMLInputElement>('[data-qs-input]');
+  const list = dialog?.querySelector<HTMLElement>('[data-qs-list]');
+  const empty = dialog?.querySelector<HTMLElement>('[data-qs-empty]');
+
+  if (dialog && openBtn && input && list && empty) {
+    const LIMIT = 5; // 每一組最多幾筆
+    const onHome = location.pathname === '/';
+
+    const sections: Entry[] = [
+      ['Rating', 'cp', 'Codeforces、AtCoder、練習紀錄'],
+      ['Awards', 'awards', '獎項'],
+      ['Projects', 'projects', '專案'],
+      ['About', 'about', '關於'],
+      ['Contests', '/contests/', '所有比賽'],
+      ['Blogs', '/blog/', '所有文章'],
+    ].map(([title, to, meta]) => ({ group: 'Go to', title, meta, url: to.startsWith('/') ? to : `/#${to}` }));
+    const actions: Entry[] = [
+      {
+        group: 'Actions',
+        title: '切換深色／淺色',
+        url: '',
+        body: 'theme dark light 主題',
+        action: () => document.querySelector<HTMLButtonElement>('[data-theme-toggle]')?.click(),
+      },
+    ];
+
+    let data: Entry[] | null = null;
+    let loading: Promise<void> | null = null;
+    let failed = false;
+    const load = () =>
+      (loading ??= fetch('/search.json')
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then((items: Entry[]) => {
+          data = items;
+          failed = false;
+        })
+        .catch(() => {
+          failed = true;
+          loading = null; // 下次打開再試一次
+        })
+        .then(() => {
+          if (dialog.open) render(true);
+        }));
+
+    /** 大小寫、全形半形視為相同；一個字換一個字，長度不變，標示的位置才不會錯開 */
+    const norm = (s: string) =>
+      Array.from(s, (c) => {
+        const n = c.normalize('NFKC').toLowerCase();
+        return n.length === c.length ? n : c;
+      }).join('');
+
+    /** 每個字都要出現；和標題完全相同的最前面，其次是出現在標題，最後是內文 */
+    const score = (e: Entry, terms: string[]) => {
+      const title = norm(e.title);
+      const text = norm([e.text, e.meta].filter(Boolean).join(' '));
+      const body = norm(e.body ?? '');
+      let total = 0;
+      for (const t of terms) {
+        if (title === t) total += 10;
+        else if (title.startsWith(t)) total += 6;
+        else if (title.includes(t)) total += 4;
+        else if (text.includes(t)) total += 2;
+        else if (body.includes(t)) total += 1;
+        else return 0;
+      }
+      return total;
+    };
+
+    /** 把符合的字包成 <mark>；用 textContent 組，不會把內容當成 HTML */
+    const highlighted = (text: string, terms: string[]) => {
+      const out = document.createDocumentFragment();
+      const lower = norm(text);
+      let i = 0;
+      while (i < text.length) {
+        let at = -1;
+        let len = 0;
+        for (const t of terms) {
+          const j = lower.indexOf(t, i);
+          if (j >= 0 && (at < 0 || j < at || (j === at && t.length > len))) [at, len] = [j, t.length];
+        }
+        if (at < 0) break;
+        out.append(text.slice(i, at));
+        const m = document.createElement('mark');
+        m.textContent = text.slice(at, at + len);
+        out.append(m);
+        i = at + len;
+      }
+      out.append(text.slice(i));
+      return out;
+    };
+
+    /** 只有內文符合時，顯示符合的地方前後幾個字 */
+    const excerpt = (e: Entry, terms: string[]) => {
+      if (!e.body || !terms.length) return e.text;
+      const shown = norm(`${e.title} ${e.text ?? ''} ${e.meta ?? ''}`);
+      const hit = terms.find((t) => !shown.includes(t));
+      const at = hit ? norm(e.body).indexOf(hit) : -1;
+      if (at < 0) return e.text;
+      const from = Math.max(0, at - 24);
+      return `${from > 0 ? '…' : ''}${e.body.slice(from, at + 70)}…`;
+    };
+
+    let options: { el: HTMLElement; entry: Entry }[] = [];
+    let active = -1;
+    const setActive = (i: number, scroll = true) => {
+      options[active]?.el.setAttribute('aria-selected', 'false');
+      active = options.length ? (i + options.length) % options.length : -1;
+      const el = options[active]?.el;
+      if (el) {
+        el.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', el.id);
+        if (scroll) el.scrollIntoView({ block: 'nearest' });
+      } else input.removeAttribute('aria-activedescendant');
+    };
+
+    /** keep：資料載入完成時重畫，保留使用者已經選到的那一筆 */
+    const render = (keep = false) => {
+      const chosen = keep && active > 0 ? options[active]?.entry : undefined;
+      const terms = norm(input.value).split(/\s+/).filter(Boolean);
+      const all = [...sections, ...(data ?? []), ...actions];
+      const found = terms.length
+        ? all
+            .map((entry) => ({ entry, s: score(entry, terms) }))
+            .filter((x) => x.s > 0)
+            .sort((a, b) => b.s - a.s)
+            .map((x) => x.entry)
+        : // 還沒打字：區塊、最近的文章、動作
+          all.filter((e) => ['Go to', 'Blogs', 'Actions'].includes(e.group));
+
+      const groups = new Map<string, Entry[]>();
+      for (const e of found) {
+        const g = groups.get(e.group) ?? [];
+        if (g.length < LIMIT) g.push(e);
+        groups.set(e.group, g);
+      }
+
+      list.textContent = '';
+      options = [];
+      for (const [name, entries] of groups) {
+        const box = document.createElement('div');
+        box.className = 'qs-group';
+        box.setAttribute('role', 'group');
+        const h = document.createElement('p');
+        h.className = 'qs-group-name mono';
+        h.id = `qs-g-${groups.size}-${options.length}`;
+        h.textContent = name;
+        box.setAttribute('aria-labelledby', h.id);
+        box.append(h);
+        for (const entry of entries) {
+          const el = document.createElement(entry.action ? 'button' : 'a');
+          el.className = 'qs-item';
+          el.id = `qs-o-${options.length}`;
+          el.tabIndex = -1;
+          el.setAttribute('role', 'option');
+          el.setAttribute('aria-selected', 'false');
+          if (el instanceof HTMLAnchorElement) {
+            // 在首頁時區塊連結只寫 #id，交給平滑捲動處理
+            el.href = onHome && entry.url.startsWith('/#') ? entry.url.slice(1) : entry.url;
+            if (/^https?:/.test(entry.url)) {
+              el.target = '_blank';
+              el.rel = 'noopener';
+            }
+          }
+          const title = document.createElement('span');
+          title.className = 'qs-title';
+          title.append(highlighted(entry.title, terms));
+          el.append(title);
+          if (entry.meta) {
+            const meta = document.createElement('span');
+            meta.className = 'qs-meta';
+            meta.append(highlighted(entry.meta, terms));
+            el.append(meta);
+          }
+          const text = excerpt(entry, terms);
+          if (text) {
+            const p = document.createElement('span');
+            p.className = 'qs-text';
+            p.append(highlighted(text, terms));
+            el.append(p);
+          }
+          const i = options.length;
+          el.addEventListener('pointermove', () => {
+            if (active !== i) setActive(i, false);
+          });
+          el.addEventListener('click', (e) => {
+            const newTab = e.ctrlKey || e.metaKey || e.shiftKey;
+            if (!newTab) dialog.close();
+            entry.action?.();
+          });
+          options.push({ el, entry });
+          box.append(el);
+        }
+        list.append(box);
+      }
+      list.hidden = options.length === 0;
+      empty.textContent = failed
+        ? '搜尋資料載入失敗，請關掉搜尋再打開一次。'
+        : terms.length && !options.length
+          ? data
+            ? `找不到「${input.value.trim()}」`
+            : '載入中…'
+          : '';
+      input.setAttribute('aria-expanded', String(options.length > 0));
+      active = -1;
+      list.scrollTop = 0;
+      setActive(chosen ? Math.max(0, options.findIndex((o) => o.entry.title === chosen.title && o.entry.url === chosen.url)) : 0, Boolean(chosen));
+    };
+
+    const open = () => {
+      if (dialog.open) return;
+      if (document.querySelector('dialog[open]')) return;
+      void load();
+      input.value = '';
+      render();
+      dialog.showModal();
+      input.focus();
+    };
+
+    openBtn.addEventListener('pointerenter', () => void load(), { once: true });
+    openBtn.addEventListener('click', open);
+    dialog.querySelector('[data-qs-close]')?.addEventListener('click', () => dialog.close());
+    // 點內容以外的地方關閉
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog || (e.target as Element).classList.contains('qs-inner')) dialog.close();
+    });
+    // 點到清單的空白處時，焦點留在輸入框
+    list.addEventListener('mousedown', (e) => {
+      if (!(e.target as Element).closest('.qs-item')) e.preventDefault();
+    });
+    // 注音、拼音還在選字時先不搜尋，選好才搜
+    input.addEventListener('input', (e) => {
+      if (!(e as InputEvent).isComposing) render();
+    });
+    input.addEventListener('compositionend', () => render());
+    dialog.addEventListener('keydown', (e) => {
+      // 注音、拼音選字中的 Enter 和方向鍵是給輸入法的
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'ArrowDown') setActive(active + 1);
+      else if (e.key === 'ArrowUp') setActive(active - 1);
+      else if (e.key === 'Enter' && document.activeElement === input) {
+        const el = options[active]?.el;
+        if (el) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: e.ctrlKey, metaKey: e.metaKey }));
+      } else return;
+      e.preventDefault();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const k = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k';
+      const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]');
+      const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing;
+      if ((!k && !slash) || e.isComposing) return;
+      e.preventDefault();
+      if (e.repeat) return; // 按住不放不要一直開開關關
+      if (k && dialog.open) dialog.close();
+      else open();
+    });
+
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) {
+      openBtn.title = '搜尋（⌘K）';
+      openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+    }
+  }
+</script>
+
+<style>
+  @media (max-width: 480px) {
+    .qs-open {
+      display: none;
+    }
+  }
+
+  .qs {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: color-mix(in srgb, var(--c-bg) 86%, transparent);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    color: var(--c-text-2);
+    overflow: hidden;
+  }
+
+  .qs::backdrop {
+    background: transparent;
+  }
+
+  .qs-inner {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding-block: clamp(var(--s-5), 12vh, 140px) var(--s-5);
+  }
+
+  .qs-field {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--s-4);
+    padding-bottom: var(--s-3);
+    border-bottom: 1px solid var(--c-line-strong);
+    color: var(--c-text-3);
+    transition: border-color var(--dur-med) ease;
+  }
+
+  .qs-field:focus-within {
+    border-color: var(--c-accent);
+  }
+
+  .qs-field :global(svg) {
+    flex-shrink: 0;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--c-text);
+    font: inherit;
+    font-size: 1.5rem;
+    line-height: 1.5;
+  }
+
+  input::placeholder {
+    color: var(--c-text-3);
+    opacity: 1;
+  }
+
+  .qs-close {
+    padding: 2px 10px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--c-text-3);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    cursor: pointer;
+    transition:
+      color var(--dur-fast) ease,
+      border-color var(--dur-fast) ease;
+  }
+
+  .qs-close:hover {
+    border-color: var(--c-text-3);
+    color: var(--c-text);
+  }
+
+  .qs-list {
+    flex: 0 1 auto;
+    min-height: 0;
+    padding-block: var(--s-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .qs :global(.qs-group + .qs-group) {
+    margin-top: var(--s-5);
+  }
+
+  .qs :global(.qs-group-name) {
+    margin-bottom: var(--s-1);
+    color: var(--c-text-3);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+
+  .qs :global(.qs-item) {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--s-4);
+    /* 選到時會右移 16px，先把寬度讓出來，清單才不會變成可以左右捲 */
+    width: calc(100% - var(--s-4));
+    padding: var(--s-2) 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: 1.6;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 280ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .qs :global(.qs-title) {
+    color: var(--c-text-2);
+    font-weight: 500;
+    transition: color var(--dur-fast) ease;
+  }
+
+  .qs :global(.qs-meta),
+  .qs :global(.qs-text) {
+    color: var(--c-text-3);
+    font-size: 0.875rem;
+  }
+
+  .qs :global(.qs-text) {
+    flex-basis: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* 目前選到的一筆：往右移、標題變亮，左邊一條強調色 */
+  .qs :global(.qs-item[aria-selected='true']) {
+    transform: translateX(var(--s-4));
+  }
+
+  .qs :global(.qs-item[aria-selected='true'] .qs-title) {
+    color: var(--c-text);
+  }
+
+  .qs :global(.qs-item)::before {
+    content: '';
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    left: calc(var(--s-4) * -1);
+    width: 2px;
+    background: var(--c-accent);
+    opacity: 0;
+    transform: scaleY(0.3);
+    transition:
+      opacity 200ms ease,
+      transform 280ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .qs :global(.qs-item[aria-selected='true'])::before {
+    opacity: 1;
+    transform: none;
+  }
+
+  .qs :global(mark) {
+    background: transparent;
+    color: var(--c-accent);
+  }
+
+  .qs-empty {
+    color: var(--c-text-3);
+  }
+
+  .qs-empty:not(:empty) {
+    padding-top: var(--s-5);
+  }
+
+  /* 打開：背景淡入、內容往下浮出 */
+  :global(html.motion) .qs[open] {
+    animation: qs-fade 240ms ease both;
+  }
+
+  :global(html.motion) .qs[open] .qs-inner {
+    animation: qs-in 420ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  }
+
+  @keyframes qs-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes qs-in {
+    from {
+      transform: translateY(-14px);
+    }
+  }
+</style>

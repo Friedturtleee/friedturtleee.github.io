@@ -62,12 +62,25 @@ export interface PlatformRating {
   contests: ContestResult[];
 }
 
+/** 練習紀錄：每題只算第一次 AC 的那一天（台北時間） */
+export interface PracticeRecord {
+  handle: string;
+  /** 總解題數 */
+  solved: number;
+  /** "YYYY-MM-DD" → 那天解了幾題 */
+  days: Record<string, number>;
+  /** 題目難度 → 幾題；只有 Codeforces 有，沒有難度的題目不列 */
+  difficulty?: Record<string, number>;
+}
+
 export interface RatingsData {
   /** 資料最後一次有變動的時間（ISO 8601） */
   updatedAt: string | null;
   codeforces: PlatformRating | null;
   atcoder: PlatformRating | null;
   atcoderHeuristic: PlatformRating | null;
+  /** 還沒抓過時沒有這個欄位 */
+  activity?: { codeforces: PracticeRecord | null; atcoder: PracticeRecord | null } | null;
 }
 
 export type Platform = 'codeforces' | 'atcoder' | 'atcoderHeuristic';

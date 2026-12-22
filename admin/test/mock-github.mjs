@@ -10,7 +10,7 @@ const blobSha = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`
  * @param {{ token: string, repo: string, branch: string, seed: Record<string, string> }} opts
  *   seed：repo 內路徑 → 檔案內容
  */
-export function startMock({ token, repo, branch, seed, google = { clientId: 'test-client', clientSecret: 'test-google-secret' } }) {
+export function startMock({ token, repo, branch, seed, runDelay = 2000, google = { clientId: 'test-client', clientSecret: 'test-google-secret' } }) {
   const files = new Map(); // path -> Buffer
   for (const [p, text] of Object.entries(seed)) files.set(p, Buffer.from(text, 'utf8'));
   let jwks = { keys: [] };
@@ -72,11 +72,22 @@ export function startMock({ token, repo, branch, seed, google = { clientId: 'tes
     const rest = url.pathname.slice(prefix.length);
 
     if (rest.startsWith('/actions/runs') || /^\/actions\/workflows\/[^/]+\/runs/.test(rest)) {
-      return send(res, 200, {
-        workflow_runs: [
-          { name: 'Deploy to GitHub Pages', status: 'completed', conclusion: 'success', created_at: new Date(Date.now() - 120000).toISOString(), html_url: 'https://github.com/x/actions/runs/1', display_title: 'admin: test' },
-        ],
-      });
+      // 和真的一樣：commit 之後過幾秒才出現這次的部署，再過幾秒才完成；[skip ci] 不部署
+      const runs = history
+        .filter((c) => c.date && !c.message.includes('[skip ci]'))
+        .map((c) => ({ c, age: Date.now() - new Date(c.date).getTime() }))
+        .filter((x) => x.age > runDelay)
+        .reverse()
+        .map(({ c, age }, i) => ({
+          name: 'Deploy to GitHub Pages',
+          status: age > runDelay * 3 ? 'completed' : 'in_progress',
+          conclusion: age > runDelay * 3 ? 'success' : null,
+          created_at: c.date,
+          html_url: `https://github.com/${repo}/actions/runs/${i + 1}`,
+          display_title: c.message,
+          head_sha: c.sha,
+        }));
+      return send(res, 200, { workflow_runs: runs.slice(0, Number(url.searchParams.get('per_page') ?? 30)) });
     }
 
     if (rest === '/commits' && req.method === 'GET') {

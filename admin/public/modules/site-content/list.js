@@ -191,7 +191,7 @@ export async function listEditor(page, app, site, col, alive) {
     r.up = h('button', { class: 'text-btn', type: 'button', onclick: () => move(r, -1, r.up) }, '上移');
     r.down = h('button', { class: 'text-btn', type: 'button', onclick: () => move(r, 1, r.down) }, '下移');
     r.moves = h('span', { class: 'moves' }, r.up, r.down);
-    r.panel.replaceChildren(r.form.el, h('div', { class: 'item-actions' }, r.moves, h('button', { class: 'text-btn is-danger', type: 'button', onclick: () => remove(r) }, '刪除這筆')));
+    r.panel.replaceChildren(r.form.el, h('div', { class: 'item-actions' }, r.moves, h('button', { class: 'text-btn', type: 'button', onclick: () => duplicate(r) }, '複製一筆'), h('button', { class: 'text-btn is-danger', type: 'button', onclick: () => remove(r) }, '刪除這筆')));
   };
 
   // ---------- 排序與畫面更新 ----------
@@ -353,6 +353,15 @@ export async function listEditor(page, app, site, col, alive) {
     app.announce('已刪除這一筆，儲存後生效');
   };
 
+  /** 新的一筆放好之後：展開、捲到畫面中間、直接開始打標題 */
+  const openNew = (r) => {
+    bar.markDirty();
+    arrange();
+    toggle(r, true);
+    r.li.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    r.form.control(col.titleField)?.focus({ preventScroll: true });
+  };
+
   const add = () => {
     const data = {};
     for (const f of col.fields) if (f.default !== undefined) data[f.key] = f.default;
@@ -360,11 +369,18 @@ export async function listEditor(page, app, site, col, alive) {
     if (sortKey) data[sortKey] = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 7);
     const r = makeRow(data, { isNew: true });
     rows.unshift(r);
-    bar.markDirty();
-    arrange();
-    toggle(r, true);
-    r.li.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
-    r.form.control(col.titleField)?.focus({ preventScroll: true });
+    openNew(r);
+  };
+
+  /** 用同樣的內容新增一筆（例如每年都有的比賽），放在原本那筆的下面 */
+  const duplicate = (from) => {
+    settle();
+    const r = makeRow(structuredClone(from.data), { isNew: true });
+    rows.splice(rows.indexOf(from) + 1, 0, r);
+    toggle(from, false, false);
+    openNew(r);
+    r.form.control(col.titleField)?.select();
+    app.announce('已複製一筆，儲存後生效');
   };
   addBtn.addEventListener('click', add);
 

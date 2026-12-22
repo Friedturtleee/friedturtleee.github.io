@@ -9,6 +9,8 @@ const blog = defineCollection({
     title: z.string(),
     /** 發布日期，例如 2026-12-21 */
     date: z.coerce.date(),
+    /** 之後有大幅修改時的日期，可以不寫；空白也當成沒填 */
+    updated: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.date().optional()),
     /** 列表上顯示的一兩句摘要 */
     summary: z.string(),
     tags: z.array(z.string()).default([]),

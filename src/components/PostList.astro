@@ -85,6 +85,13 @@ const { posts } = Astro.props;
     text-decoration: none;
   }
 
+  /* Safari 不支援 overflow-clip-margin，外框會被整個裁掉，改畫在裡面 */
+  @supports not (overflow-clip-margin: 1px) {
+    .post:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
   .post-date {
     padding-top: 0.2rem;
     color: var(--c-text-3);

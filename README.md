@@ -12,13 +12,16 @@ friedturtleee 的個人網站：一頁式、深色、黑白配色。用 [Astro](
 
 - **開頭**：「Hello, I'm friedturtleee」大標題
 - **Rating**：Codeforces 與 AtCoder 並排，顯示目前 rating、最高 rating、參賽場數與歷史曲線（自動更新），右上角連到個人頁面
+- **Contests**：`/contests/` 列出所有 rated 比賽（rating、漲跌、名次），可以只看一個平台
+- **Practice**（練習紀錄）：Codeforces＋AtCoder 的總解題數、最近一年每天解了幾題、CF 題目的難度分布，和 rating 一起自動更新
+- **快速搜尋**：按 `Ctrl+K` 或 `/`（或導覽列的放大鏡），搜尋文章內文、專案、獎項，也能跳到區塊、切換主題
 - **深色／淺色主題**：導覽列右上角切換，會記住選擇
 - **滑鼠流體效果**：移動或捲動時內容後方出現淡淡的白色煙霧（淺色主題為深灰），停下後淡去（參數在 `src/components/FluidCursor.astro` 的 `CONFIG`）
 - **平滑捲動與動態**：滾輪慣性捲動、標題逐字進場、內容淡入、磁吸按鈕等，全部細節見 `DESIGN.md`；系統設定「減少動態效果」時全部關閉
 - **獎項**：依年份排列的時間軸
 - **專案**：依日期由新到舊；名稱、介紹、說明、日期、技術標籤，右上角 GitHub／Link 按鈕
 - **關於**：自我介紹
-- **Blogs**：最新三篇文章，點「所有文章」進入 `/blog/` 文章列表（可搜尋、依標籤篩選）；每篇文章有自己的頁面（`/blog/檔名/`），附目錄、程式碼複製按鈕、上一篇／下一篇；RSS 在 `/rss.xml`
+- **Blogs**：最新三篇文章，點「所有文章」進入 `/blog/` 文章列表（可搜尋、依標籤篩選）；每篇文章有自己的頁面（`/blog/檔名/`），附目錄、程式碼複製按鈕、圖片點擊放大、相關文章、上一篇／下一篇，貼連結時有自己的預覽圖；RSS 在 `/rss.xml`
 
 ## 目錄結構
 
@@ -30,17 +33,19 @@ src/
     profile.yaml     個人資料、競程 handle、連結
     awards.yaml      獎項清單
     projects.yaml    專案清單
-    ratings.json     rating 資料（由腳本自動產生，不要手動改）
+    ratings.json     rating 與練習紀錄（由腳本自動產生，不要手動改）
   components/        各區塊元件
   layouts/           頁面外框
   lib/               型別、資料讀取、段位色
   pages/index.astro  首頁
   pages/blog/        文章列表（index.astro）與文章頁（[...slug].astro）
+  pages/contests.astro  所有比賽
   pages/404.astro    找不到頁面
   styles/global.css  全站樣式變數
 public/              靜態檔案（favicon、專案截圖放 public/projects/）
 scripts/
-  fetch-ratings.mjs  抓取 Codeforces / AtCoder rating
+  fetch-ratings.mjs  抓取 Codeforces / AtCoder 的 rating 與練習紀錄
+integrations/        建置時的處理：字型裁字、圖片尺寸、數學公式、分享預覽圖
 .github/workflows/
   deploy.yml         推送到 master 時自動部署
   update-ratings.yml 每 6 小時自動更新 rating
@@ -59,7 +64,8 @@ npm start            # 開發伺服器並自動開啟瀏覽器，網址 http://l
 npm run dev          # 同上，但不自動開瀏覽器
 npm run build        # 建置到 dist/
 npm run preview      # 預覽建置結果
-npm run fetch-ratings  # 手動抓一次最新 rating，寫入 src/data/ratings.json
+npm run fetch-ratings  # 手動抓一次最新 rating 與練習紀錄，寫入 src/data/ratings.json
+npm test             # 測試抓取腳本（不連網路）
 ```
 
 Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `npm` 換成 `npm.cmd` 即可，例如 `npm.cmd start`。也可以直接雙擊專案裡的 `start-dev.cmd`。
@@ -84,6 +90,7 @@ date: 2026-12-21
 summary: 列表上顯示的一兩句摘要
 tags: [心得, Codeforces]
 draft: false   # 改成 true 就不會出現在網站上
+updated: 2027-01-05   # 選填：大幅修改後的日期，會顯示在文章開頭
 ---
 
 這裡開始是內文，用一般的 Markdown 語法。
@@ -114,12 +121,14 @@ draft: false   # 改成 true 就不會出現在網站上
 
 `update-ratings.yml` 每 6 小時執行一次：
 
-1. 執行 `scripts/fetch-ratings.mjs`，從 Codeforces API 和 AtCoder 抓取最新 rating 與比賽歷史。
+1. 執行 `scripts/fetch-ratings.mjs`，從 Codeforces API 和 AtCoder 抓取最新 rating 與比賽歷史，以及每天的解題數（AtCoder 官方沒有提供提交紀錄，用的是 [AtCoder Problems](https://kenkoooo.com/atcoder/) 的公開 API）。每題只算第一次 AC 的那一天，以台北時間分日。
 2. 如果 `src/data/ratings.json` 有變化，就以 `github-actions[bot]` 身分 commit 並 push。
 3. 有變化時接著重新部署網站。
 
-某個平台抓取失敗時會沿用舊資料，網站不會壞掉；所有平台都失敗時 workflow 會留下警告，但不會變紅燈。
+另外每天台北時間 00:05 一定會重新部署一次，練習紀錄的月曆和「最近 30 天」才會跟著日期走。
+
+某個平台抓取失敗時會沿用舊資料，網站不會壞掉；練習紀錄抓不到也只是沿用舊的，不影響 rating；所有平台都失敗時 workflow 會留下警告，但不會變紅燈。
 
 **手動觸發**：到 repo 的 **Actions** 頁面 → 左側選 **Update ratings** → **Run workflow**。
 
-> **注意**：公開 repo 如果 60 天內沒有任何活動（commit 等），GitHub 會自動停用排程 workflow。只要有比賽 rating 變動就會有自動 commit，但如果長時間沒打比賽，記得到 **Actions → Update ratings** 重新啟用（Enable workflow）。
+> **注意**：公開 repo 如果 60 天內沒有任何活動（commit 等），GitHub 會自動停用排程 workflow。只要有解題或比賽 rating 變動就會有自動 commit，但如果長時間都沒有，記得到 **Actions → Update ratings** 重新啟用（Enable workflow）。

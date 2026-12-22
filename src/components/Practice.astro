@@ -1,0 +1,401 @@
+---
+// 練習紀錄：最近一年每天解了幾題（Codeforces＋AtCoder），圓點越大解越多；下面是 CF 題目的難度分布。
+// 資料由 scripts/fetch-ratings.mjs 定期更新；還沒有資料時整塊不顯示。
+import Stats from './Stats.astro';
+import { WEEKS, difficultyGroups, practice } from '../lib/practice';
+import { rankVars } from '../lib/ranks';
+import type { RatingsData } from '../lib/types';
+
+interface Props {
+  activity: NonNullable<RatingsData['activity']>;
+}
+
+const { activity } = Astro.props;
+const p = practice(activity);
+
+const CELL = 20;
+const total = p.cf.map((n, i) => n + p.ac[i]);
+const at = (i: number) => `M${Math.floor(i / 7) * CELL + CELL / 2} ${(i % 7) * CELL + CELL / 2}h0`;
+
+// 同樣大小的圓點合成一條 path（零長度線段＋圓頭），比 371 個 <circle> 小很多
+const MAX_LEVEL = 10;
+const paths = Array.from({ length: MAX_LEVEL + 1 }, (_, level) => ({
+  d: total.flatMap((n, i) => (Math.min(n, MAX_LEVEL) === level ? [at(i)] : [])).join(''),
+  // 面積和題數成正比
+  size: level === 0 ? 2 : 5 * Math.sqrt(level),
+  empty: level === 0,
+})).filter((x) => x.d);
+
+const groups = difficultyGroups(activity.codeforces?.difficulty ?? {});
+const rated = groups.reduce((n, g) => n + g.count, 0);
+
+const label = `最近一年的解題紀錄：共 ${p.yearSolved} 題，${p.yearDays} 天有解題`;
+---
+
+<article class="practice" aria-labelledby="cp-practice-name" data-reveal>
+  <h3 id="cp-practice-name" class="mono">Practice</h3>
+  <Stats
+    items={[
+      { label: '總解題數', value: String(p.solved) },
+      { label: '最近 30 天', value: String(p.last30), unit: '題' },
+      { label: '最長連續解題', value: String(p.longest), unit: '天' },
+    ]}
+  />
+
+  <figure class="calendar" data-practice>
+    <div class="cal-wrap" tabindex="0" role="group" aria-label={`${label}。可用方向鍵逐日查看。`}>
+      <div class="cal-clip">
+        <div class="cal" data-cal>
+          <div class="months" aria-hidden="true">
+            {p.months.map((m) => (
+              /* 最右邊的標籤靠右對齊，才不會超出畫面 */
+              <span style={m.col >= WEEKS - 2 ? 'right:0' : `left:${(m.col / WEEKS) * 100}%`}>{m.month} 月</span>
+            ))}
+          </div>
+          <div class="dots" data-dots>
+            <svg viewBox={`0 0 ${WEEKS * CELL} ${7 * CELL}`} aria-hidden="true" focusable="false">
+              {paths.map((x) => (
+                <path d={x.d} stroke-width={x.size.toFixed(1)} class:list={[{ empty: x.empty }]} />
+              ))}
+            </svg>
+            <span class="ring" data-ring style={`width:${100 / WEEKS}%`}></span>
+          </div>
+        </div>
+      </div>
+      <div class="chart-tip" data-tip role="status" aria-live="polite"></div>
+    </div>
+    <figcaption>圓點越大，當天解的題目越多</figcaption>
+    <script type="application/json" data-days set:html={JSON.stringify({ start: p.start, cf: p.cf, ac: p.ac })} />
+  </figure>
+
+  {
+    rated > 0 && (
+      <div class="difficulty">
+        <h4 id="cp-difficulty-name">Codeforces 題目難度</h4>
+        <div class="bar" aria-hidden="true">
+          {groups.map((g) => (
+            <span style={`flex-grow:${g.count};${rankVars(g.band)}`} />
+          ))}
+        </div>
+        <ul aria-labelledby="cp-difficulty-name">
+          {groups.map((g) => (
+            <li style={rankVars(g.band)}>
+              <span class="range">{g.label}</span>
+              <span class="mono count">{g.count}</span>
+              <span class="visually-hidden">題</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+</article>
+
+<style>
+  .practice {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+    margin-top: var(--s-8);
+  }
+
+  h3 {
+    break-after: avoid;
+    color: var(--c-text);
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .calendar {
+    margin: 0;
+  }
+
+  .cal-wrap {
+    position: relative;
+    border-radius: var(--r-md);
+    outline-offset: 6px;
+  }
+
+  .months {
+    position: relative;
+    height: 1.75rem;
+    color: var(--c-text-3);
+    font-size: 0.8125rem;
+    line-height: 1;
+  }
+
+  .months span {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+  }
+
+  .dots {
+    position: relative;
+    touch-action: pan-y;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  path {
+    fill: none;
+    stroke: var(--c-text);
+    stroke-linecap: round;
+    transition: opacity 260ms ease;
+  }
+
+  path.empty {
+    stroke: var(--c-line-strong);
+  }
+
+  .dots.is-inspecting path:not(.empty) {
+    opacity: 0.55;
+  }
+
+  /* 目前查看的那一天 */
+  .ring {
+    position: absolute;
+    aspect-ratio: 1;
+    border: 1.5px solid var(--c-accent);
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+  }
+
+  .is-inspecting .ring {
+    opacity: 1;
+  }
+
+  /* 手機放不下一整年：只露出最近半年，圓點才看得清楚 */
+  @media (max-width: 720px) {
+    .cal-clip {
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 32px);
+      mask-image: linear-gradient(to right, transparent, #000 32px);
+    }
+    .cal {
+      width: 200%;
+      margin-left: -100%;
+    }
+  }
+
+  figcaption {
+    margin-top: var(--s-3);
+    color: var(--c-text-3);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+
+  /* 進入畫面時由左往右出現，和上面的走勢圖一致 */
+  .calendar.will-draw .dots {
+    clip-path: inset(-4px 100% -4px 0);
+  }
+
+  .calendar.will-draw.is-drawn .dots {
+    clip-path: inset(-4px -4px -4px 0);
+    transition: clip-path 1.2s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  @media print {
+    .calendar.will-draw .dots {
+      clip-path: none !important;
+    }
+  }
+
+  .difficulty {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    margin-top: var(--s-3);
+  }
+
+  h4 {
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  .bar {
+    display: flex;
+    gap: 2px;
+    height: 6px;
+  }
+
+  /* 列印和高對比模式也要保留顏色，不然只剩一段空白 */
+  .bar span,
+  li::before {
+    forced-color-adjust: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .bar span {
+    min-width: 3px;
+    border-radius: 1px;
+    background: var(--rc);
+  }
+
+  :global(:root[data-theme='light']) .bar span {
+    background: var(--rc-l);
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-5);
+    margin: 0;
+    padding: 0;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    gap: var(--s-2);
+    align-items: baseline;
+  }
+
+  .range {
+    color: var(--c-text-3);
+  }
+
+  li::before {
+    content: '';
+    align-self: center;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--rc);
+  }
+
+  :global(:root[data-theme='light']) li::before {
+    background: var(--rc-l);
+  }
+
+  .count {
+    color: var(--c-text);
+    font-weight: 600;
+  }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-practice]');
+  const wrap = root?.querySelector<HTMLElement>('.cal-wrap');
+  const dots = root?.querySelector<HTMLElement>('[data-dots]');
+  const ring = root?.querySelector<HTMLElement>('[data-ring]');
+  const tip = root?.querySelector<HTMLElement>('[data-tip]');
+  const dataEl = root?.querySelector('[data-days]');
+
+  if (root && wrap && dots && ring && tip && dataEl) {
+    const { start, cf, ac } = JSON.parse(dataEl.textContent || '{}') as { start: string; cf: number[]; ac: number[] };
+    const COLS = Math.ceil(cf.length / 7);
+    const t0 = Date.parse(`${start}T00:00:00Z`);
+    const dateFormat = new Intl.DateTimeFormat('zh-TW', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' });
+    let active = -1;
+
+    const show = (i: number) => {
+      if (i < 0 || i >= cf.length) return;
+      const firstShow = active < 0;
+      if (i !== active) {
+        active = i;
+        const rows = [
+          ['Codeforces', cf[i]],
+          ['AtCoder', ac[i]],
+        ].filter(([, n]) => n);
+        // 內容都是日期和數字，沒有外來文字
+        tip.innerHTML =
+          `<p class="tt-date mono">${dateFormat.format(t0 + i * 86_400_000)}</p>` +
+          (rows.length
+            ? `<dl class="tt-rows">${rows.map(([name, n]) => `<dt>${name}</dt><dd><span class="mono tt-rating">${n}</span> 題</dd>`).join('')}</dl>`
+            : '<p class="tt-name">沒有解題</p>');
+      }
+      const col = Math.floor(i / 7);
+      const row = i % 7;
+      ring.style.left = `${(col / COLS) * 100}%`;
+      ring.style.top = `${(row / 7) * 100}%`;
+      dots.classList.add('is-inspecting');
+
+      if (firstShow) tip.style.transition = 'none';
+      tip.classList.add('is-on');
+      // 提示框相對於 cal-wrap 定位（手機上 dots 比 cal-wrap 寬，左半邊藏在外面）
+      const w = wrap.getBoundingClientRect();
+      const d = dots.getBoundingClientRect();
+      const cell = d.width / COLS;
+      const x = d.left - w.left + (col + 0.5) * cell;
+      const y = d.top - w.top + row * cell;
+      const left = Math.max(0, Math.min(x - tip.offsetWidth / 2, w.width - tip.offsetWidth));
+      tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(y - tip.offsetHeight - 8)}px)`;
+      if (firstShow) {
+        void tip.offsetWidth;
+        tip.style.transition = '';
+      }
+    };
+    const hide = () => {
+      active = -1;
+      dots.classList.remove('is-inspecting');
+      tip.classList.remove('is-on');
+    };
+    // 手機上左半年藏在畫面外，不要選到看不見的日子
+    const firstVisible = () => {
+      const hidden = wrap.getBoundingClientRect().left - dots.getBoundingClientRect().left;
+      return hidden > 1 ? Math.ceil((hidden / dots.offsetWidth) * COLS) * 7 : 0;
+    };
+    const fromPointer = (e: PointerEvent) => {
+      const r = dots.getBoundingClientRect();
+      const col = Math.floor(((e.clientX - r.left) / r.width) * COLS);
+      const row = Math.max(0, Math.min(6, Math.floor(((e.clientY - r.top) / r.height) * 7)));
+      if (col < 0 || col >= COLS) return;
+      const i = Math.min(col * 7 + row, cf.length - 1);
+      if (i >= firstVisible()) show(i);
+    };
+
+    dots.addEventListener('pointermove', fromPointer);
+    dots.addEventListener('pointerdown', fromPointer);
+    // 手機上開始捲動頁面時收起來
+    dots.addEventListener('pointercancel', hide);
+    dots.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse' && document.activeElement !== wrap) hide();
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!root.contains(e.target as Node)) hide();
+    });
+
+    wrap.addEventListener('focus', () => {
+      if (active < 0 && wrap.matches(':focus-visible')) show(cf.length - 1);
+    });
+    wrap.addEventListener('blur', hide);
+    wrap.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') return hide();
+      const last = cf.length - 1;
+      const to = { ArrowLeft: active - 7, ArrowRight: active + 7, ArrowUp: active - 1, ArrowDown: active + 1, Home: firstVisible(), End: last }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      // 收起來之後再按方向鍵：從最後一天開始
+      if (active < 0 && e.key.startsWith('Arrow')) show(last);
+      else if (to >= firstVisible()) show(to);
+    });
+
+    // 捲到時才畫出來；減少動態效果時直接顯示
+    if (document.documentElement.classList.contains('motion') && 'IntersectionObserver' in window) {
+      root.classList.add('will-draw');
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          requestAnimationFrame(() => root.classList.add('is-drawn'));
+          io.disconnect();
+        },
+        { threshold: 0.3 },
+      );
+      io.observe(wrap);
+    }
+  }
+</script>

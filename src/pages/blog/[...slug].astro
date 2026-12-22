@@ -2,47 +2,60 @@
 import { render } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import Nav from '../../components/Nav.astro';
+import Lightbox from '../../components/Lightbox.astro';
 import PageTitle from '../../components/PageTitle.astro';
+import PostList from '../../components/PostList.astro';
 import Footer from '../../components/Footer.astro';
 import BackToTop from '../../components/BackToTop.astro';
 import Icon from '../../components/Icon.astro';
 import { formatDate, profile } from '../../lib/data';
-import { getPosts, postUrl, readingMinutes, type Post } from '../../lib/blog';
+import { getPosts, lastModified, postUrl, readingMinutes, relatedPosts, type Post } from '../../lib/blog';
 
 export async function getStaticPaths() {
   const posts = await getPosts();
-  return posts.map((post, i) => ({
-    params: { slug: post.id },
-    // 列表是新到舊：上一篇（較新）在 i-1，下一篇（較舊）在 i+1
-    props: { post, newer: posts[i - 1] ?? null, older: posts[i + 1] ?? null },
-  }));
+  return posts.map((post, i) => {
+    // 列表是新到舊：較新的在 i-1，較舊的在 i+1
+    const newer = posts[i - 1] ?? null;
+    const older = posts[i + 1] ?? null;
+    return {
+      params: { slug: post.id },
+      // 相關文章不列上一篇、下一篇，它們就在下面
+      props: { post, newer, older, related: relatedPosts(post, posts, [newer, older]) },
+    };
+  });
 }
 
 interface Props {
   post: Post;
   newer: Post | null;
   older: Post | null;
+  related: Post[];
 }
 
-const { post, newer, older } = Astro.props;
+const { post, newer, older, related } = Astro.props;
 const { Content, headings } = await render(post);
 // 目錄：只列 h2、h3
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const showToc = toc.length >= 2;
 const iso = post.data.date.toISOString();
-const hasMath = (post.rendered?.html ?? '').includes('class="katex');
+const modified = lastModified(post).toISOString();
+const html = post.rendered?.html ?? '';
+const hasMath = html.includes('class="katex');
+const hasImages = /<img\b/.test(html);
 const jsonLd = {
   '@type': 'BlogPosting',
   headline: post.data.title,
   description: post.data.summary,
   datePublished: iso.slice(0, 10),
+  dateModified: modified.slice(0, 10),
   inLanguage: 'zh-Hant',
-  keywords: post.data.tags.join(', ') || undefined,
+  keywords: post.data.tags.length > 0 ? post.data.tags : undefined,
   url: new URL(postUrl(post), Astro.site).href,
   author: { '@type': 'Person', name: profile.name, url: Astro.site?.href },
 };
 ---
 
-<Layout title={`${post.data.title} — ${profile.name}`} description={post.data.summary} type="article" math={hasMath} jsonLd={jsonLd}>
+<Layout title={`${post.data.title} — ${profile.name}`} description={post.data.summary} type="article" math={hasMath} image={`/og/${post.id}.png`} imageAlt={post.data.title} jsonLd={jsonLd}>
   <a class="skip-link" href="#main">跳到主要內容</a>
   <Nav page="blog" />
   <main id="main">
@@ -55,6 +68,11 @@ const jsonLd = {
         <PageTitle lines={[post.data.title]} size="lg" wrap />
         <p class="post-meta mono" data-reveal>
           <time datetime={iso}>{formatDate(iso)}</time>
+          {modified !== iso && (
+            <span>
+              更新於 <time datetime={modified}>{formatDate(modified)}</time>
+            </span>
+          )}
           <span>{readingMinutes(post.body)} 分鐘閱讀</span>
           {post.data.tags.map((t) => (
             <a class="tag" href={`/blog/?tag=${encodeURIComponent(t)}`}>
@@ -65,11 +83,27 @@ const jsonLd = {
       </header>
 
       <div class="body">
+        {
+          showToc && (
+            <details class="toc-inline" data-toc-inline data-reveal>
+              <summary>目錄</summary>
+              <nav aria-label="文章目錄">
+                <ol>
+                  {toc.map((h) => (
+                    <li class:list={[`d${h.depth}`]}>
+                      <a href={`#${h.slug}`}>{h.text}</a>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            </details>
+          )
+        }
         <div class="prose" data-reveal data-prose>
           <Content />
         </div>
         {
-          toc.length >= 2 && (
+          showToc && (
             <nav class="toc" aria-label="文章目錄" data-scroll-self>
               <p class="toc-title">目錄</p>
               <ol>
@@ -85,6 +119,15 @@ const jsonLd = {
           )
         }
       </div>
+
+      {
+        related.length > 0 && (
+          <section class="related" aria-labelledby="related-title">
+            <h2 id="related-title" class="mono" data-reveal>Related</h2>
+            <PostList posts={related} />
+          </section>
+        )
+      }
 
       {
         (newer || older) && (
@@ -107,6 +150,7 @@ const jsonLd = {
         )
       }
     </article>
+    {hasImages && <Lightbox />}
   </main>
   <Footer />
   <BackToTop />
@@ -182,6 +226,12 @@ const jsonLd = {
       }
     });
     h.prepend(a);
+  });
+
+  // 窄螢幕的目錄：點了先收起來再跳，位置才會準
+  const inlineToc = document.querySelector<HTMLDetailsElement>('[data-toc-inline]');
+  inlineToc?.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('a')) inlineToc.open = false;
   });
 
   // 目錄：標示目前讀到的段落
@@ -320,11 +370,93 @@ const jsonLd = {
     color: var(--c-text);
   }
 
+  /* 窄螢幕：右邊放不下目錄，改成內文上面一行，點了展開 */
+  .toc-inline {
+    display: none;
+    font-size: var(--fs-small);
+    line-height: 1.6;
+  }
+
+  .toc-inline summary {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    width: fit-content;
+    padding-block: var(--s-1);
+    color: var(--c-text-3);
+    list-style: none;
+    cursor: pointer;
+    transition: color var(--dur-med) ease;
+  }
+
+  .toc-inline summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .toc-inline summary::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    margin-top: -4px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+    transition:
+      rotate 300ms cubic-bezier(0.19, 1, 0.22, 1),
+      margin-top 300ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .toc-inline[open] summary {
+    color: var(--c-text);
+  }
+
+  .toc-inline[open] summary::after {
+    margin-top: 4px;
+    rotate: 225deg;
+  }
+
+  .toc-inline ol {
+    padding-top: var(--s-2);
+  }
+
+  .toc-inline .d3 {
+    padding-left: var(--s-4);
+  }
+
+  .toc-inline a {
+    display: block;
+    padding: 6px 0 6px var(--s-3);
+    border-left: 1px solid var(--c-line);
+    color: var(--c-text-2);
+    text-decoration: none;
+  }
+
+  :global(html.motion) .toc-inline[open] ol {
+    animation: toc-in 300ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  @keyframes toc-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+
   @media (max-width: 1000px) {
     .body {
       grid-template-columns: minmax(0, 1fr);
     }
     .toc {
+      display: none;
+    }
+    .toc-inline {
+      display: block;
+      margin-bottom: var(--s-6);
+    }
+  }
+
+  @media print {
+    .toc-inline {
       display: none;
     }
   }
@@ -535,6 +667,20 @@ const jsonLd = {
     margin-block: 2.5em;
     border: 0;
     border-top: 1px solid var(--c-line);
+  }
+
+  /* ---------- 相關文章 ---------- */
+  .related {
+    max-width: 46rem;
+    margin-top: var(--s-7);
+  }
+
+  .related h2 {
+    margin-bottom: var(--s-5);
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
   }
 
   /* ---------- 上一篇／下一篇 ---------- */

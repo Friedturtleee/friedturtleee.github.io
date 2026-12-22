@@ -6,29 +6,53 @@ export const collectionApi = (site, col) => `/m/site-content/sites/${site.id}/co
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 // ---------------- 部署狀態 ----------------
-// 載入一次；剛存檔後每 8 秒更新，最多 4 分鐘
+// 平常只載入一次；部署中，或剛存檔在等這次的部署時，每幾秒更新一次
 
-let pollTimer = null;
+const POLL = 5000;
+const WATCH = 6 * 60_000;
+let pollTimer = 0;
+/** 剛存檔、還沒上線的 commit：{ site, commit, until } */
+let watching = null;
 
-async function loadDeploys(app, site, el, until = 0) {
+const statusLine = (cls, text) => [h('span', { class: `dot ${cls}`, 'aria-hidden': 'true' }), text];
+/** 內容一樣就不動畫面，螢幕閱讀器才不會每幾秒重念一次 */
+const show = (el, ...parts) => {
+  const next = h('p', {}, parts);
+  if (next.innerHTML !== el.innerHTML) el.replaceChildren(...next.childNodes);
+};
+
+async function loadDeploys(app, site, el, until = Date.now() + WATCH) {
   clearTimeout(pollTimer);
+  if (watching && Date.now() > watching.until) watching = null;
+  let again = false;
   try {
     const { available, runs } = await app.api('GET', `/m/site-content/sites/${site.id}/deploys`);
     if (!el.isConnected) return;
     const run = runs[0];
-    if (!available || !run) {
-      el.replaceChildren(available ? '還沒有部署紀錄' : '看不到部署狀態（token 沒有 Actions 讀取權限）');
-      return;
+    if (!available) watching = null;
+    const mine = watching?.site === site.id ? watching : null;
+    if (mine && !runs.some((r) => r.commit === mine.commit)) {
+      // GitHub 還沒開始這次的部署，不要顯示上一次的「已部署」
+      show(el, statusLine('is-running', '等待部署…'));
+      again = true;
+    } else if (!available || !run) show(el, available ? '還沒有部署紀錄' : '看不到部署狀態（token 沒有 Actions 讀取權限）');
+    else {
+      again = run.status !== 'completed';
+      const label = again ? '部署中' : run.conclusion === 'success' ? '已部署' : run.conclusion === 'cancelled' ? '部署已取消' : '部署失敗';
+      const cls = again ? 'is-running' : run.conclusion === 'success' ? 'is-ok' : 'is-bad';
+      show(el, statusLine(cls, ext(run.url, `${label}，${timeAgo(run.createdAt)}`, 'quiet-link')));
+      if (mine && !again) {
+        watching = null;
+        if (run.conclusion === 'success') app.toast('網站已經更新好了。', 'ok', { label: '打開網站', onclick: () => window.open(site.url, '_blank', 'noopener') });
+        else if (run.conclusion !== 'cancelled') app.toast('網站部署失敗，還是上一版的內容。點「部署失敗」可以看原因。', 'error');
+      }
     }
-    const running = run.status !== 'completed';
-    const label = running ? '部署中' : run.conclusion === 'success' ? '已部署' : run.conclusion === 'cancelled' ? '部署已取消' : '部署失敗';
-    const cls = running ? 'is-running' : run.conclusion === 'success' ? 'is-ok' : 'is-bad';
-    el.replaceChildren(h('span', { class: `dot ${cls}`, 'aria-hidden': 'true' }), ext(run.url, `${label}，${timeAgo(run.createdAt)}`, 'quiet-link'));
-    if (running && !until) until = Date.now() + 4 * 60_000;
   } catch {
-    if (el.isConnected) el.replaceChildren('無法取得部署狀態');
+    if (!el.isConnected) return;
+    show(el, '無法取得部署狀態');
+    again = Boolean(watching);
   }
-  if (until && Date.now() < until && el.isConnected) pollTimer = setTimeout(() => loadDeploys(app, site, el, until), 8000);
+  if (again && Date.now() < until) pollTimer = setTimeout(() => el.isConnected && loadDeploys(app, site, el, until), POLL);
 }
 
 export function deployStatus(app, site) {
@@ -38,9 +62,15 @@ export function deployStatus(app, site) {
   return el;
 }
 
-export function startDeployWatch(app, site) {
+/** 存檔（或刪除）之後：盯著這個 commit，上線時通知 */
+export function startDeployWatch(app, site, commit) {
+  if (!commit) return;
+  watching = { site: site.id, commit, until: Date.now() + WATCH };
   const el = document.querySelector('.deploy');
-  if (el) setTimeout(() => loadDeploys(app, site, el, Date.now() + 4 * 60_000), 2500);
+  if (!el) return;
+  clearTimeout(pollTimer);
+  show(el, statusLine('is-running', '等待部署…'));
+  pollTimer = setTimeout(() => el.isConnected && loadDeploys(app, site, el), 3000);
 }
 
 // ---------------- 錯誤 ----------------
@@ -203,7 +233,10 @@ export function saveBar(app, site, { label = '儲存', ready = false, draft, sna
     if (!bar.isConnected) {
       if (res) {
         draft?.clear();
-        if (!res.unchanged) app.toast('已儲存，網站約 1–2 分鐘後更新。', 'ok');
+        if (!res.unchanged) {
+          app.toast('已儲存，網站約 1–2 分鐘後更新。', 'ok');
+          startDeployWatch(app, site, res.commit);
+        }
       }
       return;
     }
@@ -221,7 +254,7 @@ export function saveBar(app, site, { label = '儲存', ready = false, draft, sna
     if (res.unchanged) app.toast('內容沒有變化，不用存檔。', 'info');
     else {
       app.toast('已儲存，網站約 1–2 分鐘後更新。', 'ok');
-      startDeployWatch(app, site);
+      startDeployWatch(app, site, res.commit);
     }
     onSaved?.(res);
   };

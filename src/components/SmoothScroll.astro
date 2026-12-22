@@ -93,6 +93,7 @@
       'wheel',
       (e) => {
         if (e.ctrlKey || e.defaultPrevented) return; // 縮放手勢
+        if ((e.target as Element | null)?.closest('dialog')) return; // 搜尋、圖片放大自己捲
         if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // 橫向捲動交給瀏覽器
         // 自己可以上下捲的區域（很長的文章目錄）交給瀏覽器
         const box = (e.target as Element | null)?.closest('[data-scroll-self]');

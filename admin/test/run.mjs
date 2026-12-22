@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { parse as parseYaml } from 'yaml';
 import { startMock, seedFromSite } from './mock-github.mjs';
+import { commands } from '../public/modules/site-content/markdown.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -25,6 +26,72 @@ const check = (name, cond, extra = '') => {
   else failed++;
   console.log(`${cond ? '  ok ' : '  FAIL'} ${name}${!cond && extra ? `  → ${extra}` : ''}`);
 };
+
+// ---------------- 內文編輯的 Markdown 工具（純函式） ----------------
+{
+  console.log('\n[Markdown 工具]');
+  // 用 ‹ › 標出選取範圍，沒有選取時只寫一個 ‹
+  const parseSel = (t) => {
+    const s = t.indexOf('‹');
+    const e = t.includes('›') ? t.indexOf('›') - 1 : s;
+    return [t.replace(/[‹›]/g, ''), s, e];
+  };
+  const mark = (v, s, e) => (s === e ? `${v.slice(0, s)}‹${v.slice(s)}` : `${v.slice(0, s)}‹${v.slice(s, e)}›${v.slice(e)}`);
+  const md = (name, input, expected, ...args) => {
+    const [v, s, e] = parseSel(input);
+    const c = commands[name](v, s, e, ...args);
+    const got = c ? mark(v.slice(0, c.from) + c.text + v.slice(c.to), c.start, c.end) : null;
+    check(`${name}：${JSON.stringify(input)}`, got === expected, `得到 ${JSON.stringify(got)}，應該是 ${JSON.stringify(expected)}`);
+  };
+  md('bold', 'a ‹字› b', 'a **‹字›** b');
+  md('bold', 'a **‹字›** b', 'a ‹字› b');
+  md('bold', 'a ‹**字**› b', 'a ‹字› b');
+  md('bold', 'a ‹字 ›b', 'a **‹字›** b');
+  md('bold', 'a‹b', 'a**‹**b');
+  md('bold', 'a**b‹**c', 'a**b**‹c');
+  md('italic', 'a*b‹*c', 'a*b*‹c');
+  md('code', 'a`b‹`c', 'a`b`‹c');
+  md('italic', '**‹字›**', '***‹字›***');
+  md('italic', '***‹字›***', '**‹字›**');
+  md('bold', '*‹字›*', '***‹字›***');
+  md('code', '‹x+1›', '`‹x+1›`');
+  md('code', 'a\n‹x\ny›\nb', 'a\n\n```‹cpp›\nx\ny\n```\n\nb');
+  md('link', '看‹這裡›', '看[這裡](‹https://›)');
+  md('link', '‹https://a.b/c›', '[‹連結文字›](https://a.b/c)');
+  md('link', '‹', '[‹連結文字›](https://)');
+  md('codeblock', '前面‹', '前面\n\n```cpp\n‹\n```');
+  md('codeblock', '‹a ``` b›', '````‹cpp›\na ``` b\n````');
+  md('heading', '段‹落', '## 段‹落');
+  md('heading', '## 段‹落', '### 段‹落');
+  md('heading', '### 段‹落', '段‹落');
+  md('list', '‹a\n\nb›\nc', '‹- a\n\n- b›\nc');
+  md('list', '‹- a\n- b›', '‹a\nb›');
+  md('quote', '‹a\nb›', '‹> a\n> b›');
+  md('quote', '> a‹', 'a‹');
+  md('math', '時間 ‹n^2›', '時間 $‹n^2›$');
+  md('math', '時間 ‹', '時間 $‹$');
+  md('math', '上\n\n‹', '上\n\n$$\n‹\n$$');
+  md('indent', '一般文字‹', null);
+  md('indent', '- a‹', '  - a‹');
+  md('indent', '1. a‹', '   1. a‹');
+  md('indent', '```cpp\n‹x;\n```', '```cpp\n    ‹x;\n```');
+  md('indent', '```js\nif {\n  a;\n‹b\n```', '```js\nif {\n  a;\n  ‹b\n```');
+  md('outdent', '```cpp\n    x‹;\n```', '```cpp\nx‹;\n```');
+  md('outdent', '```cpp\nx‹;\n```', null);
+  md('indent', '```cpp\nx\n```\n後面‹', null);
+  md('indent', '‹a\nb›', '‹  a\n  b›');
+  md('newline', '- a‹', '- a\n- ‹');
+  md('newline', '9. a‹b', '9. a\n10. ‹b');
+  md('newline', '- a\n- ‹', '- a\n‹');
+  md('newline', '> 引‹', '> 引\n> ‹');
+  md('newline', '一般‹', null);
+  md('newline', '‹- a', null);
+  md('newline', '```\n  - a‹\n```', '```\n  - a\n  ‹\n```');
+  md('pasteUrl', '看‹這裡›', '看[這裡](https://a.b)‹', 'https://a.b');
+  md('pasteUrl', '[a](‹https://›)', '[a](https://a.b‹)', 'https://a.b');
+  md('pasteUrl', '看‹這裡›', null, '不是網址');
+  md('pasteUrl', '看‹', null, 'https://a.b');
+}
 
 const mock = await startMock({ token: TOKEN, repo: REPO, branch: 'master', seed: seedFromSite(path.join(here, 'fixtures')), google: { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET } });
 const MOCK = `http://127.0.0.1:${mock.port}`;
@@ -131,6 +198,7 @@ try {
   check('文章列表用 GraphQL 一次讀完', mock.log.some((l) => l.path === '/graphql') && !posts.truncated);
   const dep = await (await fetch(`${A}/api/m/site-content/sites/personal/deploys`)).json();
   check('部署狀態只看 deploy.yml', dep.available === true && mock.log.some((l) => l.path.endsWith('/actions/workflows/deploy.yml/runs')));
+  check('部署狀態帶著 commit，前端才分得出是不是這次存檔的', /^[0-9a-f]{40}$/.test(dep.runs[0]?.commit ?? ''));
   const one = await (await fetch(`${A}/api${SC}/blog/entries/${posts.entries[0].slug}`)).json();
   check('讀取文章', typeof one.body === 'string' && one.body.length > 20 && one.data.title);
 
@@ -138,6 +206,14 @@ try {
   r = await api('PUT', `${SC}/blog/entries/test-post`, newPost);
   j = await r.json();
   check('新增文章', r.status === 200 && j.created === true, JSON.stringify(j));
+  check('存檔回傳 commit', /^[0-9a-f]{40}$/.test(j.commit ?? ''));
+  r = await api('PUT', `${SC}/blog/entries/updated-post`, { ...newPost, data: { ...newPost.data, updated: '2026/12/22' } });
+  check('更新日期格式不對 → 400', r.status === 400);
+  r = await api('PUT', `${SC}/blog/entries/updated-post`, { ...newPost, data: { ...newPost.data, updated: '2026-12-22' } });
+  const upd = await r.json();
+  check('更新日期寫在發布日期後面', /\ndate: 2026-12-21\nupdated: 2026-12-22\nsummary: /.test(mock.text('src/content/blog/updated-post.md')), mock.text('src/content/blog/updated-post.md'));
+  r = await api('DELETE', `${SC}/blog/entries/updated-post`, { sha: upd.sha });
+  check('刪除也回傳 commit', /^[0-9a-f]{40}$/.test((await r.json()).commit ?? ''));
   const postText = mock.text('src/content/blog/test-post.md');
   check('文章 frontmatter 格式', postText.startsWith('---\ntitle: 測試文章\ndate: 2026-12-21\n') && postText.includes('tags: [ 測試, DSU ]') && postText.includes('draft: true') && postText.endsWith('內文 `code`\n'), postText);
   r = await api('PUT', `${SC}/blog/entries/test-post`, newPost);

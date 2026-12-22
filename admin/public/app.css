@@ -1059,7 +1059,6 @@ a.activity-item:hover .icon {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--s-2) var(--s-5);
   padding-block: var(--s-5) var(--s-4);
 }
@@ -1074,6 +1073,23 @@ a.activity-item:hover .icon {
 }
 
 /* ---------- 文章列表（和網站的 PostList 一樣） ---------- */
+
+.post-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-6);
+  margin-bottom: var(--s-6);
+}
+
+.post-filter .input {
+  flex: 1 1 260px;
+  width: auto;
+}
+
+.post-filter .input::-webkit-search-cancel-button {
+  display: none;
+}
 
 .posts {
   display: grid;
@@ -1395,6 +1411,76 @@ select.input option {
   align-items: baseline;
   gap: var(--s-1) var(--s-5);
   margin-left: auto;
+}
+
+/* 圖示按鈕（和網站的 .icon-btn 一樣） */
+.icon-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--c-text-2);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.icon-btn:hover {
+  background: var(--c-raised);
+  color: var(--c-text);
+}
+
+/* 內文上方的格式工具與字數：文章很長時留在導覽列下面 */
+.md-bar {
+  position: sticky;
+  top: var(--nav-h);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-5);
+  min-height: 42px;
+  margin-bottom: var(--s-3);
+  background: color-mix(in srgb, var(--c-bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.md-bar .note {
+  margin-left: auto;
+}
+
+.md-tools {
+  display: flex;
+  /* 第一個圖示和內文左邊對齊 */
+  margin-left: -8px;
+}
+
+/* 手機：只有工具留在上面，字數跟著內容捲走 */
+@media (max-width: 640px) {
+  .md-bar {
+    display: contents;
+  }
+
+  .md-tools {
+    position: sticky;
+    top: var(--nav-h);
+    z-index: 5;
+    background: color-mix(in srgb, var(--c-bg) 82%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+
+  .md-bar .note {
+    display: block;
+    margin-block: var(--s-1) var(--s-3);
+  }
 }
 
 /* 編輯／並排／預覽：選中的那個底下一條強調色線 */

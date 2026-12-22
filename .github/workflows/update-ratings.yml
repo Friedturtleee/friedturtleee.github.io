@@ -4,6 +4,8 @@ on:
   schedule:
     # 每 6 小時一次（UTC 00:17、06:17、12:17、18:17）
     - cron: '17 */6 * * *'
+    # 每天台北時間 00:05：就算資料沒變也重新部署，練習紀錄的「最近 30 天」和月曆才會跟著日期走
+    - cron: '5 16 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -57,7 +59,7 @@ jobs:
 
   deploy:
     needs: fetch
-    if: needs.fetch.outputs.changed == 'true'
+    if: needs.fetch.outputs.changed == 'true' || github.event.schedule == '5 16 * * *'
     # GITHUB_TOKEN 推送的 commit 不會觸發 push 事件，所以直接呼叫部署 workflow
     permissions:
       contents: read

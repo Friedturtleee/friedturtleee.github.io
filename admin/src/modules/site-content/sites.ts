@@ -79,6 +79,7 @@ export const SITES: SiteConfig[] = [
         fields: [
           { key: 'title', label: '標題', type: 'text', required: true, wide: true },
           { key: 'date', label: '發布日期', type: 'date', required: true },
+          { key: 'updated', label: '更新日期', type: 'date', help: '有大幅修改再填，會顯示在文章開頭' },
           { key: 'summary', label: '摘要', type: 'textarea', required: true, max: 500, help: '列表上顯示的一兩句話' },
           { key: 'tags', label: '標籤', type: 'tags', help: '用逗號分隔' },
           { key: 'draft', label: '草稿', type: 'boolean', default: false, help: '勾選後不會出現在網站上' },

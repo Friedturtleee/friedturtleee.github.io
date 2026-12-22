@@ -4,6 +4,7 @@ import { draftStore } from '../../drafts.js';
 import { renderMath } from '../../math.js';
 import { ACCEPT, previewUrl, uploadImage } from '../../upload.js';
 import { fieldsForm, autoGrow } from './form.js';
+import { markdownTools } from './markdown.js';
 import { BASE, collectionApi, draftNotice, failed, metaRow, saveBar, startDeployWatch } from './shared.js';
 
 export async function postList(page, app, site, col, alive) {
@@ -19,7 +20,7 @@ export async function postList(page, app, site, col, alive) {
     entries.map((e) =>
       h(
         'li',
-        {},
+        { dataset: { draft: String(e.data.draft === true), search: [e.slug, e.data[col.titleField], e.data.summary, ...(Array.isArray(e.data.tags) ? e.data.tags.map((t) => `#${t}`) : [])].join(' ').toLowerCase() } },
         h(
           'a',
           { class: 'post', href: `${BASE}/${site.id}/${col.id}/${encodeURIComponent(e.slug)}` },
@@ -37,10 +38,44 @@ export async function postList(page, app, site, col, alive) {
   );
   page.replaceChildren(
     headBox,
-    entries.length === 0 ? h('div', { class: 'empty' }, h('p', {}, '還沒有文章。寫好後勾選「草稿」可以先存起來，不會出現在網站上。')) : list,
+    ...(entries.length === 0 ? [h('div', { class: 'empty' }, h('p', {}, '還沒有文章。寫好後勾選「草稿」可以先存起來，不會出現在網站上。'))] : [...postFilter(entries, list), list]),
     ...(truncated ? [h('p', { class: 'note' }, `只列出 ${entries.length} 篇，共 ${total} 篇。`)] : []),
   );
   app.enter(list);
+}
+
+/** 文章多的時候才需要搜尋；有草稿時可以只看草稿 */
+function postFilter(entries, list) {
+  const drafts = entries.filter((e) => e.data.draft === true).length;
+  const mixed = drafts > 0 && drafts < entries.length;
+  const many = entries.length > 5;
+  if (!mixed && !many) return [];
+  const none = h('p', { class: 'note', role: 'status' });
+  const input = h('input', { class: 'input', type: 'search', placeholder: '搜尋標題、摘要、#標籤', 'aria-label': '搜尋文章', autocomplete: 'off', spellcheck: 'false' });
+  let which = 'all';
+  const apply = () => {
+    const terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const li of list.children) {
+      const ok = (which === 'all' || li.dataset.draft === String(which === 'draft')) && terms.every((t) => li.dataset.search.includes(t));
+      li.hidden = !ok;
+      if (ok) shown++;
+    }
+    none.textContent = shown === 0 ? '沒有符合的文章。' : '';
+    seg.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.which === which)));
+  };
+  const seg = h(
+    'div',
+    { class: 'seg', role: 'group', 'aria-label': '顯示哪些文章' },
+    [
+      ['all', '全部'],
+      ['live', '已發布'],
+      ['draft', `草稿 ${drafts}`],
+    ].map(([id, text]) => h('button', { class: 'seg-btn', type: 'button', dataset: { which: id }, onclick: () => ((which = id), apply()) }, text)),
+  );
+  input.addEventListener('input', apply);
+  apply();
+  return [h('div', { class: 'post-filter' }, many && input, mixed && seg), none];
 }
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -55,10 +90,10 @@ const readMode = () => {
 
 /** 和網站 src/lib/blog.ts 的 readingMinutes 同樣的算法：中文每分鐘 400 字、英文每分鐘 200 字 */
 const readingMinutes = (md) => {
-  const text = md.replace(/```[\s\S]*?```/g, '');
+  const text = md.replace(/```[\s\S]*?```/g, ' ');
   const cjk = (text.match(/[\u3400-\u9fff]/g) ?? []).length;
-  const words = (text.replace(/[\u3400-\u9fff]/g, ' ').match(/[A-Za-z0-9_]+/g) ?? []).length;
-  return { cjk, minutes: Math.max(1, Math.round(cjk / 400 + words / 200)) };
+  const words = (text.replace(/[\u3400-\u9fff]/g, ' ').match(/[A-Za-z0-9]+/g) ?? []).length;
+  return { count: cjk + words, minutes: Math.max(1, Math.round(cjk / 400 + words / 200)) };
 };
 
 export async function postEditor(page, app, site, col, slugParam, alive) {
@@ -127,8 +162,8 @@ export async function postEditor(page, app, site, col, slugParam, alive) {
     preview.replaceChildren(doc);
   };
   const syncStats = () => {
-    const { cjk, minutes } = readingMinutes(bodyInput.value);
-    stats.textContent = `${cjk.toLocaleString()} 字，約 ${minutes} 分鐘`;
+    const { count, minutes } = readingMinutes(bodyInput.value);
+    stats.textContent = `${count.toLocaleString()} 字，約 ${minutes} 分鐘`;
   };
 
   const snapshot = () => ({ sha, slug: slugInput.value, data: values(), body: bodyInput.value });
@@ -194,16 +229,7 @@ export async function postEditor(page, app, site, col, slugParam, alive) {
   };
   bodyInput.addEventListener('input', bodyChanged);
 
-  // Tab 鍵插入兩個空白，而不是跳到下一個欄位（Esc 之後再按 Tab 可以離開）
-  let escaped = false;
-  bodyInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') escaped = true;
-    if (e.key === 'Tab' && !e.shiftKey && !escaped) {
-      e.preventDefault();
-      insert('  ');
-    }
-  });
-  bodyInput.addEventListener('blur', () => (escaped = false));
+  const tools = markdownTools(bodyInput);
 
   /** 在內文的游標處插入文字。焦點在內文時用 insertText 指令，Ctrl+Z 才能復原 */
   const insert = (text) => {
@@ -269,6 +295,7 @@ export async function postEditor(page, app, site, col, slugParam, alive) {
     panes.dataset.mode = mode;
     seg.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
     bodyInput.hidden = mode === 'preview';
+    tools.hidden = mode === 'preview';
     preview.hidden = mode === 'edit';
     if (!preview.hidden) renderPreview();
     fitBody();
@@ -281,11 +308,11 @@ export async function postEditor(page, app, site, col, slugParam, alive) {
   const del = async () => {
     if (!(await app.confirm(`確定要刪除「${titleOf(data)}」？檔案會直接從 GitHub 刪除，之後只能從 git 紀錄找回。`, '刪除'))) return;
     try {
-      await app.api('DELETE', `${api}/entries/${encodeURIComponent(slugParam)}`, { sha, message: bar.message });
+      const { commit } = await app.api('DELETE', `${api}/entries/${encodeURIComponent(slugParam)}`, { sha, message: bar.message });
       draft.clear();
       app.setDirty(false);
       app.toast('已刪除。', 'ok');
-      startDeployWatch(app, site);
+      startDeployWatch(app, site, commit);
       app.navigate(`${BASE}/${site.id}/${col.id}`);
     } catch (err) {
       failed(app, err);
@@ -326,9 +353,10 @@ export async function postEditor(page, app, site, col, slugParam, alive) {
     h(
       'section',
       { class: 'field body-field' },
-      h('div', { class: 'body-head' }, h('label', { class: 'field-label', for: 'post-body' }, '內文'), stats, h('div', { class: 'body-tools' }, col.uploads && imgBtn, file, seg)),
+      h('div', { class: 'body-head' }, h('label', { class: 'field-label', for: 'post-body' }, '內文'), h('div', { class: 'body-tools' }, col.uploads && imgBtn, file, seg)),
+      h('div', { class: 'md-bar' }, tools, stats),
       panes,
-      h('p', { class: 'field-help', id: 'post-body-help' }, `Markdown；公式寫 $O(n)$，自己一段的 $$…$$ 會置中，金額的錢字號寫成 \\$。圖片可以直接貼上或拖進來，會立刻上傳到公開的 GitHub repo。Tab 縮排；先按 Esc 再按 Tab 可離開編輯區。`),
+      h('p', { class: 'field-help', id: 'post-body-help' }, `Markdown；公式寫 $O(n)$，自己一段的 $$…$$ 會置中，金額的錢字號寫成 \\$。圖片可以直接貼上或拖進來，會立刻上傳到公開的 GitHub repo。選了文字再貼上網址會變成連結。在程式碼和清單裡按 Tab 是縮排，先按 Esc 再按 Tab 可以離開編輯區。`),
     ),
   );
   if (differs) {

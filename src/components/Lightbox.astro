@@ -1,0 +1,198 @@
+---
+// 文章圖片放大：點圖片（或 Tab 到圖片按 Enter）全螢幕顯示，按 Esc、點任何地方關閉。
+// 只有文章裡有圖片時才放進頁面（[...slug].astro 的 hasImages）；樣式用 is:inline，
+// 沒有圖片的文章連 CSS 都不會多載入。在連結裡的圖片維持原本的連結，不能放大。
+---
+
+<dialog class="lightbox" data-lightbox>
+  <figure>
+    <img alt="" data-lightbox-img />
+    <figcaption data-lightbox-caption></figcaption>
+  </figure>
+  <button type="button" class="mono" data-lightbox-close>關閉</button>
+</dialog>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('[data-lightbox]');
+  const big = dialog?.querySelector<HTMLImageElement>('[data-lightbox-img]');
+  const caption = dialog?.querySelector<HTMLElement>('[data-lightbox-caption]');
+
+  if (dialog && big && caption) {
+    const motion = document.documentElement.classList.contains('motion');
+    const EASE = 'cubic-bezier(0.19, 1, 0.22, 1)';
+    /** 小圖最多放大到原始大小的幾倍，再大就糊了 */
+    const MAX_SCALE = 1.5;
+    let source: HTMLImageElement | null = null;
+    let closing = false;
+    /** 正在播的關閉動畫 */
+    let anims: Animation[] = [];
+
+    /** 在畫面內盡量放大，上下左右和說明文字留空間 */
+    const fit = () => {
+      if (!source) return;
+      const w = source.naturalWidth || source.width;
+      const h = source.naturalHeight || source.height;
+      const style = getComputedStyle(dialog);
+      const maxW = dialog.clientWidth - parseFloat(style.paddingLeft) * 2;
+      const maxH = dialog.clientHeight - parseFloat(style.paddingTop) * 2 - caption.offsetHeight;
+      const scale = Math.min(maxW / w, maxH / h, MAX_SCALE);
+      big.style.width = `${Math.round(w * scale)}px`;
+      big.style.height = `${Math.round(h * scale)}px`;
+    };
+
+    /** 從放大後的位置回到文章裡原圖位置的 transform */
+    const toSource = () => {
+      const a = source!.getBoundingClientRect();
+      const b = big.getBoundingClientRect();
+      const x = a.left + a.width / 2 - (b.left + b.width / 2);
+      const y = a.top + a.height / 2 - (b.top + b.height / 2);
+      return `translate(${x}px, ${y}px) scale(${a.width / b.width}, ${a.height / b.height})`;
+    };
+
+    const open = (img: HTMLImageElement) => {
+      // 還沒載入或載入失敗的圖不放大
+      if (dialog.open || (img.complete ? !img.naturalWidth : !img.width)) return;
+      source = img;
+      big.src = img.currentSrc || img.src;
+      caption.textContent = img.alt;
+      dialog.setAttribute('aria-label', img.alt ? `圖片：${img.alt}` : '圖片');
+      dialog.showModal();
+      fit();
+      if (!motion) return;
+      dialog.animate({ opacity: [0, 1] }, { duration: 240, easing: 'ease' });
+      big.animate({ transform: [toSource(), 'none'] }, { duration: 420, easing: EASE });
+    };
+
+    const close = () => {
+      if (!dialog.open || closing) return;
+      const done = () => {
+        closing = false;
+        dialog.close();
+      };
+      if (!motion) return done();
+      closing = true;
+      const options = { duration: 220, easing: 'ease', fill: 'forwards' } as const;
+      const mine = [dialog.animate({ opacity: [1, 0] }, options), big.animate({ transform: ['none', toSource()] }, { ...options, easing: EASE })];
+      anims = mine;
+      Promise.all(mine.map((a) => a.finished))
+        .then(done)
+        .catch(() => {}); // 動畫中途被取消＝已經用別的方式關閉了
+    };
+
+    dialog.addEventListener('click', close);
+    dialog.addEventListener('cancel', (e) => {
+      // Esc：先做完縮回去的動畫再關
+      e.preventDefault();
+      close();
+    });
+    dialog.addEventListener('close', () => {
+      anims.forEach((a) => a.cancel());
+      anims = [];
+      closing = false;
+      // 焦點回到原圖
+      source?.closest('button')?.focus({ preventScroll: true });
+      source = null;
+      big.removeAttribute('src');
+    });
+    window.addEventListener('resize', () => {
+      if (dialog.open) fit();
+    });
+
+    document.querySelectorAll<HTMLImageElement>('[data-prose] img').forEach((img) => {
+      if (img.closest('a')) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'zoom';
+      btn.setAttribute('aria-haspopup', 'dialog');
+      btn.setAttribute('aria-label', img.alt ? `放大圖片：${img.alt}` : '放大圖片');
+      img.replaceWith(btn);
+      btn.append(img);
+      btn.addEventListener('click', () => open(img));
+    });
+  }
+</script>
+
+<style is:inline>
+  .prose .zoom {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-md);
+    background: none;
+    cursor: zoom-in;
+  }
+
+  .lightbox {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: var(--s-8) var(--s-7);
+    border: 0;
+    background: color-mix(in srgb, var(--c-bg) 86%, transparent);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    color: var(--c-text-2);
+    overflow: hidden;
+    cursor: zoom-out;
+  }
+
+  .lightbox::backdrop {
+    background: transparent;
+  }
+
+  .lightbox[open] {
+    display: grid;
+    place-items: center;
+  }
+
+  .lightbox figure {
+    display: grid;
+    justify-items: center;
+    margin: 0;
+  }
+
+  .lightbox img {
+    max-width: none;
+    border-radius: var(--r-md);
+  }
+
+  .lightbox figcaption {
+    max-width: 46rem;
+    font-size: var(--fs-small);
+    line-height: 1.6;
+    text-align: center;
+  }
+
+  .lightbox figcaption:not(:empty) {
+    padding-top: var(--s-4);
+  }
+
+  .lightbox button {
+    position: absolute;
+    top: var(--s-4);
+    right: var(--gutter);
+    padding: 2px 10px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--c-text-2);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    cursor: pointer;
+  }
+
+  .lightbox button:hover {
+    border-color: var(--c-text-3);
+    color: var(--c-text);
+  }
+
+  @media (max-width: 720px) {
+    .lightbox {
+      padding-inline: var(--s-3);
+    }
+  }
+</style>

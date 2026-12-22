@@ -4,6 +4,7 @@
 // - 資料點與座標文字是 HTML，以百分比定位，縮放時不會變形，手機上字也不會縮小到看不見。
 import type { PlatformRating } from '../lib/types';
 import { AC_BANDS, CF_BANDS, acRank, cfRank, rankVars, type Band } from '../lib/ranks';
+import { PLATFORM_NAME, contestUrl, formatDelta } from '../lib/contests';
 import { formatDate } from '../lib/data';
 import type { Platform } from '../lib/types';
 
@@ -15,12 +16,6 @@ interface Props {
 
 const { platform, data } = Astro.props;
 const chartId = Astro.props.id ?? `chart-${platform}`;
-
-const PLATFORM_NAME: Record<Platform, string> = {
-  codeforces: 'Codeforces',
-  atcoder: 'AtCoder',
-  atcoderHeuristic: 'AtCoder Heuristic',
-};
 
 const isCf = platform === 'codeforces';
 const bands: Band[] = isCf ? CF_BANDS : AC_BANDS;
@@ -105,24 +100,34 @@ const yearStride = Math.ceil(yearTicks.length / 7);
 const shownYears = yearTicks.filter((_, i) => i % yearStride === 0);
 
 // ---- 資料點 ----
-const contestUrl = (id: number | string) =>
-  isCf ? `https://codeforces.com/contest/${id}` : `https://atcoder.jp/contests/${id}`;
 const points = contests.map((c, i) => {
-  const delta = c.newRating - c.oldRating;
   return {
-    url: contestUrl(c.id),
+    url: contestUrl(platform, c.id),
     x: pctX(times[i]),
     y: pctY(c.newRating),
     name: c.name,
     date: formatDate(c.date),
     rating: c.newRating,
-    delta: delta > 0 ? `+${delta}` : delta < 0 ? `−${Math.abs(delta)}` : '±0',
+    delta: formatDelta(c.newRating - c.oldRating),
     place: c.place,
     perf: c.performance ?? null,
     color: rankOf(c.newRating).color,
     vars: rankVars(rankOf(c.newRating)),
   };
 });
+// 給瀏覽器端提示框用的資料：只放用得到的欄位（顏色已經在資料點的 style 裡），座標取到小數三位（誤差不到 0.01px）
+const round = (v: number) => Math.round(v * 1000) / 1000;
+const clientPoints = points.map(({ url, x, y, name, date, rating, delta, place, perf }) => ({
+  url,
+  x: round(x),
+  y: round(y),
+  name,
+  date,
+  rating,
+  delta,
+  place,
+  perf,
+}));
 const linePoints = points.map((p) => `${((p.x / 100) * W).toFixed(2)},${((p.y / 100) * H).toFixed(2)}`).join(' ');
 const last = points[points.length - 1];
 
@@ -203,18 +208,18 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
         {points.map((p, i) => (
           <span
             class={i === points.length - 1 ? 'pt latest' : 'pt'}
-            style={`left:${p.x}%;top:${p.y}%;${p.vars}`}
+            style={`left:${round(p.x)}%;top:${round(p.y)}%;${p.vars}`}
             data-i={i}
           />
         ))}
       </div>
 
       <div class="crosshair" data-crosshair></div>
-      <div class="tooltip" data-tooltip role="status" aria-live="polite"></div>
+      <div class="chart-tip" data-tooltip role="status" aria-live="polite"></div>
     </div>
   </div>
   <figcaption class="visually-hidden">{label}</figcaption>
-  <script type="application/json" data-points set:html={JSON.stringify(points)} />
+  <script type="application/json" data-points set:html={JSON.stringify(clientPoints)} />
 </figure>
 
 <style>
@@ -451,84 +456,6 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
   .crosshair.is-on {
     opacity: 1;
   }
-
-  .tooltip {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 2;
-    width: max-content;
-    max-width: min(280px, 100%);
-    padding: var(--s-3) var(--s-4);
-    border: 1px solid var(--c-line);
-    border-radius: var(--r-md);
-    background: var(--c-raised);
-    pointer-events: none;
-    opacity: 0;
-    scale: 0.96;
-    visibility: hidden;
-    /* 出現時淡入放大；從一個點移到下一個點時平滑跟過去 */
-    transition:
-      transform 110ms var(--ease-out),
-      opacity 200ms ease,
-      scale 260ms cubic-bezier(0.19, 1, 0.22, 1),
-      visibility 0s linear 200ms;
-  }
-
-  .tooltip.is-on {
-    opacity: 1;
-    scale: 1;
-    visibility: visible;
-    transition:
-      transform 110ms var(--ease-out),
-      opacity 200ms ease,
-      scale 260ms cubic-bezier(0.19, 1, 0.22, 1),
-      visibility 0s;
-  }
-
-  .tooltip :global(.tt-name) {
-    color: var(--c-text);
-    font-size: var(--fs-small);
-    font-weight: 500;
-    line-height: 1.5;
-  }
-
-  .tooltip :global(.tt-date) {
-    color: var(--c-text-3);
-    font-size: 0.75rem;
-    line-height: 1.6;
-  }
-
-  .tooltip :global(.tt-rows) {
-    display: grid;
-    grid-template-columns: auto auto;
-    gap: 2px var(--s-4);
-    margin: var(--s-2) 0 0;
-    font-size: 0.8125rem;
-    line-height: 1.6;
-  }
-
-  .tooltip :global(.tt-rows dt) {
-    color: var(--c-text-3);
-  }
-
-  .tooltip :global(.tt-rows dd) {
-    margin: 0;
-    color: var(--c-text-2);
-    text-align: right;
-  }
-
-  .tooltip :global(.tt-hint) {
-    margin-top: var(--s-2);
-    color: var(--c-text-3);
-    font-size: 0.75rem;
-    line-height: 1.6;
-  }
-
-  .tooltip :global(.tt-rating) {
-    color: var(--c-text);
-    font-weight: 600;
-  }
 </style>
 
 <script>
@@ -542,7 +469,6 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     delta: string;
     place: number;
     perf: number | null;
-    color: string;
   }
 
   function esc(s: string): string {

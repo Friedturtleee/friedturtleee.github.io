@@ -298,7 +298,7 @@ html.theme-vt::view-transition-new(root) {
 }
 
 /* 換頁（首頁 ⇄ Blogs ⇄ 文章）：舊頁面淡出上移、新頁面淡入，導覽列保持不動。
-   只在支援跨頁 View Transitions 的瀏覽器（Chrome、Edge）且沒有設定減少動態效果時 */
+   只在支援跨頁 View Transitions 的瀏覽器（Chrome、Edge、Safari 18.2 以上）且沒有設定減少動態效果時 */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
@@ -418,6 +418,62 @@ html.motion [data-reveal].is-settled {
   }
 }
 
+/* 篩選按鈕（文章標籤、比賽平台） */
+.tag-btn {
+  padding: 2px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--c-text-3);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  cursor: pointer;
+  transition:
+    color 220ms ease,
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.tag-btn:hover {
+  color: var(--c-text);
+}
+
+.tag-btn[aria-pressed='true'] {
+  border-color: var(--c-line-strong);
+  background: var(--c-raised);
+  color: var(--c-text);
+}
+
+/* 導覽列右邊的圖示按鈕（搜尋、深淺色） */
+.icon-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--c-text-2);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease,
+    var(--magnet-t, transform 0s);
+}
+
+.icon-btn:hover {
+  background: var(--c-raised);
+  color: var(--c-text);
+}
+
+/* 對話框（快速搜尋、圖片放大）打開時，後面的頁面不要跟著捲 */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 /* 文章內的程式碼區塊：底色用網站自己的 token，淺色主題換成淺色配色 */
 .astro-code {
   background-color: var(--c-raised) !important;
@@ -428,8 +484,22 @@ html.motion [data-reveal].is-settled {
   color: var(--shiki-light) !important;
 }
 
+/* 很舊的瀏覽器沒有 color-mix()：半透明底色改成實心，重點獎項的標題不做光掃過（不然字會是透明的） */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .nav.is-scrolled,
+  dialog {
+    background: var(--c-bg) !important;
+  }
+
+  .award-name {
+    background: none !important;
+    color: inherit !important;
+  }
+}
+
 /* 列印／存成 PDF：拿掉背景特效與浮動元件，白底黑字 */
 @media print {
+  dialog,
   .fluid,
   .nav,
   .to-top-fab {
@@ -455,4 +525,83 @@ html.motion [data-reveal].is-settled {
     transform: none !important;
     filter: none !important;
   }
+}
+
+/* 圖表的提示框（rating 走勢、練習紀錄共用；內容由元件的 script 產生） */
+.chart-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: min(280px, 100%);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-md);
+  background: var(--c-raised);
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.96;
+  visibility: hidden;
+  /* 出現時淡入放大；從一個點移到下一個點時平滑跟過去 */
+  transition:
+    transform 110ms var(--ease-out),
+    opacity 200ms ease,
+    scale 260ms cubic-bezier(0.19, 1, 0.22, 1),
+    visibility 0s linear 200ms;
+}
+
+.chart-tip.is-on {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  transition:
+    transform 110ms var(--ease-out),
+    opacity 200ms ease,
+    scale 260ms cubic-bezier(0.19, 1, 0.22, 1),
+    visibility 0s;
+}
+
+.chart-tip .tt-name {
+  color: var(--c-text);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.chart-tip .tt-date {
+  color: var(--c-text-3);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.chart-tip .tt-rows {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px var(--s-4);
+  margin: var(--s-2) 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.chart-tip .tt-rows dt {
+  color: var(--c-text-3);
+}
+
+.chart-tip .tt-rows dd {
+  margin: 0;
+  color: var(--c-text-2);
+  text-align: right;
+}
+
+.chart-tip .tt-hint {
+  margin-top: var(--s-2);
+  color: var(--c-text-3);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.chart-tip .tt-rating {
+  color: var(--c-text);
+  font-weight: 600;
 }

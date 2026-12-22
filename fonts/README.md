@@ -4,7 +4,7 @@
 
 | 檔案 | 內容 | 來源 |
 | --- | --- | --- |
-| `noto-sans-tc-common.woff2` | Noto Sans TC，可變字重 400–700；Big5 常用字 5401 字＋Big5 符號＋ASCII／Latin-1＋全形與 CJK 標點＋建立時網站用到的字 | [google/fonts](https://github.com/google/fonts/tree/main/ofl/notosanstc) 的 `NotoSansTC[wght].ttf` |
+| `noto-sans-tc-common.woff2` | Noto Sans TC，可變字重 400–700；Big5 常用字 5401 字＋Big5 符號＋ASCII／Latin-1＋全形與 CJK 標點＋日文假名（AtCoder 的比賽名稱）＋建立時網站用到的字 | [google/fonts](https://github.com/google/fonts/tree/main/ofl/notosanstc) 的 `NotoSansTC[wght].ttf` |
 | `jetbrains-mono-latin.woff2` | JetBrains Mono，可變字重 400–700；ASCII、Latin-1、常用標點與箭頭 | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) 的 `fonts/variable/JetBrainsMono[wght].ttf` |
 
 授權：SIL Open Font License 1.1（`OFL-NotoSansTC.txt`、`OFL-JetBrainsMono.txt`）。
