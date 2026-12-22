@@ -1,0 +1,234 @@
+---
+// 熱力圖：最近 53 週每天的解題數，顏色越深解越多（CF 和 AtCoder 合在一起算）。
+// 建置時先畫好；日期對齊、提示框、鍵盤、點選由 lib/heatmap.ts 處理（呼叫 setupHeatmap）。
+import Icon from './Icon.astro';
+import { WEEKS, addDays, gridStart, heatLevel, monthLabels } from '../lib/activity';
+
+interface Props {
+  /** 每天的解題數 */
+  counts: Record<string, number>;
+  /** 最後一天 */
+  end: string;
+  /** 給螢幕閱讀器的說明 */
+  label: string;
+}
+
+const { counts, end, label } = Astro.props;
+const start = gridStart(end);
+const PITCH = 20;
+const SIZE = 16;
+const columns = Array.from({ length: WEEKS }, (_, c) =>
+  Array.from({ length: 7 }, (_, r) => {
+    const day = addDays(start, c * 7 + r);
+    return day > end ? 'x' : heatLevel(counts[day] ?? 0);
+  }),
+);
+---
+
+<div class="heat" data-heatmap>
+  <div class="heat-focus" data-heat-focus tabindex="0" role="group" aria-label={label}>
+    <div class="heat-clip">
+      <div class="heat-body">
+        <div class="heat-months mono" data-heat-months aria-hidden="true">
+          {monthLabels(start).map((m) => <span style={`left:${(m.col / WEEKS) * 100}%`}>{m.month}</span>)}
+        </div>
+        <svg data-heat-cells viewBox={`0 0 ${WEEKS * PITCH - (PITCH - SIZE)} ${7 * PITCH - (PITCH - SIZE)}`} aria-hidden="true" focusable="false">
+          {
+            columns.map((rows, c) => (
+              <g style={`--c:${c}`}>
+                {rows.map((level, r) => (
+                  <rect x={c * PITCH} y={r * PITCH} width={SIZE} height={SIZE} rx="3.5" data-l={level} />
+                ))}
+              </g>
+            ))
+          }
+        </svg>
+      </div>
+    </div>
+    <div class="chart-tip heat-tip" data-heat-tip role="status" aria-live="polite"></div>
+  </div>
+  <div class="heat-foot">
+    <slot name="controls" />
+    <div class="heat-legend" aria-hidden="true">
+      {[0, 1, 2, 3, 4].map((l) => <i data-l={l} />)}
+    </div>
+  </div>
+  <template data-heat-icons>
+    <Icon name="check" size={15} />
+    <Icon name="trophy" size={15} />
+  </template>
+</div>
+
+<style>
+  .heat-focus {
+    position: relative;
+    border-radius: var(--r-md);
+    outline-offset: 6px;
+  }
+
+  .heat-months {
+    position: relative;
+    height: 1.5rem;
+    color: var(--c-text-3);
+    font-size: 0.8125rem;
+    line-height: 1;
+  }
+
+  .heat-months :global(span) {
+    position: absolute;
+    top: 0;
+  }
+
+  svg[data-heat-cells] {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    touch-action: pan-y;
+  }
+
+  [data-l] {
+    --heat: var(--c-accent);
+    fill: var(--heat);
+    background: var(--heat);
+  }
+
+  rect {
+    transition:
+      fill 320ms ease,
+      fill-opacity 320ms ease;
+  }
+
+  [data-l='0'] {
+    --heat: var(--c-grid);
+  }
+
+  /* 深淺用不透明度：段位色換了，熱力圖就跟著換 */
+  [data-l='1'] {
+    fill-opacity: 0.32;
+  }
+
+  [data-l='2'] {
+    fill-opacity: 0.54;
+  }
+
+  [data-l='3'] {
+    fill-opacity: 0.77;
+  }
+
+  [data-l='x'] {
+    visibility: hidden;
+  }
+
+  rect:global(.is-on) {
+    stroke: var(--c-text);
+    stroke-width: 2;
+  }
+
+  /* 選了某一天：其他天淡下來 */
+  svg:global(.has-pick) rect:not(:global(.is-picked)) {
+    opacity: 0.35;
+  }
+
+  rect:global(.is-picked) {
+    stroke: var(--c-text);
+    stroke-width: 2;
+  }
+
+  .heat:global(.can-pick) svg {
+    cursor: pointer;
+  }
+
+  .heat-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--s-4);
+    margin-top: var(--s-3);
+  }
+
+  .heat-legend {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .heat-legend i {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+
+  .heat-legend i[data-l='1'] {
+    opacity: 0.32;
+  }
+
+  .heat-legend i[data-l='2'] {
+    opacity: 0.54;
+  }
+
+  .heat-legend i[data-l='3'] {
+    opacity: 0.77;
+  }
+
+  .heat-tip :global(.heat-count) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--c-text);
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .heat-tip :global(.heat-count svg) {
+    color: var(--c-text-3);
+  }
+
+  .heat-tip :global(.heat-count svg:not(:first-child)) {
+    margin-left: var(--s-2);
+  }
+
+  /* 進入畫面時一排一排由左往右出現 */
+  .heat:global(.will-draw) g {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  .heat:global(.will-draw.is-drawn) g {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 420ms ease calc(var(--c) * 12ms),
+      transform 520ms cubic-bezier(0.19, 1, 0.22, 1) calc(var(--c) * 12ms);
+  }
+
+  /* 手機放不下一整年：只露出最近半年，格子才看得清楚 */
+  @media (max-width: 720px) {
+    .heat-clip {
+      overflow: hidden;
+      /* 選到最邊邊的格子時，外框不要被裁掉 */
+      margin: -3px;
+      padding: 3px;
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+      mask-image: linear-gradient(to right, transparent, #000 28px);
+    }
+
+    .heat-body {
+      width: 200%;
+      margin-left: -100%;
+    }
+  }
+
+  [data-l] {
+    forced-color-adjust: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  @media print {
+    .heat:global(.will-draw) g {
+      opacity: 1 !important;
+      transform: none !important;
+    }
+  }
+</style>

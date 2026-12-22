@@ -1,6 +1,7 @@
 // 快速搜尋（QuickSearch.astro）用的資料；第一次打開搜尋時才下載
 import type { APIRoute } from 'astro';
-import { contests, formatDelta } from '../lib/contests';
+import { showDay } from '../lib/activity';
+import { PLATFORM_NAME, contests, formatDelta } from '../lib/contests';
 import { awards, formatDate, formatYearMonth, profile, projects } from '../lib/data';
 import { getPosts, plainText, postUrl } from '../lib/blog';
 
@@ -48,9 +49,9 @@ export const GET: APIRoute = async () => {
       group: 'Contests' as const,
       title: c.name,
       url: c.url,
-      meta: `${formatDate(c.date)}，rating ${c.rating}（${formatDelta(c.delta)}）`,
-      // 網址最後一段是比賽代號：搜 abc489、abc 489 都找得到
-      body: `${c.platformName} ${c.url.split('/').at(-1)}`,
+      meta: `${showDay(c.day)}，rating ${c.rating}（${formatDelta(c.delta)}）`,
+      // 搜 abc489、abc 489 都找得到
+      body: `${PLATFORM_NAME[c.platform]} ${c.id}`,
     })),
     ...(
       [

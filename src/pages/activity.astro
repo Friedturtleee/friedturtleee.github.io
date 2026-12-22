@@ -1,0 +1,649 @@
+---
+// 動態：每天解了哪些題、打了哪些比賽。熱力圖可以點某一天，也可以依平台、類型、關鍵字篩選。
+// 資料先內嵌在頁面裡（solves.json、ratings.json），打開後再向兩個平台抓最新的補上（lib/live.ts）。
+import Layout from '../layouts/Layout.astro';
+import Nav from '../components/Nav.astro';
+import PageTitle from '../components/PageTitle.astro';
+import Heatmap from '../components/Heatmap.astro';
+import Stats from '../components/Stats.astro';
+import Icon from '../components/Icon.astro';
+import Footer from '../components/Footer.astro';
+import BackToTop from '../components/BackToTop.astro';
+import { countByDay, solveStats, taipeiDay } from '../lib/activity';
+import { contests, solves } from '../lib/contests';
+import { profile, solves as solvesData } from '../lib/data';
+
+const stats = solveStats(solves);
+const data = { handles: profile.handles, solves: solvesData, contests };
+---
+
+<Layout title={`Activity — ${profile.name}`} description={`${profile.name} 在 Codeforces 與 AtCoder 的解題與比賽紀錄。`}>
+  <a class="skip-link" href="#main">跳到主要內容</a>
+  <Nav page="activity" />
+  <main id="main">
+    <header id="top" class="page-head container">
+      <PageTitle lines={['Activity']} />
+      <div data-reveal>
+        <Stats
+          items={[
+            { icon: 'check', label: '解題數', value: String(stats.solved), key: 'solved' },
+            { icon: 'trophy', label: '比賽場數', value: String(contests.length), key: 'contests' },
+            { icon: 'calendar', label: '解題天數', value: String(stats.days), key: 'days' },
+            { icon: 'flame', label: '最長連續解題天數', value: String(stats.streak), key: 'streak' },
+          ]}
+        />
+      </div>
+    </header>
+
+    <section class="container" aria-label="熱力圖" data-reveal>
+      <Heatmap counts={countByDay(solves)} end={taipeiDay(new Date())} label="每天的解題數，可用方向鍵逐日查看，按 Enter 只看那一天">
+        <div slot="controls" class="range">
+          <button type="button" class="icon-btn" data-shift="-1" aria-label="往前半年"><Icon name="left" size={18} /></button>
+          <button type="button" class="icon-btn" data-shift="1" aria-label="往後半年"><Icon name="right" size={18} /></button>
+          <span class="live" data-live="loading" title="即時更新中"></span>
+        </div>
+      </Heatmap>
+    </section>
+
+    <section class="container feed-section" aria-labelledby="feed-title" data-feed-top>
+      <h2 id="feed-title" class="visually-hidden">每天的紀錄</h2>
+      <div class="tools" data-reveal>
+        <label class="search">
+          <Icon name="search" size={16} />
+          <input type="search" aria-label="搜尋題目或比賽" autocomplete="off" spellcheck="false" data-search />
+        </label>
+        <div class="group mono" role="group" aria-label="平台">
+          <button type="button" class="tag-btn" data-platform="" aria-pressed="true">All</button>
+          <button type="button" class="tag-btn" data-platform="codeforces" aria-pressed="false">Codeforces</button>
+          <button type="button" class="tag-btn" data-platform="atcoder" aria-pressed="false">AtCoder</button>
+        </div>
+        <div class="group" role="group" aria-label="類型">
+          <button type="button" class="tag-btn icon" data-kind="solve" aria-pressed="false" aria-label="只看解題" title="只看解題"><Icon name="check" size={17} /></button>
+          <button type="button" class="tag-btn icon" data-kind="contest" aria-pressed="false" aria-label="只看比賽" title="只看比賽"><Icon name="trophy" size={17} /></button>
+        </div>
+        <button type="button" class="tag-btn day-chip mono" data-day-chip aria-pressed="true" hidden>
+          <span data-day-text></span>
+          <Icon name="close" size={14} />
+        </button>
+      </div>
+      <p class="visually-hidden" role="status" data-status></p>
+      <ol class="feed" data-feed></ol>
+      <p class="nothing" data-nothing hidden aria-label="沒有符合的紀錄"><Icon name="search" size={28} /></p>
+      <div data-more aria-hidden="true"></div>
+    </section>
+  </main>
+  <Footer />
+  <BackToTop />
+  <template data-icons>
+    <span data-icon="check"><Icon name="check" size={16} /></span>
+    <span data-icon="trophy"><Icon name="trophy" size={16} /></span>
+    <span data-icon="up"><Icon name="arrow-up" size={14} /></span>
+  </template>
+  <script type="application/json" data-activity-data set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />
+</Layout>
+
+<script>
+  import { addDays, allSolves, countByDay, gridStart, placeContests, showDay, solveStats, taipeiDay, type Contest, type Solve } from '../lib/activity';
+  import { setupHeatmap } from '../lib/heatmap';
+  import { fetchLive } from '../lib/live';
+  import { acRank, cfRank, rankVars } from '../lib/ranks';
+  import type { Profile, SolvesData } from '../lib/types';
+
+  const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+  const initial = JSON.parse($('[data-activity-data]').textContent!) as { handles: Profile['handles']; solves: SolvesData; contests: Contest[] };
+  let solves: Solve[] = allSolves(initial.solves);
+  let contests: Contest[] = initial.contests;
+
+  // ---- 目前的篩選條件；寫進網址，可以分享、返回時也還在 ----
+  const params = new URLSearchParams(location.search);
+  const state = {
+    platform: ['codeforces', 'atcoder'].includes(params.get('p') ?? '') ? params.get('p')! : '',
+    kind: ['solve', 'contest'].includes(params.get('t') ?? '') ? params.get('t')! : '',
+    query: params.get('q') ?? '',
+    day: /^\d{4}-\d{2}-\d{2}$/.test(params.get('d') ?? '') ? params.get('d') : null,
+    /** 熱力圖往前移了幾個半年 */
+    shift: 0,
+  };
+  const saveUrl = () => {
+    const p = new URLSearchParams();
+    if (state.day) p.set('d', state.day);
+    if (state.platform) p.set('p', state.platform);
+    if (state.kind) p.set('t', state.kind);
+    if (state.query) p.set('q', state.query);
+    history.replaceState(history.state, '', `${location.pathname}${p.size ? `?${p}` : ''}`);
+  };
+
+  const today = () => taipeiDay(new Date());
+  const HALF_YEAR = 26 * 7;
+  const motion = document.documentElement.classList.contains('motion');
+
+  // ---- 建立畫面 ----
+  const icon = (name: string) => $<HTMLTemplateElement>('[data-icons]').content.querySelector(`[data-icon="${name}"] svg`)!.cloneNode(true) as SVGElement;
+  type Child = Node | string | false | undefined;
+  const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, string>, ...children: Child[]) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
+    el.append(...children.filter((c): c is Node | string => !!c));
+    return el;
+  };
+  const link = (cls: string, url: string, title: string, ...children: Child[]) => h('a', { class: cls, href: url, target: '_blank', rel: 'noopener', ...(title && { title }) }, ...children);
+  const hidden = (text: string) => h('span', { class: 'visually-hidden' }, text);
+  // 「Div. 2」不要從中間斷行
+  const contestName = (name: string) => name.replace(/Div\. (?=\d)/g, 'Div.\u00a0');
+  const delta = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '±0');
+
+  /** 每場比賽是不是第一次到那個段位 */
+  let firstTimes = new Set<Contest>();
+  const findFirstTimes = () => {
+    firstTimes = new Set();
+    for (const p of ['codeforces', 'atcoder']) {
+      let best = -Infinity;
+      for (const c of contests.filter((x) => x.platform === p).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
+        const { min } = bandOf(c);
+        if (Number.isFinite(min) && min > best) firstTimes.add(c);
+        best = Math.max(best, min);
+      }
+    }
+  };
+  const bandOf = (c: Contest) => (c.platform === 'codeforces' ? cfRank : acRank)(c.rating);
+
+  /** 一場比賽：名稱、rating、名次、比賽當天解出的題目 */
+  const contestRow = (c: Contest, solved: Solve[]) => {
+    const band = bandOf(c);
+    const up = firstTimes.has(c);
+    const upText = `第一次到 ${band.title}`;
+    return h(
+      'li',
+      { class: 'row contest', style: rankVars(band) },
+      h('span', { class: 'ico' }, icon('trophy'), hidden('比賽')),
+      link('name', c.url, '', contestName(c.name)),
+      h(
+        'span',
+        { class: 'result mono' },
+        up && h('span', { class: 'up', title: upText }, icon('up'), hidden(upText)),
+        h('span', { class: 'rating rank-color' }, hidden('rating '), String(c.rating)),
+        h('span', { class: 'delta' }, delta(c.delta)),
+      ),
+      h(
+        'span',
+        { class: 'sub mono' },
+        h('span', { class: 'place' }, hidden('名次 '), `#${c.place}`),
+        solved.length > 0 &&
+          h('span', { class: 'letters' }, ...[...solved].sort((a, b) => a.letter.localeCompare(b.letter)).map((s) => link('letter', s.url, s.name, s.letter, hidden(` ${s.name}`)))),
+      ),
+    );
+  };
+  const solveRow = (s: Solve) =>
+    h('li', { class: 'row solve' }, h('span', { class: 'ico' }, icon('check'), hidden('解題')), link('name', s.url, '', s.name), s.name !== s.label && h('span', { class: 'label mono' }, s.label));
+
+  interface Day {
+    day: string;
+    contests: Contest[];
+    solves: Solve[];
+  }
+  const dayItem = ({ day, contests: cs, solves: ss }: Day, i: number) => {
+    const nested = new Set<Solve>();
+    const rows: Node[] = cs.map((c) => {
+      const mine = ss.filter((s) => s.platform === c.platform && s.contest === c.id);
+      mine.forEach((s) => nested.add(s));
+      return contestRow(c, mine);
+    });
+    rows.push(...ss.filter((s) => !nested.has(s)).map(solveRow));
+    return h('li', { class: 'day', style: `--i:${i}` }, h('time', { class: 'date mono', datetime: day }, showDay(day)), h('ul', {}, ...rows));
+  };
+
+  // ---- 篩選 ----
+  const matches = (text: string) => {
+    const t = text.toLowerCase();
+    return state.query
+      .toLowerCase()
+      .split(/\s+/)
+      .every((w) => t.includes(w));
+  };
+  const onPlatform = (x: { platform: string }) => !state.platform || x.platform === state.platform;
+  /** 依平台、類型、關鍵字篩選（不管選了哪一天）：熱力圖用 */
+  const filtered = () => {
+    const platformContests = contests.filter(onPlatform);
+    const names = new Map(platformContests.map((c) => [`${c.platform}/${c.id}`, c.name]));
+    return {
+      contests: state.kind === 'solve' ? [] : platformContests.filter((c) => matches(`${c.name} ${c.id}`)),
+      solves: state.kind === 'contest' ? [] : solves.filter((s) => onPlatform(s) && matches(`${s.name} ${s.label} ${s.id} ${names.get(`${s.platform}/${s.contest}`) ?? ''}`)),
+    };
+  };
+
+  // ---- 清單：一次放 PAGE 天，捲到底再接著放 ----
+  const PAGE = 20;
+  const feed = $('[data-feed]');
+  const more = $('[data-more]');
+  const nothing = $('[data-nothing]');
+  let queue: Day[] = [];
+  const showMore = () => feed.append(...queue.splice(0, PAGE).map(dayItem));
+  const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && queue.length > 0 && refill(), { rootMargin: '800px 0px' });
+  const refill = () => {
+    showMore();
+    // 放完還是沒有填滿時，observer 不會再通知一次，重新觀察就會
+    io.unobserve(more);
+    if (queue.length > 0) io.observe(more);
+  };
+
+  const heat = setupHeatmap($('[data-heatmap]'), (day) => {
+    state.day = state.day === day ? null : day;
+    render();
+  });
+  const chip = $<HTMLButtonElement>('[data-day-chip]');
+  const search = $<HTMLInputElement>('[data-search]');
+
+  const setStat = (key: string, n: number) => {
+    const el = $(`[data-stat="${key}"]`);
+    if (el.dataset.count === String(n)) return;
+    // 還沒進入畫面的數字會自己從 0 跑到 data-count
+    const waiting = motion && el.textContent === '0' && el.dataset.count !== '0';
+    el.dataset.count = String(n);
+    el.style.minWidth = '';
+    if (!waiting) el.textContent = String(n);
+  };
+
+  const render = () => {
+    const { contests: cs, solves: ss } = filtered();
+    const now = today();
+
+    // 數字：跟著平台走，不受關鍵字影響
+    const mine = solves.filter(onPlatform);
+    const stats = solveStats(mine);
+    setStat('solved', stats.solved);
+    setStat('days', stats.days);
+    setStat('streak', stats.streak);
+    setStat('contests', contests.filter(onPlatform).length);
+
+    // 熱力圖
+    const end = addDays(now, state.shift * HALF_YEAR);
+    heat.update({ end, solves: countByDay(ss), contests: countByDay(cs) });
+    heat.select(state.day);
+    const first = [...solves, ...contests].reduce((m, x) => (x.day < m ? x.day : m), now);
+    $<HTMLButtonElement>('[data-shift="-1"]').disabled = gridStart(end) <= first;
+    $<HTMLButtonElement>('[data-shift="1"]').disabled = state.shift >= 0;
+
+    // 清單：新的在上面
+    const days = new Map<string, Day>();
+    const at = (day: string) => days.get(day) ?? days.set(day, { day, contests: [], solves: [] }).get(day)!;
+    const inRange = (x: { day: string }) => (state.day ? x.day === state.day : x.day <= end);
+    cs.filter(inRange).forEach((c) => at(c.day).contests.push(c));
+    ss.filter(inRange).forEach((s) => at(s.day).solves.push(s));
+    queue = [...days.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
+    nothing.hidden = queue.length > 0;
+    $('[data-status]').textContent = `${days.size} 天`;
+    feed.replaceChildren();
+    refill();
+
+    document.querySelectorAll<HTMLElement>('[data-platform]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.platform === state.platform)));
+    document.querySelectorAll<HTMLElement>('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === state.kind)));
+    chip.hidden = !state.day;
+    if (state.day) {
+      $('[data-day-text]').textContent = showDay(state.day);
+      chip.setAttribute('aria-label', `${showDay(state.day)}，取消選取這一天`);
+    }
+    saveUrl();
+  };
+
+  document.querySelectorAll<HTMLElement>('[data-platform]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.platform = b.dataset.platform!;
+      render();
+    }),
+  );
+  document.querySelectorAll<HTMLElement>('[data-kind]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.kind = state.kind === b.dataset.kind ? '' : b.dataset.kind!;
+      render();
+    }),
+  );
+  document.querySelectorAll<HTMLElement>('[data-shift]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.shift = Math.min(0, state.shift + Number(b.dataset.shift));
+      render();
+    }),
+  );
+  chip.addEventListener('click', () => {
+    state.day = null;
+    render();
+    search.focus({ preventScroll: true });
+  });
+  search.value = state.query;
+  const onSearch = () => {
+    state.query = search.value.trim();
+    render();
+  };
+  // 注音還在選字時先不搜尋
+  search.addEventListener('input', (e) => (e as InputEvent).isComposing || onSearch());
+  search.addEventListener('compositionend', onSearch);
+
+  // 從首頁點某一天過來：熱力圖要移到看得到那一天的範圍
+  while (state.day && state.day < gridStart(addDays(today(), state.shift * HALF_YEAR)) && state.shift > -40) state.shift--;
+  findFirstTimes();
+  render();
+
+  // ---- 最新紀錄 ----
+  const dot = $('[data-live]');
+  const lastAtCoder = solves.filter((s) => s.platform === 'atcoder').reduce((m, s) => (s.day > m ? s.day : m), '2010-01-01');
+  fetchLive(initial.handles, lastAtCoder).then((live) => {
+    dot.dataset.live = live ? 'on' : 'off';
+    if (!live) return;
+    dot.title = '已更新到最新';
+    const known = new Set(solves.map((s) => `${s.platform}/${s.id}`));
+    const rated = new Set(contests.map((c) => `${c.platform}/${c.id}`));
+    const newSolves = live.solves.filter((s) => !known.has(`${s.platform}/${s.id}`));
+    const newContests = live.contests.filter((c) => !rated.has(`${c.platform}/${c.id}`));
+    if (newSolves.length + newContests.length === 0) return;
+    solves = [...solves, ...newSolves];
+    contests = placeContests([...contests, ...newContests], solves);
+    findFirstTimes();
+    render();
+  });
+</script>
+
+<style>
+  .page-head {
+    padding-top: calc(var(--nav-h) + var(--s-9));
+    padding-bottom: var(--s-7);
+  }
+
+  .page-head > div {
+    margin-top: var(--s-6);
+  }
+
+  .range {
+    display: flex;
+    align-items: center;
+    /* 圖示和格子的左邊對齊 */
+    margin-left: -9px;
+  }
+
+  .range button:disabled {
+    opacity: 0.3;
+    pointer-events: none;
+  }
+
+  /* 即時資料：抓的時候呼吸，抓到了是實心的強調色 */
+  .live {
+    width: 7px;
+    height: 7px;
+    margin-left: var(--s-2);
+    border-radius: 50%;
+    background: var(--c-line-strong);
+    transition:
+      background-color 400ms ease,
+      opacity 400ms ease;
+  }
+
+  .live[data-live='on'] {
+    background: var(--c-accent);
+  }
+
+  .live[data-live='off'] {
+    opacity: 0;
+  }
+
+  :global(html.motion) .live[data-live='loading'] {
+    animation: live 1.2s ease-in-out infinite alternate;
+  }
+
+  @keyframes live {
+    from {
+      opacity: 0.3;
+    }
+  }
+
+  .feed-section {
+    padding-top: var(--s-8);
+  }
+
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-3) var(--s-5);
+  }
+
+  .search {
+    display: flex;
+    flex: 0 1 15rem;
+    align-items: center;
+    gap: var(--s-2);
+    border-bottom: 1px solid var(--c-line-strong);
+    color: var(--c-text-3);
+    transition: border-color var(--dur-med) ease;
+  }
+
+  .search:focus-within {
+    border-color: var(--c-accent);
+  }
+
+  .search :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .search input {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--c-text);
+    font: inherit;
+    font-size: var(--fs-small);
+  }
+
+  /* iOS 在字小於 16px 的輸入框會自動放大畫面 */
+  @media (pointer: coarse) {
+    .search input {
+      font-size: 1rem;
+    }
+  }
+
+  .group {
+    display: flex;
+    gap: 2px;
+  }
+
+  .tag-btn.icon {
+    display: grid;
+    place-items: center;
+    padding: 5px 10px;
+  }
+
+  .day-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .day-chip[hidden] {
+    display: none;
+  }
+
+  .nothing {
+    margin-top: var(--s-7);
+    color: var(--c-line-strong);
+  }
+
+  .feed {
+    display: grid;
+    gap: var(--s-6);
+    margin-top: var(--s-7);
+    /* 換篩選條件時清單會先變短，留點高度頁面才不會跳動 */
+    min-height: 40vh;
+    align-content: start;
+  }
+
+  .feed :global(.day) {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    column-gap: var(--s-5);
+  }
+
+  :global(html.motion) .feed :global(.day) {
+    animation: day-in 420ms cubic-bezier(0.19, 1, 0.22, 1) backwards;
+    animation-delay: calc(min(var(--i), 8) * 35ms);
+  }
+
+  @keyframes day-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+
+  .feed :global(.date) {
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    line-height: 1.75rem;
+  }
+
+  .feed :global(ul) {
+    display: grid;
+    gap: var(--s-2);
+  }
+
+  .feed :global(.row) {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    column-gap: var(--s-3);
+    transition: transform 360ms cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .feed :global(.contest:not(:last-child)) {
+    margin-bottom: var(--s-2);
+  }
+
+  .feed :global(.row:hover) {
+    transform: translateX(6px);
+  }
+
+  .feed :global(.ico) {
+    display: grid;
+    align-items: center;
+    height: 1.75rem;
+    color: var(--c-text-3);
+  }
+
+  .feed :global(.contest .ico) {
+    color: var(--c-text);
+  }
+
+  .feed :global(.name) {
+    color: var(--c-text-2);
+    line-height: 1.75rem;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    transition: color var(--dur-fast) ease;
+  }
+
+  .feed :global(.contest .name) {
+    color: var(--c-text);
+    font-weight: 500;
+  }
+
+  .feed :global(.row:hover .name) {
+    color: var(--c-text);
+  }
+
+  .feed :global(.label) {
+    color: var(--c-text-3);
+    font-size: 0.875rem;
+    line-height: 1.75rem;
+  }
+
+  .feed :global(.result) {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-2);
+    line-height: 1.75rem;
+  }
+
+  .feed :global(.rating) {
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  .feed :global(.up) {
+    align-self: center;
+    display: grid;
+    color: var(--rc);
+  }
+
+  :global(:root[data-theme='light']) .feed :global(.up) {
+    color: var(--rc-l);
+  }
+
+  .feed :global(.delta) {
+    min-width: 4ch;
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+    text-align: right;
+  }
+
+  .feed :global(.sub) {
+    display: flex;
+    grid-column: 2 / -1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-4);
+    color: var(--c-text-3);
+    font-size: 0.875rem;
+    line-height: 1.75rem;
+  }
+
+  .feed :global(.letters) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  /* 比賽當天解出的題目：和熱力圖同樣的方格 */
+  .feed :global(.letter) {
+    min-width: 1.625rem;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--c-accent) 26%, transparent);
+    color: var(--c-text);
+    font-size: 0.8125rem;
+    line-height: 1.5rem;
+    text-align: center;
+    text-decoration: none;
+    transition: background-color var(--dur-fast) ease;
+  }
+
+  .feed :global(.letter:hover) {
+    background: color-mix(in srgb, var(--c-accent) 55%, transparent);
+  }
+
+  @media (max-width: 720px) {
+    .page-head {
+      padding-top: calc(var(--nav-h) + var(--s-8));
+    }
+
+    .search {
+      flex-basis: 100%;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .tools {
+      gap: var(--s-3) var(--s-2);
+    }
+
+    .group {
+      gap: 0;
+    }
+
+    .tools .tag-btn {
+      padding-inline: 9px;
+    }
+
+    .feed :global(.day) {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--s-1);
+    }
+  }
+</style>

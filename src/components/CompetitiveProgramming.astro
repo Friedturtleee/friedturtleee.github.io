@@ -3,9 +3,9 @@
 import Section from './Section.astro';
 import RatingStats from './RatingStats.astro';
 import RatingChart from './RatingChart.astro';
-import Practice from './Practice.astro';
+import Activity from './Activity.astro';
 import Icon from './Icon.astro';
-import { PLATFORM_NAME, contests } from '../lib/contests';
+import { PLATFORM_NAME, solves } from '../lib/contests';
 import { profile, ratings } from '../lib/data';
 import type { Platform, PlatformRating, RatingsData } from '../lib/types';
 
@@ -24,9 +24,6 @@ const PROFILE_URL: Record<Platform, string | undefined> = {
   atcoder: acHandle && `https://atcoder.jp/users/${acHandle}`,
   atcoderHeuristic: acHandle && `https://atcoder.jp/users/${acHandle}?contestType=heuristic`,
 };
-
-// 還沒有解過題（或還沒抓到資料）時不顯示練習紀錄
-const solved = (data.activity?.codeforces?.solved ?? 0) + (data.activity?.atcoder?.solved ?? 0);
 
 const items: { platform: Platform; data: PlatformRating | null }[] = [
   { platform: 'codeforces', data: data.codeforces },
@@ -68,14 +65,7 @@ if (data.atcoderHeuristic) {
       ))
     }
   </div>
-  {contests.length > 0 && (
-    <p class="more" data-reveal>
-      <a class="text-link" href="/contests/">
-        <span>所有比賽（{contests.length}）</span>
-      </a>
-    </p>
-  )}
-  {data.activity && solved > 0 && <Practice activity={data.activity} />}
+  {solves.length > 0 && <Activity />}
 </Section>
 
 <style>
@@ -104,14 +94,6 @@ if (data.atcoderHeuristic) {
     font-size: 1.375rem;
     font-weight: 600;
     letter-spacing: -0.01em;
-  }
-
-  .more {
-    margin-top: var(--s-6);
-  }
-
-  .more .text-link {
-    font-size: var(--fs-body);
   }
 
   .empty {

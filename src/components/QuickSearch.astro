@@ -53,11 +53,11 @@ import Icon from './Icon.astro';
     const onHome = location.pathname === '/';
 
     const sections: Entry[] = [
-      ['Rating', 'cp', 'Codeforces、AtCoder、練習紀錄'],
+      ['Rating', 'cp', 'Codeforces、AtCoder'],
       ['Awards', 'awards', '獎項'],
       ['Projects', 'projects', '專案'],
       ['About', 'about', '關於'],
-      ['Contests', '/contests/', '所有比賽'],
+      ['Activity', '/activity/', '每天的解題與比賽'],
       ['Blogs', '/blog/', '所有文章'],
     ].map(([title, to, meta]) => ({ group: 'Go to', title, meta, url: to.startsWith('/') ? to : `/#${to}` }));
     const actions: Entry[] = [

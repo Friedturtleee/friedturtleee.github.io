@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `README.md` 為準；三份文件要保持一致。
 
-最後更新：2026-12-22（練習紀錄、快速搜尋、文章分享圖、文章頁與後台編輯器功能）
+最後更新：2026-12-23（Activity 熱力圖與動態頁）
 
 ---
 
@@ -15,8 +15,8 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 - repo 根目錄的 `CNAME`（內容 `friedturtleee.me`）是使用者在 GitHub 上建立的；`astro.config.mjs` 的 `site` 也設成 `https://friedturtleee.me`。
 - 用 GitHub Actions 部署時，自訂網域以 repo 的 Settings → Pages 為準，`CNAME` 檔只是紀錄。
 
-- **首頁（一頁式，由上往下捲）**：開頭大標題「Hello, I'm friedturtleee」→ Rating（CF／AtCoder 並排、數字＋走勢圖；下面是 Practice 練習紀錄）→ Awards（獎項）→ Projects（專案）→ About（關於）→ Blogs（最新三篇）→ 頁尾。導覽列和區塊標題都用英文，內文是中文。
-- **`/contests/`**：所有 rated 比賽（依月份、可篩選平台）。
+- **首頁（一頁式，由上往下捲）**：開頭大標題「Hello, I'm friedturtleee」→ Rating（CF／AtCoder 並排、數字＋走勢圖；下面是 Activity 練習熱力圖）→ Awards（獎項）→ Projects（專案）→ About（關於）→ Blogs（最新三篇）→ 頁尾。導覽列和區塊標題都用英文，內文是中文。
+- **`/activity/`**（動態）：每天解了哪些題、打了哪些比賽；熱力圖可以點某一天，可依平台、類型、關鍵字篩選，打開時會抓最新紀錄。
 - **`/blog/`**：文章列表（搜尋、標籤篩選）。
 - **`/blog/<檔名>/`**：文章頁（目錄、程式碼複製、段落連結、圖片放大、相關文章、更新日期、上一篇／下一篇）。
 - **`/rss.xml`**、**`/sitemap.xml`**、**`/404.html`**、**`/search.json`**（快速搜尋的資料）、**`/og.png`** 與 **`/og/<檔名>.png`**（分享預覽圖，建置時產生）。
@@ -26,6 +26,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 
 - 繁體中文介面與文件；回覆也用繁體中文。
 - 黑白為主、簡潔精緻、動畫流暢但短；不要「一塊一塊」的卡片感，要連續閱讀的感覺；不希望風格太固定（有動態、會呼吸）。
+- 這個網站是展示給別人看的：不要放「怎麼看這張圖」之類的說明文字，能用圖示就用圖示（文字留給滑鼠提示和螢幕閱讀器）。不喜歡圓點圖，不需要題目難度。
 - 顏色只用在 rating／段位相關的地方；全站強調色＝目前 CF 段位色。
 - 文字選取已關閉（輸入框、文章程式碼除外）。
 
@@ -45,11 +46,10 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 ```
 .github/workflows/
   deploy.yml            push 到 master／被呼叫時建置並部署 Pages
-  update-ratings.yml    cron 17 */6 * * *：抓 rating 與練習紀錄 → 有變動就 commit → 呼叫 deploy.yml；
-                        cron 5 16 * * *（台北 00:05）：沒有變動也重新部署，月曆和「最近 30 天」才會跟著日期走
+  update-ratings.yml    cron 17 */6 * * *：抓 rating 與解題紀錄 → 有變動就 commit → 呼叫 deploy.yml；
   deploy-admin.yml      admin/（或後台外觀的來源檔）有變動時：測試 → 部署後台到 Cloudflare（environment `admin` 的兩個 secret）
 scripts/fetch-ratings.mjs  抓 CF（官方 API）與 AtCoder（/users/X/history/json，Heuristic 用 ?contestType=heuristic）；
-                        練習紀錄：CF user.status、AtCoder Problems（kenkoooo.com）的 v3/user/submissions
+                        解題紀錄：CF user.status、AtCoder Problems（kenkoooo.com）的 v3/user/submissions 與 resources/problems.json（題名）
 integrations/           建置時的處理：font-subset（裁字）、image-size（圖片尺寸）、math（公式）、og-image（分享預覽圖）
 src/
   data/                 內容資料（使用者會改的地方）
@@ -57,30 +57,34 @@ src/
     awards.yaml         獎項
     projects.yaml       專案（date＝YYYY-MM 或 YYYY；github＝原始碼、link＝其他連結；舊欄位 demo 仍可用）
     ratings.json        自動產生，不要手改（格式見 lib/types.ts 的 RatingsData）
+    solves.json         自動產生，不要手改：解過的每一題（SolvesData）
   content/blog/*.md     文章（frontmatter：title, date, updated, summary, tags, draft）
   content.config.ts     文章欄位定義
   lib/
     types.ts            全站型別（Profile, Award, Project, RatingsData, Platform…）
     data.ts             讀 yaml/json、檢查欄位（格式錯就讓建置失敗）、依日期排序、日期格式化
     words.ts            大標題斷行用：英文單字不拆開、標點跟著前後的字
-    contests.ts         所有比賽合在一起（/contests/、快速搜尋、走勢圖共用的網址與漲跌格式）
+    contests.ts         所有比賽與解題合在一起（/activity/、快速搜尋、走勢圖共用的網址與漲跌格式）
     ranks.ts            段位與段位色（color＝深色主題、light＝淺色主題）、rankVars()
     blog.ts             getPosts()、readingMinutes()、postUrl()、lastModified()、relatedPosts()、plainText()（搜尋用）
-    practice.ts         練習紀錄的計算（合併兩個平台、排成週曆、連續天數、難度分組）
+    activity.ts         解題與比賽紀錄的計算（網址、日期、熱力圖深淺、連續天數、比賽當天是哪天）；純函式，建置時和瀏覽器共用
+    heatmap.ts          熱力圖在瀏覽器裡的部分（提示框、鍵盤、點選、換資料）
+    live.ts             /activity/ 打開時直接向 Codeforces、AtCoder Problems 抓最新紀錄
   layouts/Layout.astro  <head>（主題初始化、motion 開關、OG、RSS、字型預載、強調色）、
                         捲動淡入／離開效果、磁吸按鈕的 script；放 FluidCursor、SmoothScroll
   styles/global.css     所有 token（顏色／字級／間距）、淺色主題、共用元件、動畫基礎、列印樣式
   components/
     Turtle.astro        烏龜圖示（Claude Fable 繪製，currentColor）
-    Nav.astro           導覽列（左上角是烏龜圖示，回頁首／首頁）（page="home" 錨點＋scrollspy；page="blog"／"contests" 連回首頁，目前位置固定是 Blogs／Rating）、進度線、滑動底線
+    Nav.astro           導覽列（左上角是烏龜圖示，回頁首／首頁）（page="home" 錨點＋scrollspy；page="blog"／"activity" 連回首頁，目前位置固定是 Blogs／Rating）、進度線、滑動底線
     ThemeToggle.astro   深色／淺色切換（預設跟著系統、View Transition 圓形擴散、localStorage、跨分頁同步）
     Hero.astro          首頁大標題（逐字進場、hover、每 9 秒波浪、捲動淡出）
     PageTitle.astro     其他頁面的大標題（同樣效果，可換行）
     Section.astro       首頁區塊外框（逐字進場的 h2）
     CompetitiveProgramming.astro  Rating 區（兩平台並排、Profile 按鈕）
     RatingStats.astro   三個數字（目前／最高 rating 用段位色、參賽場數）
-    Stats.astro         一列大數字的共用樣式與數字跑動（RatingStats、Practice 共用）
-    Practice.astro      練習紀錄：三個數字、最近一年的圓點月曆、CF 題目難度（計算在 lib/practice.ts）
+    Stats.astro         一列大數字的共用樣式與數字跑動（RatingStats、Activity 共用；有 icon 時用圖示代替文字標籤）
+    Activity.astro      首頁的練習紀錄：三個數字＋熱力圖，點某一天到 /activity/
+    Heatmap.astro       熱力圖（首頁和 /activity/ 共用）
     QuickSearch.astro   快速搜尋（Ctrl+K、/、導覽列放大鏡；放在 Nav 裡，每頁都有）
     RatingChart.astro   走勢圖（建置時產生 SVG；捲到時畫出；提示框、鍵盤操作）
     Awards.astro / Projects.astro / About.astro / Footer.astro
@@ -91,7 +95,7 @@ src/
     SmoothScroll.astro  滾輪慣性捲動、站內連結緩動、鍵盤捲動
     Icon.astro          內嵌 SVG 圖示
   pages/
-    index.astro, contests.astro, 404.astro, rss.xml.ts, sitemap.xml.ts, search.json.ts
+    index.astro, activity.astro, 404.astro, rss.xml.ts, sitemap.xml.ts, search.json.ts
     blog/index.astro, blog/[...slug].astro
 public/  favicon.svg（黑底白烏龜）, apple-touch-icon.png（180×180）, og.png（分享圖的備用檔；正式的由 integrations/og-image.mjs 產生）, robots.txt
 start-dev.cmd           Windows 雙擊啟動 dev server（CRLF）
@@ -141,6 +145,12 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 ### 圖片
 - 放在 `public/` 底下，用 `/projects/x.webp`、`/images/blog/x.webp` 引用。`integrations/image-size.mjs` 在建置完成後替站內圖片補上 width／height、延後載入，避免版面跳動。
 
+### 動態頁（/activity/）與熱力圖
+- 資料先內嵌在頁面裡（`solves.json`、`ratings.json`），`live.ts` 再補上最新的（暫存 5 分鐘在 sessionStorage）。抓不到就維持內嵌的資料，頁面照常。訪客的瀏覽器會直接連到 codeforces.com 和 kenkoooo.com。AtCoder 的 rating 和題名不開放跨網站讀取，所以新的 AtCoder 題目先只顯示題號，rating 等 GitHub Actions 更新。
+- CF 的比賽日期是 rating 更新的時間，常常已經是隔天；`placeContests()` 用「往前三天內第一次解出這場題目的那天」當比賽日。
+- 熱力圖的「今天」是訪客打開網頁那一刻的台北日期，不是建置日期。深淺門檻在 `heatLevel()`（1、3、5、7 題）。
+- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&p=平台&t=solve|contest&q=關鍵字`。
+
 ### 分享預覽圖
 - `integrations/og-image.mjs`：建置完成後從每頁的 JSON-LD 讀標題、日期、標籤，用網站的字型轉成 SVG 路徑（`fontkitten`）再用 `sharp` 輸出 PNG。這兩個是 Astro 帶進來的套件，沒有另外列在 package.json；升級 Astro 後如果建置 log 出現「分享預覽圖產生失敗」，會自動改用 `public/og.png`，網站照常。
 - 標題裡的 emoji 會拿掉；有字型裡沒有的字（韓文、罕見字）時那篇改用共用的圖，建置 log 會寫是哪個字。
@@ -172,8 +182,9 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 
 ### Rating 資料
 - 型別：`src/lib/types.ts` 的 `RatingsData`。CF unrated 帳號 rating＝0、沒有 rank，元件用 `contests.length === 0` 判斷。
-- `activity`（練習紀錄，可能沒有這個欄位，沒有就不顯示 Practice）：`{ codeforces: { handle, solved, days, difficulty }, atcoder: { handle, solved, days } }`。`days` 是全部的日期（不是只有最近一年），所以沒解題時檔案不會變、不會產生 commit；最近一年、連續天數在建置時才算。
-- 練習紀錄抓失敗、題數比原本少、沒有給難度時保留舊的（換帳號時不沿用），也不影響腳本的結束代碼。放在 `ratings.json` 裡是因為 `update-ratings.yml` 只 commit 這一個檔案。
+- 解題紀錄在 `src/data/solves.json`（型別 `SolvesData`）：`{ codeforces: { handle, days }, atcoder: { handle, days } }`，`days` 是「日期 → [[題目代號, 題名, 比賽代號?], …]」，一天一行。每題只算第一次 AC 的那一天（台北時間）。AtCoder 的比賽代號和題目代號推得出來的一樣時省略。
+- AtCoder Problems 題名清單裡的 `problem_index` 不可靠（abc288_a 標成 B），題號一律從題目代號最後一段取。題名清單 1 MB 以上，有新題目時才下載。
+- 解題紀錄抓失敗、題數比原本少時保留舊的（換帳號時不沿用），也不影響腳本的結束代碼。`update-ratings.yml` 會 commit `ratings.json` 和 `solves.json` 兩個檔案。
 - Claude 的沙盒連不到 codeforces.com／atcoder.jp；目前的 `ratings.json` 是用使用者電腦的內建瀏覽器抓真實資料後產生的（2026-12-21）。之後由 GitHub Actions 自動更新。
 
 ## 5. 怎麼跑、怎麼驗證
@@ -219,9 +230,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
-- **2026-12-22**｜效能與相容性：捲動時先讀完所有位置再寫樣式（CPU 降速 4 倍時 `updateExit` 總耗時約少一半以上）、走勢圖的資料只留用得到的欄位（首頁 HTML 少 13 KB）；用 WebKit（Safari 同源引擎）實際測過，修好文章列表的焦點框被裁掉；很舊的瀏覽器沒有 `color-mix()` 時的備用樣式；平板寬度三個數字擠到第二行；中文字型補上日文假名（269 字，比賽名稱用）；每天台北 00:05 重新部署｜`Layout.astro`、`RatingChart.astro`、`PostList.astro`、`Stats.astro`、`global.css`、`fonts/`、`.github/workflows/update-ratings.yml`
-- **2026-12-22**｜Rating 區新增 Practice（練習紀錄）：總解題數、最近 30 天、最長連續天數、最近一年的圓點月曆、CF 題目難度分布；資料由原本的 rating 腳本一起抓，存在 `ratings.json` 的 `activity`｜`scripts/fetch-ratings.mjs`、`tests/fetch-ratings.test.mjs`（`npm test`）、`lib/practice.ts`、`Practice.astro`、`Stats.astro`、`RatingStats.astro`、`CompetitiveProgramming.astro`、`types.ts`、`ratings.json`、`global.css`（`.chart-tip` 從 RatingChart 移過來）
-- **2026-12-22**｜新增 `/contests/`：所有 rated 比賽，依月份排列、可篩選平台、標出第一次到的段位｜`pages/contests.astro`、`lib/contests.ts`、`Nav.astro`、`RatingChart.astro`、`sitemap.xml.ts`、`global.css`（`.tag-btn` 從 blog/index 移過來）
+- **2026-12-23**｜Rating 區新增 Activity（取代前一晚剛上線的圓點月曆 Practice、題目難度、`/contests/`；`ratings.json` 裡舊的 `activity` 欄位沒有用了，下次 rating 有變動時腳本會自動拿掉）：CF 和 AtCoder 合併的解題熱力圖（顏色＝目前段位色，深淺四級），三個數字用圖示；點某一天到新的動態頁 `/activity/`，看那天解了哪些題、打了哪場比賽（比賽當天解的題目收成 A、B、C 方格），可篩選平台／類型、搜尋、往前看半年，打開時直接向 Codeforces 與 AtCoder Problems 抓最新紀錄｜`scripts/fetch-ratings.mjs`、`tests/fetch-ratings.test.mjs`（`npm test`）、`src/data/solves.json`、`lib/{activity,heatmap,live,contests,data,types}.ts`、`components/{Activity,Heatmap,Stats,RatingStats,Icon,Nav,CompetitiveProgramming,RatingChart,QuickSearch}.astro`、`pages/activity.astro`、`search.json.ts`、`sitemap.xml.ts`、`global.css`（`.chart-tip`、`.tag-btn` 改成共用）、`.github/workflows/update-ratings.yml`
+- **2026-12-22**｜效能與相容性：捲動時先讀完所有位置再寫樣式（CPU 降速 4 倍時 `updateExit` 總耗時約少一半以上）、走勢圖的資料只留用得到的欄位（首頁 HTML 少 13 KB）；用 WebKit（Safari 同源引擎）實際測過，修好文章列表的焦點框被裁掉；很舊的瀏覽器沒有 `color-mix()` 時的備用樣式；平板寬度三個數字擠到第二行；中文字型補上日文假名（269 字，比賽名稱用）｜`Layout.astro`、`RatingChart.astro`、`PostList.astro`、`Stats.astro`、`global.css`、`fonts/`
 - **2026-12-22**｜快速搜尋（Ctrl+K、/、導覽列放大鏡）：文章內文、專案、獎項、比賽、連結、跳到區塊、切換主題｜`QuickSearch.astro`、`search.json.ts`、`lib/blog.ts`、`Nav.astro`、`Icon.astro`、`ThemeToggle.astro`（按鈕樣式改成共用的 `.icon-btn`）、`SmoothScroll.astro`、`global.css`
 - **2026-12-22**｜分享預覽圖改成建置時產生：每篇文章有自己的一張；首頁那張的網址從舊的 friedturtleee.github.io 改成 friedturtleee.me。頁尾「Rating 更新於」改成「資料更新於」｜`integrations/og-image.mjs`、`astro.config.mjs`、`Layout.astro`、`public/og.png`、`Footer.astro`
 - **2026-12-22**｜文章頁：圖片點擊放大（有圖片的文章才載入）、相關文章 Related（標籤重疊，不重複列上一篇和下一篇）、選填的更新日期 `updated`（文章開頭、JSON-LD、sitemap）、1000px 以下可展開的目錄｜`Lightbox.astro`、`pages/blog/[...slug].astro`、`lib/blog.ts`、`content.config.ts`、`sitemap.xml.ts`

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { countByDay, run, toDay, transformCodeforcesActivity } from '../scripts/fetch-ratings.mjs';
+import { SOLVES_PATH, countSolves, formatSolves, groupByDay, run, runSolves, toDay, transformCodeforcesSolves } from '../scripts/fetch-ratings.mjs';
 
 const seconds = (iso) => Date.parse(iso) / 1000;
 const ok = (body) => ({ ok: true, json: async () => body });
@@ -13,27 +13,32 @@ const ok = (body) => ({ ok: true, json: async () => body });
 const acSubmissions = Array.from({ length: 1201 }, (_, i) => ({
   id: i,
   epoch_second: seconds('2026-01-01T00:00:00Z') + Math.floor(i / 3) * 60,
-  problem_id: `p${i % 400}`,
+  contest_id: 'abc001',
+  problem_id: `abc001_${i % 400}`,
   result: i % 2 ? 'AC' : 'WA',
 }));
 const cfSubmissions = [
-  { verdict: 'OK', creationTimeSeconds: seconds('2026-03-02T00:00:00Z'), problem: { contestId: 1, index: 'A', rating: 800 } },
-  { verdict: 'OK', creationTimeSeconds: seconds('2026-03-01T00:00:00Z'), problem: { contestId: 1, index: 'A', rating: 800 } },
-  { verdict: 'OK', creationTimeSeconds: seconds('2026-03-01T17:00:00Z'), problem: { contestId: 2, index: 'B' } },
-  { verdict: 'WRONG_ANSWER', creationTimeSeconds: 1, problem: { contestId: 3, index: 'C', rating: 900 } },
+  { verdict: 'OK', creationTimeSeconds: seconds('2026-03-02T00:00:00Z'), problem: { contestId: 1, index: 'A', name: 'One' } },
+  { verdict: 'OK', creationTimeSeconds: seconds('2026-03-01T00:00:00Z'), problem: { contestId: 1, index: 'A', name: 'One' } },
+  { verdict: 'OK', creationTimeSeconds: seconds('2026-03-01T17:00:00Z'), problem: { contestId: 2, index: 'B1', name: 'Two "x","y" ' } },
+  { verdict: 'WRONG_ANSWER', creationTimeSeconds: 1, problem: { contestId: 3, index: 'C', name: 'Three' } },
 ];
 
 const setup = async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'ratings-'));
   const profilePath = path.join(dir, 'profile.yaml');
   await writeFile(profilePath, 'handles:\n  codeforces: x\n  atcoder: y\n');
-  const site = { cf: cfSubmissions, ac: acSubmissions, down: false };
+  const site = { cf: cfSubmissions, ac: acSubmissions, names: [{ id: 'abc001_1', name: 'First ' }], down: false, nameRequests: 0 };
   const fetchImpl = async (url) => {
     if (site.down) return { ok: false, status: 503 };
     if (url.includes('user.info')) return ok({ status: 'OK', result: [{ handle: 'x', rating: 1500, maxRating: 1600 }] });
     if (url.includes('user.rating')) return ok({ status: 'OK', result: [] });
     if (url.includes('user.status')) return site.cf ? ok({ status: 'OK', result: site.cf }) : { ok: false, status: 503 };
     if (url.includes('/history/json')) return ok([]);
+    if (url.includes('problems.json')) {
+      site.nameRequests++;
+      return site.names ? ok(site.names) : { ok: false, status: 503 };
+    }
     if (url.includes('kenkoooo.com')) {
       if (!Array.isArray(site.ac)) return ok(site.ac);
       const from = Number(new URL(url).searchParams.get('from_second'));
@@ -42,8 +47,9 @@ const setup = async () => {
     throw new Error(`沒有準備這個網址的回應：${url}`);
   };
   const ratingsPath = path.join(dir, 'ratings.json');
-  const go = () => run({ profilePath, ratingsPath, fetchImpl, gapMs: 0, retryDelayMs: 0, log() {}, warn() {} });
-  return { site, go, profilePath, read: () => readFile(ratingsPath, 'utf8') };
+  const solvesPath = path.join(dir, 'solves.json');
+  const opts = { profilePath, ratingsPath, solvesPath, fetchImpl, gapMs: 0, retryDelayMs: 0, log() {}, warn() {} };
+  return { site, ratings: () => run(opts), solves: () => runSolves(opts), profilePath, readRatings: () => readFile(ratingsPath, 'utf8'), readSolves: () => readFile(solvesPath, 'utf8') };
 };
 
 test('以台北時間分日', () => {
@@ -51,60 +57,96 @@ test('以台北時間分日', () => {
   assert.equal(toDay(seconds('2025-12-31T16:00:00Z')), '2026-01-01');
 });
 
-test('同一題只算第一次 AC 的那一天', () => {
-  assert.deepEqual(countByDay([{ key: 'a', time: seconds('2026-02-02T00:00:00Z') }, { key: 'a', time: seconds('2026-02-01T00:00:00Z') }]), {
-    solved: 1,
-    days: { '2026-02-01': 1 },
+test('同一題只算第一次 AC 的那一天，同一天照時間排', () => {
+  const at = (id, iso) => ({ id, name: id, time: seconds(iso) });
+  assert.deepEqual(groupByDay([at('a', '2026-02-02T00:00:00Z'), at('b', '2026-02-01T02:00:00Z'), at('a', '2026-02-01T03:00:00Z')]), {
+    '2026-02-01': [['b', 'b'], ['a', 'a']],
   });
 });
 
-test('Codeforces：沒過的不算，沒有難度的題目算解題數但不列進難度', () => {
-  assert.deepEqual(transformCodeforcesActivity({ status: 'OK', result: cfSubmissions }), {
-    solved: 2,
-    days: { '2026-03-01': 1, '2026-03-02': 1 },
-    difficulty: { 800: 1 },
+test('Codeforces：沒過的不算，題名去掉多餘空白', () => {
+  assert.deepEqual(transformCodeforcesSolves({ status: 'OK', result: cfSubmissions }), {
+    '2026-03-01': [['1A', 'One']],
+    '2026-03-02': [['2B1', 'Two "x","y"']],
   });
+});
+
+test('solves.json 的格式：一天一行，讀回來和原本一樣', async () => {
+  const data = { codeforces: { handle: 'x', days: transformCodeforcesSolves({ status: 'OK', result: cfSubmissions }) }, atcoder: null };
+  // 題名裡的引號、逗號、括號都不能弄壞內容
+  data.codeforces.days['2026-03-03'] = [['3A', 'a","b],[c'], ['4A', '日本語', 'x-y']];
+  assert.deepEqual(JSON.parse(formatSolves(data)), data);
+  const real = await readFile(SOLVES_PATH, 'utf8');
+  assert.equal(formatSolves(JSON.parse(real)), real);
 });
 
 test('AtCoder：超過 500 筆時分頁抓完，同一秒的提交不會漏', async () => {
-  const { go } = await setup();
-  const { status, data } = await go();
+  const { solves } = await setup();
+  const { status, data } = await solves();
   assert.equal(status, 'written');
-  assert.equal(data.activity.atcoder.solved, new Set(acSubmissions.filter((s) => s.result === 'AC').map((s) => s.problem_id)).size);
+  assert.equal(countSolves(data.atcoder.days), new Set(acSubmissions.filter((s) => s.result === 'AC').map((s) => s.problem_id)).size);
+});
+
+test('AtCoder：比賽代號和題目代號不同時才另外記', async () => {
+  const { site, solves } = await setup();
+  site.ac = [
+    { id: 1, epoch_second: 1, contest_id: 'dp', problem_id: 'dp_a', result: 'AC' },
+    { id: 2, epoch_second: 2, contest_id: 'joig2025-open', problem_id: 'joig2025_c', result: 'AC' },
+  ];
+  assert.deepEqual(Object.values((await solves()).data.atcoder.days).flat(), [['dp_a', ''], ['joig2025_c', '', 'joig2025-open']]);
+});
+
+test('題名清單只在有新題目時下載，抓不到時先留空', async () => {
+  const { site, solves } = await setup();
+  site.names = null;
+  const first = await solves();
+  assert.ok(Object.values(first.data.atcoder.days).flat().every(([, name]) => name === ''));
+  const asked = site.nameRequests;
+  site.names = [{ id: 'abc001_1', name: 'First ' }];
+  await solves(); // 都是很久以前的題目：不再重查
+  assert.equal(site.nameRequests, asked);
+  site.ac = [...acSubmissions, { id: 9999, epoch_second: seconds('2026-02-01T00:00:00Z'), contest_id: 'abc002', problem_id: 'abc002_a', result: 'AC' }];
+  site.names = [{ id: 'abc001_1', name: 'First ' }, { id: 'abc002_a', name: 'New' }];
+  const { data } = await solves();
+  assert.equal(site.nameRequests, asked + 1);
+  assert.deepEqual(data.atcoder.days['2026-02-01'], [['abc002_a', 'New']]);
+  assert.ok(Object.values(data.atcoder.days).flat().some(([id, name]) => id === 'abc001_1' && name === 'First'));
 });
 
 test('資料沒變時不寫檔', async () => {
-  const { go } = await setup();
-  await go();
-  assert.equal((await go()).status, 'unchanged');
+  const { ratings, solves } = await setup();
+  await ratings();
+  await solves();
+  assert.equal((await ratings()).status, 'unchanged');
+  assert.equal((await solves()).status, 'unchanged');
 });
 
-test('練習紀錄抓失敗、格式不對、題數變少、沒有難度時都保留舊的', async () => {
-  const { site, go, read } = await setup();
-  await go();
-  const before = await read();
-  for (const broken of [{ cf: null }, { ac: {} }, { ac: acSubmissions.slice(0, 700) }, { ac: [] }, { cf: cfSubmissions.map((s) => ({ ...s, problem: { ...s.problem, rating: undefined } })) }]) {
-    Object.assign(site, { cf: cfSubmissions, ac: acSubmissions }, broken);
-    assert.equal((await go()).status, 'unchanged', JSON.stringify(broken).slice(0, 40));
-    assert.equal(await read(), before);
+test('抓失敗、格式不對、題數變少時都保留舊的', async () => {
+  const { site, solves, readSolves } = await setup();
+  await solves();
+  const before = await readSolves();
+  for (const broken of [{ cf: null }, { cf: [] }, { ac: {} }, { ac: acSubmissions.slice(0, 700) }, { ac: [] }, { down: true }]) {
+    Object.assign(site, { cf: cfSubmissions, ac: acSubmissions, down: false }, broken);
+    assert.equal((await solves()).status, 'unchanged', JSON.stringify(broken).slice(0, 40));
+    assert.equal(await readSolves(), before);
   }
 });
 
 test('換帳號後不沿用舊帳號的紀錄', async () => {
-  const { site, go, profilePath } = await setup();
-  await go();
+  const { site, solves, profilePath } = await setup();
+  await solves();
   site.cf = cfSubmissions.slice(0, 1);
   await writeFile(profilePath, 'handles:\n  codeforces: new\n  atcoder: y\n');
-  const { data } = await go();
-  assert.equal(data.activity.codeforces.handle, 'new');
-  assert.equal(data.activity.codeforces.solved, 1);
+  const { data } = await solves();
+  assert.equal(data.codeforces.handle, 'new');
+  assert.equal(countSolves(data.codeforces.days), 1);
 });
 
-test('全部抓不到時回報失敗，檔案不動', async () => {
-  const { site, go, read } = await setup();
-  await go();
-  const before = await read();
+test('rating 全部抓不到時回報失敗，檔案不動', async () => {
+  const { site, ratings, readRatings } = await setup();
+  await ratings();
+  const before = await readRatings();
   site.down = true;
-  assert.equal((await go()).status, 'all-failed');
-  assert.equal(await read(), before);
+  assert.equal((await ratings()).status, 'all-failed');
+  assert.equal(await readRatings(), before);
 });

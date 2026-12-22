@@ -1,11 +1,16 @@
 ---
-// 一列大數字（Rating 三個數字、練習紀錄共用）。有 rank 的用段位色；純數字進入畫面時會從 0 跑到實際值。
+// 一列大數字（Rating 三個數字、Activity 共用）。有 rank 的用段位色；純數字進入畫面時會從 0 跑到實際值。
+// 有 icon 時用圖示代替文字標籤，label 留給滑鼠提示和螢幕閱讀器。
+import type { ComponentProps } from 'astro/types';
+import Icon from './Icon.astro';
+
 interface Props {
   items: {
     label: string;
     value: string;
-    /** 接在數字後面的單位，例如「天」 */
-    unit?: string;
+    icon?: ComponentProps<typeof Icon>['name'];
+    /** 之後要用程式更新這個數字時的名稱（data-stat） */
+    key?: string;
     /** rankVars() 的結果 */
     rank?: string;
   }[];
@@ -17,11 +22,13 @@ const { items } = Astro.props;
 <dl class="stats">
   {
     items.map((s) => (
-      <div class="stat">
-        <dt>{s.label}</dt>
+      <div class:list={['stat', { 'with-icon': s.icon }]} title={s.icon && s.label}>
+        <dt>
+          {s.icon && <Icon name={s.icon} size={22} />}
+          <span class:list={[{ 'visually-hidden': s.icon }]}>{s.label}</span>
+        </dt>
         <dd class:list={['mono', { 'rank-color': s.rank }]} style={s.rank}>
-          <span class="num" data-count={/^\d+$/.test(s.value) ? s.value : undefined}>{s.value}</span>
-          {s.unit && <span class="unit">{s.unit}</span>}
+          <span class="num" data-stat={s.key} data-count={/^\d+$/.test(s.value) ? s.value : undefined}>{s.value}</span>
         </dd>
       </div>
     ))
@@ -36,11 +43,11 @@ const { items } = Astro.props;
     const DURATION = 700;
     const ease = (t: number) => 1 - Math.pow(1 - t, 3);
     const run = (el: HTMLElement) => {
-      const target = Number(el.dataset.count);
       const start = performance.now();
       const step = (now: number) => {
         const t = Math.min(1, (now - start) / DURATION);
-        el.textContent = String(Math.round(target * ease(t)));
+        // 每一格都重讀：跑到一半時數字可能被更新（Activity 頁抓到新資料）
+        el.textContent = String(Math.round(Number(el.dataset.count) * ease(t)));
         if (t < 1) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -103,12 +110,15 @@ const { items } = Astro.props;
     display: inline-block;
   }
 
-  .unit {
-    margin-left: 0.15em;
-    color: var(--c-text-3);
-    font-family: var(--f-sans);
-    font-size: var(--fs-small);
-    font-weight: 400;
+  /* 圖示在數字左邊 */
+  .with-icon {
+    flex-direction: row;
+    gap: var(--s-2);
+    align-items: center;
+  }
+
+  .with-icon dt {
+    display: flex;
   }
 
   dd.rank-color {
@@ -129,6 +139,24 @@ const { items } = Astro.props;
     }
     dd {
       font-size: 2rem;
+    }
+  }
+
+  /* 手機上四個數字排成一行 */
+  @media (max-width: 560px) {
+    .stats:has(> :nth-child(4)) {
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      gap: var(--s-2);
+    }
+
+    .stats:has(> :nth-child(4)) dd {
+      font-size: 1.5rem;
+    }
+
+    .stats:has(> :nth-child(4)) :global(svg) {
+      width: 18px;
+      height: 18px;
     }
   }
 </style>

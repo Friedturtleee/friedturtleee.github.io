@@ -1,0 +1,74 @@
+---
+// 首頁 Rating 區下面的練習紀錄：三個數字＋熱力圖，點某一天到 /activity/ 看那天解了哪些題。
+import Heatmap from './Heatmap.astro';
+import Icon from './Icon.astro';
+import Stats from './Stats.astro';
+import { countByDay, solveStats, taipeiDay } from '../lib/activity';
+import { contests, solves } from '../lib/contests';
+
+const stats = solveStats(solves);
+const data = { solves: countByDay(solves), contests: countByDay(contests) };
+---
+
+<article class="activity" aria-labelledby="cp-activity-name" data-reveal data-activity>
+  <header>
+    <h3 id="cp-activity-name" class="mono">Activity</h3>
+    <a class="pill-btn" data-magnetic href="/activity/" aria-label="More：每天的解題與比賽紀錄">
+      More
+      <Icon name="right" size={13} />
+    </a>
+  </header>
+  <Stats
+    items={[
+      { icon: 'check', label: '解題數', value: String(stats.solved) },
+      { icon: 'calendar', label: '解題天數', value: String(stats.days) },
+      { icon: 'flame', label: '最長連續解題天數', value: String(stats.streak) },
+    ]}
+  />
+  <Heatmap counts={data.solves} end={taipeiDay(new Date())} label="每天的解題數，可用方向鍵逐日查看，按 Enter 看那天的紀錄" />
+  <script type="application/json" data-activity-data set:html={JSON.stringify(data)} />
+</article>
+
+<script>
+  import { taipeiDay } from '../lib/activity';
+  import { setupHeatmap } from '../lib/heatmap';
+
+  const root = document.querySelector<HTMLElement>('[data-activity]');
+  const el = root?.querySelector<HTMLElement>('[data-heatmap]');
+  const json = root?.querySelector('[data-activity-data]')?.textContent;
+  if (el && json) {
+    const heat = setupHeatmap(
+      el,
+      (day) => {
+        location.href = `/activity/?d=${day}`;
+      },
+      { tapTwice: true },
+    );
+    // 用訪客打開網頁的這一天，不是建置的那一天
+    heat.update({ end: taipeiDay(new Date()), ...JSON.parse(json) });
+  }
+</script>
+
+<style>
+  .activity {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+    margin-top: var(--s-8);
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+  }
+
+  h3 {
+    break-after: avoid;
+    color: var(--c-text);
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+</style>

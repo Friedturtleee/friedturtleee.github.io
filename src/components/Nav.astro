@@ -5,13 +5,13 @@ import Turtle from './Turtle.astro';
 import { profile } from '../lib/data';
 
 interface Props {
-  /** home：首頁（連結是區塊錨點、有 scrollspy）；其他頁連回首頁各區塊，blog 以 Blogs、contests 以 Rating 為目前位置 */
-  page?: 'home' | 'blog' | 'contests';
+  /** home：首頁（連結是區塊錨點、有 scrollspy）；其他頁連回首頁各區塊，blog 以 Blogs、activity 以 Rating 為目前位置 */
+  page?: 'home' | 'blog' | 'activity';
 }
 const { page = 'home' } = Astro.props;
 const onHome = page === 'home';
 const base = onHome ? '' : '/';
-const current = { home: undefined, blog: 'blogs', contests: 'cp' }[page];
+const current = { home: undefined, blog: 'blogs', activity: 'cp' }[page];
 
 const links = [
   { id: 'cp', href: `${base}#cp`, label: 'Rating' },

@@ -4,8 +4,6 @@ on:
   schedule:
     # 每 6 小時一次（UTC 00:17、06:17、12:17、18:17）
     - cron: '17 */6 * * *'
-    # 每天台北時間 00:05：就算資料沒變也重新部署，練習紀錄的「最近 30 天」和月曆才會跟著日期走
-    - cron: '5 16 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -45,21 +43,21 @@ jobs:
       - name: Commit and push if changed
         id: commit
         run: |
-          if git diff --quiet -- src/data/ratings.json; then
-            echo "ratings.json 沒有變化"
+          git add src/data/ratings.json src/data/solves.json
+          if git diff --cached --quiet; then
+            echo "資料沒有變化"
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/data/ratings.json
           git commit -m "chore: update ratings"
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: fetch
-    if: needs.fetch.outputs.changed == 'true' || github.event.schedule == '5 16 * * *'
+    if: needs.fetch.outputs.changed == 'true'
     # GITHUB_TOKEN 推送的 commit 不會觸發 push 事件，所以直接呼叫部署 workflow
     permissions:
       contents: read

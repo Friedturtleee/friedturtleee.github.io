@@ -1,22 +1,7 @@
-// 所有 rated 比賽（兩個平台合在一起，新到舊）：/contests/ 頁和快速搜尋用
-import { ratings } from './data';
-import { acRank, cfRank, type Band } from './ranks';
+// 所有 rated 比賽（兩個平台合在一起，新到舊）：/activity/、快速搜尋、走勢圖用
+import { placeContests, allSolves, taipeiDay, type Contest } from './activity';
+import { ratings, solves as solvesData } from './data';
 import type { Platform, PlatformRating } from './types';
-
-export interface ContestRow {
-  platform: Platform;
-  platformName: string;
-  name: string;
-  url: string;
-  date: string;
-  place: number;
-  performance?: number;
-  rating: number;
-  delta: number;
-  band: Band;
-  /** 第一次到這個段位（最低段不算）：段位名稱 */
-  firstTime?: string;
-}
 
 export const PLATFORM_NAME: Record<Platform, string> = {
   codeforces: 'Codeforces',
@@ -30,31 +15,21 @@ export const contestUrl = (platform: Platform, id: number | string) =>
 /** 12 → "+12"、-3 → "−3"、0 → "±0" */
 export const formatDelta = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '±0');
 
-function rows(platform: Platform, data: PlatformRating | null): ContestRow[] {
-  const isCf = platform === 'codeforces';
-  let best = -Infinity;
-  return (data?.contests ?? []).map((c) => {
-    const band = (isCf ? cfRank : acRank)(c.newRating);
-    const first = band.min > best && Number.isFinite(band.min);
-    best = Math.max(best, band.min);
-    return {
-      platform,
-      platformName: PLATFORM_NAME[platform],
-      name: c.name,
-      url: contestUrl(platform, c.id),
-      date: c.date,
-      place: c.place,
-      performance: c.performance,
-      rating: c.newRating,
-      delta: c.newRating - c.oldRating,
-      band,
-      firstTime: first ? (isCf ? band.title : `${band.title}色`) : undefined,
-    };
-  });
-}
+const rows = (platform: Platform, data: PlatformRating | null): Contest[] =>
+  (data?.contests ?? []).map((c) => ({
+    platform: platform === 'codeforces' ? 'codeforces' : 'atcoder',
+    id: String(c.id),
+    name: c.name,
+    url: contestUrl(platform, c.id),
+    day: taipeiDay(new Date(c.date)),
+    place: c.place,
+    rating: c.newRating,
+    delta: c.newRating - c.oldRating,
+  }));
 
-export const contests: ContestRow[] = [
-  ...rows('codeforces', ratings.codeforces),
-  ...rows('atcoder', ratings.atcoder),
-  ...rows('atcoderHeuristic', ratings.atcoderHeuristic),
-].sort((a, b) => b.date.localeCompare(a.date));
+export const solves = allSolves(solvesData);
+
+export const contests: Contest[] = placeContests(
+  [...rows('codeforces', ratings.codeforces), ...rows('atcoder', ratings.atcoder), ...rows('atcoderHeuristic', ratings.atcoderHeuristic)],
+  solves,
+).sort((a, b) => b.day.localeCompare(a.day));

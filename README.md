@@ -12,8 +12,7 @@ friedturtleee 的個人網站：一頁式、深色、黑白配色。用 [Astro](
 
 - **開頭**：「Hello, I'm friedturtleee」大標題
 - **Rating**：Codeforces 與 AtCoder 並排，顯示目前 rating、最高 rating、參賽場數與歷史曲線（自動更新），右上角連到個人頁面
-- **Contests**：`/contests/` 列出所有 rated 比賽（rating、漲跌、名次），可以只看一個平台
-- **Practice**（練習紀錄）：Codeforces＋AtCoder 的總解題數、最近一年每天解了幾題、CF 題目的難度分布，和 rating 一起自動更新
+- **Activity**：CF 和 AtCoder 合併的解題熱力圖；點某一天到 `/activity/`，看那天解了哪些題、打了哪場比賽，也可以依平台、類型、關鍵字篩選。打開動態頁時會直接抓最新的紀錄
 - **快速搜尋**：按 `Ctrl+K` 或 `/`（或導覽列的放大鏡），搜尋文章內文、專案、獎項，也能跳到區塊、切換主題
 - **深色／淺色主題**：導覽列右上角切換，會記住選擇
 - **滑鼠流體效果**：移動或捲動時內容後方出現淡淡的白色煙霧（淺色主題為深灰），停下後淡去（參數在 `src/components/FluidCursor.astro` 的 `CONFIG`）
@@ -33,18 +32,19 @@ src/
     profile.yaml     個人資料、競程 handle、連結
     awards.yaml      獎項清單
     projects.yaml    專案清單
-    ratings.json     rating 與練習紀錄（由腳本自動產生，不要手動改）
+    ratings.json     rating 與比賽紀錄（由腳本自動產生，不要手動改）
+    solves.json      解過的每一題（由腳本自動產生，不要手動改）
   components/        各區塊元件
   layouts/           頁面外框
   lib/               型別、資料讀取、段位色
   pages/index.astro  首頁
   pages/blog/        文章列表（index.astro）與文章頁（[...slug].astro）
-  pages/contests.astro  所有比賽
+  pages/activity.astro  動態頁（每天的解題與比賽）
   pages/404.astro    找不到頁面
   styles/global.css  全站樣式變數
 public/              靜態檔案（favicon、專案截圖放 public/projects/）
 scripts/
-  fetch-ratings.mjs  抓取 Codeforces / AtCoder 的 rating 與練習紀錄
+  fetch-ratings.mjs  抓取 Codeforces / AtCoder 的 rating 與解題紀錄
 integrations/        建置時的處理：字型裁字、圖片尺寸、數學公式、分享預覽圖
 .github/workflows/
   deploy.yml         推送到 master 時自動部署
@@ -64,7 +64,7 @@ npm start            # 開發伺服器並自動開啟瀏覽器，網址 http://l
 npm run dev          # 同上，但不自動開瀏覽器
 npm run build        # 建置到 dist/
 npm run preview      # 預覽建置結果
-npm run fetch-ratings  # 手動抓一次最新 rating 與練習紀錄，寫入 src/data/ratings.json
+npm run fetch-ratings  # 手動抓一次最新 rating 與解題紀錄，寫入 src/data/
 npm test             # 測試抓取腳本（不連網路）
 ```
 
@@ -121,13 +121,11 @@ updated: 2027-01-05   # 選填：大幅修改後的日期，會顯示在文章�
 
 `update-ratings.yml` 每 6 小時執行一次：
 
-1. 執行 `scripts/fetch-ratings.mjs`，從 Codeforces API 和 AtCoder 抓取最新 rating 與比賽歷史，以及每天的解題數（AtCoder 官方沒有提供提交紀錄，用的是 [AtCoder Problems](https://kenkoooo.com/atcoder/) 的公開 API）。每題只算第一次 AC 的那一天，以台北時間分日。
-2. 如果 `src/data/ratings.json` 有變化，就以 `github-actions[bot]` 身分 commit 並 push。
+1. 執行 `scripts/fetch-ratings.mjs`，從 Codeforces API 和 AtCoder 抓取最新 rating 與比賽歷史，以及解過的每一題（AtCoder 官方沒有提供提交紀錄，用的是 [AtCoder Problems](https://kenkoooo.com/atcoder/) 的公開 API）。每題只算第一次 AC 的那一天，以台北時間分日。
+2. 如果 `src/data/` 的 `ratings.json` 或 `solves.json` 有變化，就以 `github-actions[bot]` 身分 commit 並 push。
 3. 有變化時接著重新部署網站。
 
-另外每天台北時間 00:05 一定會重新部署一次，練習紀錄的月曆和「最近 30 天」才會跟著日期走。
-
-某個平台抓取失敗時會沿用舊資料，網站不會壞掉；練習紀錄抓不到也只是沿用舊的，不影響 rating；所有平台都失敗時 workflow 會留下警告，但不會變紅燈。
+某個平台抓取失敗時會沿用舊資料，網站不會壞掉；解題紀錄抓不到也只是沿用舊的，不影響 rating；所有平台都失敗時 workflow 會留下警告，但不會變紅燈。
 
 **手動觸發**：到 repo 的 **Actions** 頁面 → 左側選 **Update ratings** → **Run workflow**。
 

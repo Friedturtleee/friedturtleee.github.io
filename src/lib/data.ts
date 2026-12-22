@@ -5,7 +5,8 @@ import profileRaw from '../data/profile.yaml?raw';
 import awardsRaw from '../data/awards.yaml?raw';
 import projectsRaw from '../data/projects.yaml?raw';
 import ratingsJson from '../data/ratings.json';
-import type { Award, Profile, Project, RatingsData } from './types';
+import solvesJson from '../data/solves.json';
+import type { Award, Profile, Project, RatingsData, SolvesData } from './types';
 
 // ---- 檢查資料檔 ----
 // 欄位漏寫或格式錯誤時讓建置失敗（網站維持上一版），不要把壞掉的內容放上網。
@@ -58,6 +59,8 @@ export const awards = byDate(check('src/data/awards.yaml', awardsRaw, awardSchem
 export const projects = byDate(check('src/data/projects.yaml', projectsRaw, projectSchema) as Project[]);
 
 export const ratings = ratingsJson as RatingsData;
+
+export const solves = solvesJson as unknown as SolvesData;
 
 /** "2025-12" → "2025 年 12 月"；"2025" → "2025 年" */
 export function formatYearMonth(date: string): string {
