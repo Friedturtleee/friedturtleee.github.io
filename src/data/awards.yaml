@@ -7,7 +7,7 @@
   result: 第三十四名
   date: 2026-12
   level: national
-  highlight: false
+  highlight: true
 - title: YTP 2026 H2 黑客松
   result: 第三名
   date: 2026-12
@@ -17,7 +17,7 @@
   result: 第四名
   date: 2026-11
   level: regional
-  highlight: false
+  highlight: true
 - title: 資訊月資訊應用技能競賽
   result: 第一名
   date: 2026-10
@@ -27,7 +27,7 @@
   result: 第三名
   date: 2026-09
   level: school
-  highlight: false
+  highlight: true
 - title: YTP2026第一屆黑客松
   result: 第二名
   date: 2026-04
