@@ -37,9 +37,10 @@
 | `wrangler.jsonc` | Worker 設定：網址、Google Client ID（`GOOGLE_CLIENT_ID`）、允許的 email（`ALLOWED_EMAILS`） |
 | `src/index.ts` | 入口：登入流程（`/auth/*`）→ session 檢查 → API／靜態檔案 → 安全標頭 |
 | `src/auth.ts` | Google 登入（OpenID Connect）、session cookie、本機開發登入、CSRF token |
-| `src/lib/github.ts` | GitHub API（讀檔、寫檔、刪檔、部署紀錄） |
+| `src/lib/github.ts` | GitHub API（讀檔、寫檔、刪檔、修改紀錄、部署紀錄） |
 | `src/modules/` | 功能模組。`site-content/` 是「網站內容」，網站清單在 `site-content/sites.ts` |
-| `public/` | 介面（純 HTML/CSS/JS，不用建置）。模組介面在 `public/modules/<id>.js`；`auth.css` 是登入相關小頁面的樣式 |
+| `public/` | 介面（純 HTML/CSS/JS，不用建置）。`app.js` 路由與 API、`nav.js` 導覽列與深淺色、`ui.js` 元件、`drafts.js` 草稿、`upload.js` 圖片壓縮；模組介面在 `public/modules/<id>.js`；`auth.css` 是登入相關小頁面的樣式 |
+| `scripts/sync-site.mjs` | 從個人網站的原始碼產生 `public/gen/`（字型、顏色與字級、滑鼠流體效果），讓後台和網站長得一樣。`wrangler dev`／`deploy` 之前會自動執行（`wrangler.jsonc` 的 `build`），`public/gen/` 不進 git |
 | `test/` | 整合測試（假 GitHub＋假 Google，不會碰到真的 repo 或 Google 帳號） |
 
 Worker 只有 `admin.friedturtleee.me` 一個入口：`wrangler.jsonc` 關掉了 `*.workers.dev` 和預覽網址，Google 的回呼網址也只登記這一個。主網站 `friedturtleee.me` 的 DNS 記錄（僅 DNS，指向 GitHub Pages）不受影響，不用改。
@@ -52,14 +53,15 @@ Worker 只有 `admin.friedturtleee.me` 一個入口：`wrangler.jsonc` 關掉了
 | --- | --- | --- |
 | Google 登入（Worker 自己處理） | `/auth/login` 產生 state、nonce、PKCE（S256），放進 10 分鐘有效的簽章 cookie，再轉到 Google。`/auth/callback` 核對 state，用 `GOOGLE_CLIENT_SECRET`＋PKCE 向 Google 換 ID token，再驗：Google 公鑰簽章（只接受 RS256）、issuer 是 Google、audience 是 `GOOGLE_CLIENT_ID`、沒過期、nonce 相符、`email_verified` 為 true、email 在 `ALLOWED_EMAILS` 裡 | 其他 Google 帳號；偽造的 ID token、發給別的 app 的 ID token；被攔截的 code（沒有 PKCE verifier 和 Client secret 換不到 token）；別人把他的登入塞進你的瀏覽器（state 檢查） |
 | Session cookie | 用 `SESSION_SECRET` 做 HMAC 簽章，12 小時到期，`HttpOnly`、`Secure`、`SameSite=Lax`、`__Host-` 前綴。每個請求都驗簽章和到期，並再查一次 `ALLOWED_EMAILS` | 偽造或竄改 cookie；頁面上的 JavaScript 讀到 cookie；從 `ALLOWED_EMAILS` 拿掉的帳號立即失效 |
-| 每個路徑都要登入 | 除了 `/auth/*`、`/auth.css`、`/favicon.svg`，所有路徑（介面、靜態檔案、API）都要有效的 session；靜態檔案也先經過 Worker（`run_worker_first`）。沒登入時，頁面轉到 `/auth/login`，API 回 401 | 沒登入的人看到介面或任何資料 |
+| 每個路徑都要登入 | 除了 `/auth/*` 和登入頁要用的幾個檔案（`/auth.css`、`/favicon.svg`、`/gen/` 裡的字型與顏色，都不含資料；清單在 `src/index.ts` 的 `PUBLIC_FILES`），所有路徑（介面、靜態檔案、API）都要有效的 session；靜態檔案也先經過 Worker（`run_worker_first`）。沒登入時，頁面轉到 `/auth/login`，API 回 401 | 沒登入的人看到介面或任何資料 |
 | 只有一個入口 | `workers_dev: false`、`preview_urls: false`；Google 只會把登入結果送回登記的 `https://admin.friedturtleee.me/auth/callback` | 從其他網址連到 Worker |
 | 一律 HTTPS | `http://` 的請求直接轉到 `https://`，不處理任何內容；HTTPS 回應帶 HSTS | 連線被竊聽或竄改 |
 | API 來源檢查 | 所有 `/api` 請求：瀏覽器標的 `Sec-Fetch-Site` 不是 same-origin 就拒絕（GET 也一樣） | 別的網站讀取或觸發 API |
 | 防偽造請求（CSRF） | POST／PUT／DELETE（包括登出）還必須：Origin 是 `https://admin.friedturtleee.me`、內容是 JSON、帶正確的 `X-CSRF-Token`（以 `SESSION_SECRET` 對這次登入算出的 HMAC） | 別的網站趁你登入時偷偷送出修改，或把你登出 |
 | GitHub token 最小權限 | 只能存取指定的 repo；只有 Contents 讀寫、Actions 唯讀；有到期日。token 只會送到 `https://api.github.com` | token 外洩時的損害範圍。它不能改 workflow 檔（那需要 Workflows 權限），也不能改 repo 設定 |
 | 伺服器端檢查 | 欄位格式、網址只接受 http(s) 或 `/` 開頭、檔名只能小寫英數與 `-`（不能 `..`）、大小上限 | 惡意或錯誤的資料寫進網站 |
-| 安全標頭 | CSP、禁止被嵌入（防點擊劫持）、不快取、HSTS | 注入的腳本、被別的網站用 iframe 包住 |
+| 圖片上傳 | 只收 WebP、PNG、JPEG，看檔案內容判斷、不看副檔名；不收 SVG；上限 1.5 MB；檔名重新產生，只能寫進設定好的資料夾 | 夾帶程式碼的檔案放上網站、寫到預期外的位置 |
+| 安全標頭 | CSP（圖片只多允許自己管理的網站）、禁止被嵌入（防點擊劫持）、API 與頁面不快取、HSTS | 注入的腳本、被別的網站用 iframe 包住 |
 | 本機開發捷徑 | 只有 `npm run dev` 建置的版本（`__DEV__` 為 true）、有設 `DEV_AUTH_EMAIL`、網址是 localhost／127.0.0.1 三者都成立才生效；其他 Host 一律拒絕 | 正式環境被誤開捷徑；別的網站用 DNS rebinding 打到你電腦上的 dev 伺服器 |
 | 紀錄 | 每次修改都是 git commit（`admin:` 開頭）。每次登入（成功或失敗、email、IP、國家）都會寫進 Workers Logs，保留 3 天：Cloudflare → **Workers & Pages** → `friedturtleee-admin` → **Logs**，搜尋 `admin-login` | 出事時查得到、改得回來 |
 
@@ -206,37 +208,41 @@ npx.cmd wrangler deploy
 
 ### 步驟 7：確認
 
-1. 用無痕視窗打開 https://admin.friedturtleee.me ：會轉到 Google 選擇帳號，選 friedturtleee@gmail.com 後回到後台，側欄下方顯示你的 email。Google 登入畫面上顯示的可能是網域而不是 App name，這是正常的（沒有送品牌審核）。
-2. **把所有無痕視窗都關掉**（同一個瀏覽器的無痕視窗會共用登入狀態），再開一個新的無痕視窗打開後台，這次用**別的 Google 帳號**登入：應該看到「登入失敗」頁面，寫著「（那個帳號）沒有權限使用這個後台。請改用允許的 Google 帳號登入。」。如果是 Google 直接顯示「Error 403: access_denied」，也代表被擋下了，同樣算通過。
-3. 進「網站內容」→「個人網站」：各分頁讀得到內容（Contents 權限正常），上方有部署狀態（Actions 權限正常）。
+1. 用無痕視窗打開 https://admin.friedturtleee.me ：會轉到 Google 選擇帳號，選 friedturtleee@gmail.com 後回到後台，頁面最下方顯示你的 email。Google 登入畫面上顯示的可能是網域而不是 App name，這是正常的（沒有送品牌審核）。
+2. **把所有無痕視窗都關掉**（同一個瀏覽器的無痕視窗會共用登入狀態），再開一個新的無痕視窗打開後台，這次用**別的 Google 帳號**登入：應該看到「Sign-in failed」頁面，寫著「（那個帳號）沒有權限使用這個後台。請改用允許的 Google 帳號登入。」。如果是 Google 直接顯示「Error 403: access_denied」，也代表被擋下了，同樣算通過。
+3. 導覽列的 Awards、Projects、Blogs、Profile 都讀得到內容（Contents 權限正常），標題下方有部署狀態（Actions 權限正常）。
 4. **確認同一次登入可以連續存檔好幾次**：新增一篇勾選「草稿」的文章 → 建立 → 改一下內文再存一次 → 刪除。三次都要成功；GitHub 上會多三個 `admin:` 開頭的 commit，草稿不會出現在網站上。如果第二次以後出現「登入狀態已更新」，見第 7 節。
-5. 按側欄下方的「登出」：應該看到「已登出」頁面。再打開 https://admin.friedturtleee.me 會重新轉到 Google。登出只登出後台，不會登出 Google 帳號。
+5. 按頁面最下方的「登出」：應該看到「Signed out」頁面。再打開 https://admin.friedturtleee.me 會重新轉到 Google。登出只登出後台，不會登出 Google 帳號。
 6. Cloudflare → **Workers & Pages** → `friedturtleee-admin` → **Settings** → **Domains & Routes**：應該只有 `admin.friedturtleee.me`，workers.dev 和 Preview URLs 都是關閉的。
 
 ### 步驟 8：commit 設定
 
 把 `wrangler.jsonc` 的修改（Client ID）推上 GitHub，例如在專案根目錄執行 `.\upload-to-github.cmd "設定後台 Google 登入"`。
 
-注意：推到 GitHub **不會**更新 Worker。之後改了 `admin/` 的程式或 `wrangler.jsonc`，都要自己執行一次 `npx.cmd wrangler deploy`。
+注意：還沒設定第 8 節的「自動部署」之前，推到 GitHub **不會**更新 Worker，改了 `admin/` 的程式或 `wrangler.jsonc` 要自己執行一次 `npx.cmd wrangler deploy`。設定好之後就不用了。
 
 ## 4. 日常使用
 
-打開 https://admin.friedturtleee.me （主網站上沒有連結，自己加書籤）。登入一次可以用 12 小時，時間到要重新登入（不會自動延長）。側欄下方有「登出」。已經登入很久、又要寫長文章時，可以先登出再登入，避免寫到一半到期。
+打開 https://admin.friedturtleee.me （主網站上沒有連結，自己加書籤）。登入一次可以用 12 小時，時間到要重新登入（不會自動延長）；寫到一半到期也沒關係，沒存的內容會留在這台電腦的瀏覽器裡，登入回來可以接著改。頁面最下方有「登出」。
 
-**網站內容** → **個人網站**，上方分頁：
+首頁列出每個網站的內容類別（筆數、最新一筆）、部署狀態和最近的修改。只有一個網站時，導覽列直接是它的內容類別：
 
-- **獎項**：點一筆展開編輯；「新增一筆」加在最上面；可以上移、下移、刪除。勾選「重點獎項」會在網站上突出顯示，建議只標 2–4 個。網站會依日期自動排序，所以清單順序不重要。
-- **專案**：網站依清單順序顯示。`GitHub` 和 `Link` 留空就不顯示那個按鈕。截圖要先放進 repo 的 `public/projects/`（可以在 GitHub 網頁上 **Add file** → **Upload files**），欄位再寫 `/projects/檔名.png`。後台不能上傳圖片。
-- **文章**：「新文章」→ 填檔名（就是網址 `/blog/檔名/`，只能小寫英文、數字和 `-`，建立後不能改）、標題、日期、摘要、標籤、內文（Markdown）。勾選「草稿」就不會出現在網站上。刪除文章會直接從 GitHub 刪掉檔案（還能從 git 紀錄找回）。
-- **個人資料**：只會改畫面上的欄位，`profile.yaml` 裡的其他設定和註解保持不動。改了 Codeforces／AtCoder 帳號後，rating 會在下次自動更新（每 6 小時）時重抓，也可以到 GitHub → **Actions** → **Update ratings** → **Run workflow** 手動跑。
+- **Awards（獎項）**、**Projects（專案）**：畫面和網站一樣依日期由新到舊排列，點一筆就在原地展開編輯。改日期後會自動移到對的位置；**同日期有兩筆以上時，右邊會出現拖曳圖示**，按住拖曳（或用鍵盤上下鍵、展開後的「上移／下移」）調整先後。日期寫 `YYYY-MM`，或只寫年份；`2026/5`、`2026年5月` 會自動整理成 `2026-05`。專案沒填日期的排在最後。
+  - 「重點獎項」會在網站上突出顯示，建議只標 2–4 個。
+  - 專案的 `GitHub` 和 `Link` 留空就不顯示那個按鈕。截圖可以直接選檔案或拖進來。
+- **Blogs（文章）**：「新文章」→ 填檔名（就是網址 `/blog/檔名/`，只能小寫英文、數字和 `-`，建立後不能改）、標題、日期、摘要、標籤、內文（Markdown）。支援數學公式：行內 `$O(n \log n)$`，自己一段的 `$$ … $$` 會置中；金額的錢字號寫成 `\$`。預覽和網站的排版一樣。勾選「草稿」就不會出現在網站上。刪除文章會直接從 GitHub 刪掉檔案（還能從 git 紀錄找回）。
+- **Profile（個人資料）**：只會改畫面上的欄位，`profile.yaml` 裡的其他設定和註解保持不動。改了 Codeforces／AtCoder 帳號後，rating 會在下次自動更新（每 6 小時）時重抓，也可以到 GitHub → **Actions** → **Update ratings** → **Run workflow** 手動跑。
+
+圖片（專案截圖、文章插圖）：上傳前會在瀏覽器裡縮到最長邊 1600px、轉成 WebP，並去掉照片裡的拍攝地點等資訊。專案截圖放在 repo 的 `public/projects/`，文章圖片放在 `public/images/blog/`，檔名後面會加一段內容的雜湊，不會蓋掉別張。上傳本身不觸發部署，等內容存檔時一起上線。文章編輯區也可以直接貼上截圖（剪貼簿同時有文字時會當成一般貼上）。動態 GIF 會變成靜態圖，SVG 不能上傳（可以夾帶程式碼）。
 
 存檔：
 
-- 按「儲存變更」（或 Ctrl+S）＝ 一個 commit。改多筆獎項再存一次，就只有一個 commit。
+- 有修改時底部會出現存檔列。按「儲存」（或 Ctrl+S）＝ 一個 commit。改多筆獎項再存一次，就只有一個 commit。
 - 下方可以寫這次改了什麼（選填），會變成 commit 說明，固定以 `admin:` 開頭。
-- 存檔後網站約 1–2 分鐘更新。上方的部署狀態會自動更新（部署中…／已部署／部署失敗），點「紀錄」可以看 GitHub Actions 的詳細 log。
+- 存檔後網站約 1–2 分鐘更新。標題下方的部署狀態會自動更新（部署中／已部署／部署失敗），點它可以看 GitHub Actions 的詳細 log。
 - 內容沒變就不會產生 commit。
-- 有沒存的修改時，切換頁面或關分頁會先提醒你。
+- 有沒存的修改時，切換頁面或關分頁會先提醒你。沒存的內容也會暫存在這台電腦的瀏覽器（14 天），下次打開同一頁會問要不要接著改；存檔、按「捨棄」或登出就會刪掉。
+- **改錯了要復原**：標題下方的「歷史版本」列出這個檔案最近 20 次修改，按「載入這個版本」把舊內容放回畫面，確認後再按儲存。
 
 注意：
 
@@ -258,7 +264,7 @@ npm.cmd run dev
 然後打開 **http://localhost:8787**。
 
 - `.dev.vars` 已在 `.gitignore`，不會被 commit。
-- 本機不經過 Google 登入，直接用 `DEV_AUTH_EMAIL` 登入，側欄會顯示「（本機開發）」，也沒有「登出」按鈕。本機不用設定 Google 的 Client ID 和 secret。三個條件都要成立：用 `npm.cmd run dev` 啟動（它會打開建置時常數 `__DEV__`，部署的版本一律是關閉的）、`.dev.vars` 有 `DEV_AUTH_EMAIL`、網址是 `localhost` 或 `127.0.0.1`。用其他主機名稱連進來的請求一律拒絕，這是為了防 DNS rebinding（別的網站讓你的瀏覽器打到你電腦上的 dev 伺服器）。
+- 本機不經過 Google 登入，直接用 `DEV_AUTH_EMAIL` 登入，頁面最下方會顯示「（本機開發）」，也沒有「登出」按鈕。本機不用設定 Google 的 Client ID 和 secret。三個條件都要成立：用 `npm.cmd run dev` 啟動（它會打開建置時常數 `__DEV__`，部署的版本一律是關閉的）、`.dev.vars` 有 `DEV_AUTH_EMAIL`、網址是 `localhost` 或 `127.0.0.1`。用其他主機名稱連進來的請求一律拒絕，這是為了防 DNS rebinding（別的網站讓你的瀏覽器打到你電腦上的 dev 伺服器）。
 - **不要用 `--ip 0.0.0.0` 啟動 dev**：這會讓區網裡的其他裝置也連得到，而本機捷徑不需要登入。
 - `public/` 的檔案改了重新整理就好；`src/` 改了 wrangler 會自動重新載入。
 
@@ -279,11 +285,11 @@ npm.cmd run dev
 測試與型別檢查：
 
 ```powershell
-npm.cmd test         # 105 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
+npm.cmd test         # 156 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
 npm.cmd run typecheck
 ```
 
-測試會啟動假 GitHub＋假 Google，以及兩個本機 Worker：一個用本機開發登入，一個和正式版一樣（`__DEV__` 是 false）走完整的 Google 登入流程。`npm.cmd test` 結尾應該是 `105 通過，0 失敗`。測試會用到 8791、8792、9331、9332 埠，請先關掉佔用這些埠的程式（包括另一個 `npm.cmd test`）。
+測試會啟動假 GitHub＋假 Google，以及兩個本機 Worker：一個用本機開發登入，一個和正式版一樣（`__DEV__` 是 false）走完整的 Google 登入流程。`npm.cmd test` 結尾應該是 `156 通過，0 失敗`。測試會用到 8791、8792、9331、9332 埠，請先關掉佔用這些埠的程式（包括另一個 `npm.cmd test`）。
 
 ## 6. 擴充：加網站、加功能
 
@@ -303,7 +309,8 @@ npm.cmd run typecheck
      collections: [
        {
          id: 'posts',
-         label: '文章',
+         label: '文章',                         // 說明文字與 commit 訊息用
+         title: 'Posts',                       // 標題與導覽列用
          type: 'markdown-folder',              // 一個資料夾裡的 .md 檔
          dir: 'src/content/posts',
          titleField: 'title',
@@ -319,8 +326,8 @@ npm.cmd run typecheck
    },
    ```
 
-   - 內容類型（`type`）：`yaml-list`（YAML 清單，要 `path`、`titleField`，可加 `subtitleFields`）、`yaml-object`（YAML 物件，要 `path`；只改列出的欄位，巢狀欄位用 `links.github` 這種寫法）、`markdown-folder`（如上）。
-   - 欄位類型：`text`、`textarea`、`url`、`email`、`month`（YYYY-MM 或 YYYY）、`date`（YYYY-MM-DD）、`select`（要 `options`）、`boolean`、`tags`。可加 `required`、`help`、`placeholder`、`max`、`default`。
+   - 內容類型（`type`）：`yaml-list`（YAML 清單，要 `path`、`titleField`；可加 `summaryField`、`metaFields`（標題下面那一行）、`highlightField`、`sortField`（依日期排序，同日期可手動調整；沒設定就整份手動排序））、`yaml-object`（YAML 物件，要 `path`；只改列出的欄位，巢狀欄位用 `links.github` 這種寫法）、`markdown-folder`（如上）。
+   - 欄位類型：`text`、`textarea`、`url`、`image`（可上傳，類別要設定 `uploads: { dir, publicPath }`）、`email`、`month`（YYYY-MM 或 YYYY）、`date`（YYYY-MM-DD）、`select`（要 `options`）、`boolean`、`tags`。可加 `required`、`help`、`placeholder`、`max`、`default`、`wide`（表單上佔整列）。
    - 完整定義在 `src/modules/site-content/schema.ts`，個人網站的設定可以當範例。
 2. 讓 token 也能存取那個 repo：GitHub → **Settings** → **Developer settings** → **Fine-grained tokens** → `friedturtleee-admin` → 編輯 **Repository access**，加入那個 repo（權限一樣是 Contents 讀寫、Actions 唯讀）。token 本身不用換。
 3. `npm.cmd test`、`npm.cmd run typecheck`，再 `npx.cmd wrangler deploy`。
@@ -362,7 +369,7 @@ npm.cmd run typecheck
    };
    ```
 
-2. 在 `src/modules/index.ts` 註冊（陣列順序＝側欄順序）：
+2. 在 `src/modules/index.ts` 註冊（陣列順序＝總覽頁的順序）：
 
    ```ts
    import { hello } from './hello';
@@ -373,9 +380,12 @@ npm.cmd run typecheck
 3. 介面 `public/modules/hello.js`：
 
    ```js
-   // app 的內容見 public/app.js 的 const app（api、h、toast、confirm、setDirty、navigate…）
+   // app 的內容見 public/app.js 的 const app（api、h、toast、confirm、setDirty、navigate、setNav…）
+   import { bigTitle } from '../ui.js';
+
    export async function mount(el, app, route) {
      const { h } = app;
+     app.setNav({ links: [{ id: 'home', label: 'Hello', href: '#/m/hello' }], current: 'home' });
      const { email } = await app.api('GET', '/m/hello/ping');
 
      const input = h('input', { class: 'input', type: 'text', 'aria-label': '文字' });
@@ -389,12 +399,15 @@ npm.cmd run typecheck
      };
 
      el.replaceChildren(
-       h('header', { class: 'page-head' }, h('h1', { class: 'page-title' }, '範例')),
+       h('header', { class: 'page-head' }, bigTitle(['Hello'])),
        h('p', {}, `已登入：${email}`),
        input,
-       h('button', { class: 'btn btn-primary', type: 'button', onclick: send }, '送出'),
+       h('button', { class: 'pill-btn', type: 'button', onclick: send }, '送出'),
      );
    }
+
+   // 選用：總覽頁上這個功能的內容，沒有的話顯示名稱、說明和連結
+   // export function overview(app) { return app.h('section', { class: 'section' }, '…'); }
    ```
 
    `route` 是 `#/m/hello/` 後面的路徑（陣列），可以用來做子頁面。class 名稱以 `public/app.css` 為準。
@@ -410,7 +423,7 @@ npm.cmd run typecheck
 
 ### 登入時的錯誤頁
 
-登入失敗時會看到標題「登入失敗」的小頁面，下面有「重新登入」按鈕。
+登入失敗時會看到標題「Sign-in failed」的小頁面，下面有「重新登入」按鈕。
 
 | 訊息 | 原因 | 怎麼辦 |
 | --- | --- | --- |
@@ -422,7 +435,7 @@ npm.cmd run typecheck
 | 「Google 沒有回傳登入憑證，請重新登入。」／「登入憑證驗證失敗，請重新登入。」 | Google 沒回傳 ID token，或 ID token 沒通過驗證（簽章、issuer、audience、到期、nonce） | 重新登入。一直出現的話用 `npx.cmd wrangler tail` 看原因 |
 | 「這個 Google 帳號的 email 還沒有驗證。」 | Google 帳號的 email 沒驗證（Gmail 帳號不會發生） | 改用 friedturtleee@gmail.com |
 
-設定不完整時，會看到標題「後台設定未完成」的頁面（500），訊息寫出少了哪個設定。一次只顯示第一個缺少的，補好一個再重新整理。
+設定不完整時，會看到標題「Setup incomplete」的頁面（500），訊息寫出少了哪個設定。一次只顯示第一個缺少的，補好一個再重新整理。
 
 | 訊息 | 怎麼辦 |
 | --- | --- |
@@ -437,11 +450,11 @@ npm.cmd run typecheck
 
 | 訊息 | 原因 | 怎麼辦 |
 | --- | --- | --- |
-| 「登入已過期，請重新整理頁面（沒存的內容先複製起來）。」（401） | session 到期（登入 12 小時後）、在別的分頁按了登出、`SESSION_SECRET` 換過，或帳號被移出 `ALLOWED_EMAILS` | 沒存的內容先複製起來，再重新整理頁面，重新登入 |
-| 「登入狀態已更新，請重新整理頁面後再試一次。」（403） | CSRF token 綁在這一次登入上。頁面開著的時候在別的分頁重新登入過，這個頁面手上的 token 就失效了，之後的存檔都會出現這個訊息 | **重新整理頁面就會恢復。** 沒存的內容先複製起來再重新整理 |
+| 「登入已過期，請重新登入（沒存的內容會幫你留著）。」（401） | session 到期（登入 12 小時後）、在別的分頁按了登出、`SESSION_SECRET` 換過，或帳號被移出 `ALLOWED_EMAILS` | 按「重新登入」，登入後會回到同一頁，再按「接著改」 |
+| 「登入狀態已更新，請重新整理頁面後再試一次。」（403） | CSRF token 綁在這一次登入上。頁面開著的時候在別的分頁重新登入過，這個頁面手上的 token 就失效了，之後的存檔都會出現這個訊息 | **重新整理頁面就會恢復**，再按「接著改」把沒存的內容接回來 |
 | 「連不到伺服器，請檢查網路。」 | 網路斷了 | 網路恢復後再試；還是不行就重新整理 |
 | 「請求來源不正確。」（403） | 請求不是從後台頁面本身發出的。直接在網址列打開 `/api/...` 的網址也會這樣（正常現象）；也可能是瀏覽器擴充功能改了標頭 | 從 https://admin.friedturtleee.me 的介面操作；試試無痕視窗 |
-| 「這個檔案在你編輯時被別處改過了…」（409） | 你打開頁面之後，檔案在 GitHub 上被改過（本機 push、GitHub 網頁、另一個分頁的後台） | 把要改的內容先複製起來，按提示中的「重新載入」，再改一次 |
+| 「這個檔案在你編輯時被別處改過了…」（409） | 你打開頁面之後，檔案在 GitHub 上被改過（本機 push、GitHub 網頁、另一個分頁的後台） | 按提示中的「重新載入」：會問要不要接著改你沒存完的內容。接回來再存會蓋掉別處的修改，不確定就先按「丟掉」再重新改 |
 | 「已經有一篇叫 … 的文章」（409） | 新文章的檔名已經存在 | 換一個檔名 |
 | 「…的 YAML 格式有錯，請先在 GitHub 上修正。」（422） | 有人手動改壞了 YAML 檔 | 在 GitHub 或本機修好語法再 push |
 | 「後台還沒設定 GITHUB_TOKEN。」（500） | 機密沒設定 | `npx.cmd wrangler secret put GITHUB_TOKEN` |
@@ -450,8 +463,8 @@ npm.cmd run typecheck
 | 「GitHub 拒絕了…：token 權限不足。」（502） | token 沒有那個 repo 的 Contents 讀寫權限 | 編輯 token：Repository access 要包含該 repo，Contents 要 Read and write |
 | 「GitHub 找不到這個 repo 或分支…」（502） | token 沒被授權存取那個 repo，或 `sites.ts` 的 repo／branch 寫錯 | 檢查 token 的 Repository access 和 `sites.ts` |
 | 「GitHub API 次數用完了，請稍後再試。」（503） | GitHub 每小時的 API 次數用完 | 等額度恢復（最多一小時） |
-| 「部署狀態：token 沒有 Actions 讀取權限，無法顯示。」 | token 沒有 Actions: Read-only | 編輯 token 加上 Actions: Read-only（不影響編輯功能） |
-| 部署狀態顯示「部署失敗」 | GitHub Actions 建置失敗，常見是內容格式讓 Astro 建置出錯 | 點「紀錄」看 log；修正內容後再存一次 |
+| 「看不到部署狀態（token 沒有 Actions 讀取權限）」 | token 沒有 Actions: Read-only | 編輯 token 加上 Actions: Read-only（不影響編輯功能） |
+| 部署狀態顯示「部署失敗」 | GitHub Actions 建置失敗，常見是內容格式讓 Astro 建置出錯 | 點部署狀態看 log；修正內容後再存一次 |
 
 要看 Worker 的 log（例如 GitHub 回傳的詳細錯誤、登入失敗的原因）：Cloudflare → **Workers & Pages** → `friedturtleee-admin` → **Logs**（保留 3 天），或執行 `npx.cmd wrangler tail` 看即時 log，再到後台重做一次。
 
@@ -489,23 +502,55 @@ token 到期後，後台會顯示「GitHub token 無效或已過期。」，所�
 
 ## 8. 維護
 
+### 自動部署（推上 GitHub 就更新後台）
+
+`.github/workflows/deploy-admin.yml`：`admin/` 有修改並推上 `master` 時，先跑型別檢查和全部測試，通過才部署到 Cloudflare。網站的顏色、字級、流體效果或字型改了也會觸發，因為後台的外觀是從它們產生的。只需要設定一次：
+
+1. **建立 Cloudflare 的金鑰**
+   1. 打開 https://dash.cloudflare.com ，按 `Ctrl+K`，搜尋並打開 **Account API tokens**（也可以從左側 **Manage account** 進去）。
+   2. **Create Token** → 名稱填 `github-deploy-admin`。
+   3. **Permission policies** 的 **Custom** 下拉選單選 **Edit Cloudflare Workers**。
+   4. 範圍只選自己的帳號，網域只選 `friedturtleee.me`。
+   5. 建立後複製那串 token。只會顯示一次，**不要貼到聊天、文件或程式碼裡**。
+2. **複製 Account ID**：在 Cloudflare 按 `Ctrl+K`，輸入 `Copy account ID`，按下去就複製好了。
+3. **放進 GitHub**
+   1. 打開 https://github.com/Friedturtleee/friedturtleee.github.io/settings/environments
+   2. **New environment** → 名稱填 `admin`（一定要一樣）→ **Configure environment**。
+   3. **Deployment branches and tags** 選 **Selected branches and tags**，加上 `master`：只有這個分支拿得到金鑰。
+   4. **Environment secrets** → **Add environment secret**，加兩個：
+
+      | Name | Value |
+      | --- | --- |
+      | `CLOUDFLARE_API_TOKEN` | 步驟 1 的 token |
+      | `CLOUDFLARE_ACCOUNT_ID` | 步驟 2 的 Account ID |
+
+4. **試跑**：GitHub → **Actions** → 左邊 **Deploy admin** → **Run workflow**。約 1–2 分鐘後變成綠色勾勾，後台就更新了。
+
+說明：
+
+- 還沒設定金鑰時，workflow 會跳過部署並留一個黃色提醒，不會變成紅燈。
+- Google 和 GitHub 的機密（`GOOGLE_CLIENT_SECRET`、`SESSION_SECRET`、`GITHUB_TOKEN`）留在 Cloudflare，不用放到 GitHub；部署不會動到它們。
+- 失敗時點進那次執行看是哪一步：**Test** 失敗代表程式有問題，線上的後台維持舊版；**Deploy to Cloudflare** 出現 `Authentication error [code: 10000]` 代表 token 權限或範圍不對，照步驟 1 重建一個再更新 secret。
+- 自動部署之後，能推上 `master` 的人就能改後台的程式。所以 GitHub 帳號一定要開兩步驟驗證。想更保險，可以在 `admin` environment 勾 **Required reviewers** 並選自己：每次部署前要你按一次同意。
+- 還是可以在自己電腦上執行 `npx.cmd wrangler deploy`，兩種方式不衝突。
+
 ### 機密
 
 | 機密 | 放在哪 | 怎麼換 |
 | --- | --- | --- |
 | `GITHUB_TOKEN` | Worker 機密 | 到期前照第 7 節「更換 GitHub token」 |
 | `GOOGLE_CLIENT_SECRET` | Worker 機密（Google 那邊只顯示最後 4 個字元） | Google Auth Platform → **Clients** → 點這個 client → **Add secret**，複製新的 secret → `npx.cmd wrangler secret put GOOGLE_CLIENT_SECRET` 貼上 → 用無痕視窗確認能登入 → 回到 Google 對舊的 secret 按 **Disable**，確定沒問題再刪除（刪除後不能復原）。一個 client 最多兩個 secret。已經登入的 session 不受影響 |
-| `SESSION_SECRET` | Worker 機密 | 照步驟 5 產生新的 → `npx.cmd wrangler secret put SESSION_SECRET`。**所有登入（每個瀏覽器、每台裝置）立即失效**，要重新登入；開著的後台頁面先把沒存的內容複製起來。懷疑 session cookie 外洩，或在別人的電腦登入後忘了登出時用 |
+| `SESSION_SECRET` | Worker 機密 | 照步驟 5 產生新的 → `npx.cmd wrangler secret put SESSION_SECRET`。**所有登入（每個瀏覽器、每台裝置）立即失效**，要重新登入。懷疑 session cookie 外洩，或在別人的電腦登入後忘了登出時用 |
 
 `npx.cmd wrangler secret list` 可以看設了哪些機密（只顯示名稱）。
 
 ### 設定變更
 
-- 改 `wrangler.jsonc` 的設定請改檔案再 `npx.cmd wrangler deploy`，不要只在 Cloudflare 網頁上改（下次 deploy 會被檔案覆蓋）。
+- 改 `wrangler.jsonc` 的設定請改檔案再部署（推上 GitHub，或 `npx.cmd wrangler deploy`），不要只在 Cloudflare 網頁上改（下次 deploy 會被檔案覆蓋）。
 - 讓另一個 Google 帳號也能登入：在 `ALLOWED_EMAILS` 加上它（逗號分隔，例如 `"friedturtleee@gmail.com,other@gmail.com"`），再 deploy。登入時 Google 如果顯示「Error 403: access_denied」，再把它加進 **Audience** → **Test users**。從清單拿掉的帳號，已經登入的 session 也會立即失效。
 - 後台網址改了：`wrangler.jsonc` 的 `ADMIN_ORIGIN`、`routes`，和 Google OAuth client 的 Authorized redirect URI（新網址＋`/auth/callback`）要一起改，再 deploy。
 - Google OAuth client 刪掉重建：`GOOGLE_CLIENT_ID`（改 `wrangler.jsonc` 再 deploy）和 `GOOGLE_CLIENT_SECRET`（`secret put`）都要換成新的。
-- 新版有問題時，`npx.cmd wrangler rollback` 可以回到上一個版本。內容改錯了，在 GitHub 上 revert 那個 commit。
+- 新版有問題時，`npx.cmd wrangler rollback` 可以回到上一個版本。內容改錯了，用「歷史版本」載入舊內容再存檔，或在 GitHub 上 revert 那個 commit。
 
 ### 更新套件
 

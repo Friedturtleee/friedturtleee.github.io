@@ -19,6 +19,12 @@ export const readList = (text: string, path: string): Record<string, unknown>[] 
   return v.map((item) => (item && typeof item === 'object' && !Array.isArray(item) ? item : { value: item }));
 };
 
+/** 依日期由新到舊；同日期維持原本的先後，沒填日期的排最後（和網站 src/lib/data.ts 的 byDate 同一套規則） */
+export const sortByDate = <T extends Record<string, unknown>>(items: T[], key: string): T[] => {
+  const of = (x: T) => (x[key] === undefined || x[key] === null ? '' : String(x[key]));
+  return [...items].sort((a, b) => (of(a) === of(b) ? 0 : of(a) < of(b) ? 1 : -1));
+};
+
 /** 換掉整個清單，保留檔案開頭的註解 */
 export const writeList = (text: string, items: Record<string, unknown>[], path: string): string => {
   const doc = parse(text, path);
@@ -68,7 +74,12 @@ export const writeObject = (text: string, values: Record<string, unknown>, path:
       s.value = value;
       if (typeof value === 'string' && value.includes('\n')) s.type = 'BLOCK_LITERAL';
       else if (s.type === 'BLOCK_LITERAL' || s.type === 'BLOCK_FOLDED') s.type = undefined;
-    } else {
+    } else if (value !== '') {
+      // 上一層是空的（例如只寫了 `links:`）：先變成物件才放得進去
+      for (let i = 1; i < p.length; i++) {
+        const parent = doc.getIn(p.slice(0, i), true);
+        if (parent === undefined || (isScalar(parent) && (parent as Scalar).value === null)) doc.setIn(p.slice(0, i), doc.createNode({}));
+      }
       doc.setIn(p, value);
     }
   }

@@ -54,7 +54,6 @@
   --s-7: 48px;
   --s-8: 64px;
   --s-9: 96px;
-  --s-10: 128px;
 
   /* 單欄閱讀寬度：全站（導覽、內容、頁尾）都對齊這一欄 */
   --content-max: 1000px;
@@ -443,6 +442,12 @@ html.motion [data-reveal].is-settled {
     --c-text: #000000;
     --c-text-2: #222222;
     --c-text-3: #555555;
+  }
+
+  /* 程式碼：深色主題的配色印在白紙上幾乎看不見，改用淺色配色 */
+  .astro-code,
+  .astro-code span {
+    color: var(--shiki-light) !important;
   }
 
   html.motion [data-reveal] {

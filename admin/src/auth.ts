@@ -200,7 +200,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 /** 登入相關的小頁面（只用 /auth.css，沒有 inline 樣式或程式，符合 CSP） */
 export const authPage = (status: number, title: string, message: string, action?: { href: string; label: string }, headers: Record<string, string> = {}) =>
   new Response(
-    `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)} · Admin</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/auth.css"></head><body><main class="auth"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${action ? `<a class="auth-btn" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a>` : ''}</main></body></html>`,
+    `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)} · Admin</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/gen/tokens.css"><link rel="stylesheet" href="/auth.css"></head><body><main class="auth"><img class="auth-turtle" src="/favicon.svg" width="44" height="44" alt=""><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${action ? `<a class="auth-btn" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a>` : ''}</main></body></html>`,
     { status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } },
   );
 
@@ -218,12 +218,12 @@ export const handleAuthRoute = async (req: Request, env: Env, url: URL): Promise
   if (req.method !== 'GET') return new Response('Method Not Allowed', { status: 405 });
 
   if (url.pathname === '/auth/logged-out') {
-    return authPage(200, '已登出', '你已經登出後台。', { href: '/auth/login', label: '重新登入' });
+    return authPage(200, 'Signed out', '你已經登出後台。', { href: '/auth/login', label: '重新登入' });
   }
 
   const problem = configError(env);
   if (problem && (url.pathname === '/auth/login' || url.pathname === '/auth/callback')) {
-    return authPage(500, '後台設定未完成', problem);
+    return authPage(500, 'Setup incomplete', `後台設定未完成：${problem}`);
   }
 
   if (url.pathname === '/auth/login') {
@@ -252,7 +252,7 @@ export const handleAuthRoute = async (req: Request, env: Env, url: URL): Promise
     const clearFlow = cookie(OAUTH_COOKIE, '', 0);
     const fail = (status: number, message: string, reason = message, extra: Record<string, unknown> = {}) => {
       logLogin(req, 'failed', { reason, ...extra });
-      return authPage(status, '登入失敗', message, LOGIN_AGAIN, { 'set-cookie': clearFlow });
+      return authPage(status, 'Sign-in failed', `登入失敗：${message}`, LOGIN_AGAIN, { 'set-cookie': clearFlow });
     };
 
     if (url.searchParams.get('error')) return fail(403, 'Google 登入被取消或沒有完成。', 'google-error');

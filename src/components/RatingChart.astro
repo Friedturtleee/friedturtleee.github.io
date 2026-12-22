@@ -105,9 +105,12 @@ const yearStride = Math.ceil(yearTicks.length / 7);
 const shownYears = yearTicks.filter((_, i) => i % yearStride === 0);
 
 // ---- 資料點 ----
+const contestUrl = (id: number | string) =>
+  isCf ? `https://codeforces.com/contest/${id}` : `https://atcoder.jp/contests/${id}`;
 const points = contests.map((c, i) => {
   const delta = c.newRating - c.oldRating;
   return {
+    url: contestUrl(c.id),
     x: pctX(times[i]),
     y: pctY(c.newRating),
     name: c.name,
@@ -131,7 +134,7 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     class="plot-wrap"
     tabindex="0"
     role="group"
-    aria-label={`${label}。可用左右方向鍵逐場查看。`}
+    aria-label={`${label}。可用左右方向鍵逐場查看，按 Enter 開啟該場比賽。`}
   >
     <div class="plot" data-plot>
       <svg class="bands" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
@@ -409,6 +412,29 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     transform: scale(1.35);
   }
 
+  /* 滑鼠靠近資料點時可以點開那場比賽 */
+  .plot.can-open {
+    cursor: pointer;
+  }
+
+  /* 列印：沒有捲到的圖表也要印出來 */
+  @media print {
+    .rating-chart.will-draw .reveal {
+      clip-path: none !important;
+    }
+
+    .rating-chart.will-draw .bands,
+    .rating-chart.will-draw .band-labels,
+    .rating-chart.will-draw .y-labels,
+    .rating-chart.will-draw .x-labels {
+      opacity: 1 !important;
+    }
+
+    .rating-chart.will-draw .pt.latest {
+      transform: none !important;
+    }
+  }
+
   .crosshair {
     position: absolute;
     top: 0;
@@ -492,6 +518,13 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     text-align: right;
   }
 
+  .tooltip :global(.tt-hint) {
+    margin-top: var(--s-2);
+    color: var(--c-text-3);
+    font-size: 0.75rem;
+    line-height: 1.6;
+  }
+
   .tooltip :global(.tt-rating) {
     color: var(--c-text);
     font-weight: 600;
@@ -500,6 +533,7 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
 
 <script>
   interface Pt {
+    url: string;
     x: number;
     y: number;
     name: string;
@@ -531,8 +565,16 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     const dots = Array.from(plot.querySelectorAll<HTMLElement>('.pt'));
     let active = -1;
 
-    function show(i: number) {
+    let hint = '';
+
+    function show(i: number, how: 'mouse' | 'key' | 'touch' = 'touch') {
       if (!plot || !tip || !cross) return;
+      const nextHint = how === 'mouse' ? '點資料點開啟這場比賽' : how === 'key' ? '按 Enter 開啟這場比賽' : '';
+      if (nextHint !== hint) {
+        hint = nextHint;
+        dots[active]?.classList.remove('active');
+        active = -1; // 提示不同了，內容重新產生
+      }
       plot.classList.add('is-inspecting');
       i = Math.max(0, Math.min(pts.length - 1, i));
       const p = pts[i];
@@ -548,7 +590,9 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
           `<dt>Rating</dt><dd class="mono"><span class="tt-rating">${p.rating}</span> (${esc(p.delta)})</dd>` +
           `<dt>名次</dt><dd class="mono">${p.place}</dd>` +
           perfRow +
-          `</dl>`;
+          `</dl>` +
+          // 滑鼠寫「點」、鍵盤寫「Enter」；觸控點一下是看資料，不會跳走，所以不寫
+          (hint ? `<p class="tt-hint">${hint}</p>` : '');
       }
       // 第一次出現時直接放到位置，不要從角落滑過來
       const firstShow = !tip.classList.contains('is-on');
@@ -603,17 +647,45 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
       return best;
     }
 
-    plot.addEventListener('pointermove', (e) => show(nearest(e.clientX)));
-    plot.addEventListener('pointerdown', (e) => show(nearest(e.clientX)));
+    /** 滑鼠離目前這一點夠近（28px 內）才算點到它，不會在圖表上隨便點就跳走 */
+    const isNear = (e: PointerEvent | MouseEvent) => {
+      const p = pts[active];
+      if (!p) return false;
+      const r = plot.getBoundingClientRect();
+      return Math.hypot(e.clientX - (r.left + (p.x / 100) * r.width), e.clientY - (r.top + (p.y / 100) * r.height)) <= 28;
+    };
+    const open = () => {
+      const url = pts[active]?.url;
+      if (url) window.open(url, '_blank', 'noopener');
+    };
+    let lastPointer = 'mouse';
+    plot.addEventListener('pointermove', (e) => {
+      const mouse = e.pointerType === 'mouse';
+      show(nearest(e.clientX), mouse ? 'mouse' : 'touch');
+      plot.classList.toggle('can-open', mouse && isNear(e));
+    });
+    plot.addEventListener('pointerdown', (e) => {
+      lastPointer = e.pointerType;
+      show(nearest(e.clientX), e.pointerType === 'mouse' ? 'mouse' : 'touch');
+    });
+    plot.addEventListener('click', (e) => {
+      if (lastPointer === 'mouse' && isNear(e)) open();
+    });
     plot.addEventListener('pointerleave', (e) => {
       if (e.pointerType === 'mouse' && document.activeElement !== wrap) hide();
     });
 
     wrap.addEventListener('focus', () => {
-      if (active < 0) show(pts.length - 1);
+      if (active < 0) show(pts.length - 1, wrap.matches(':focus-visible') ? 'key' : 'touch');
     });
     wrap.addEventListener('blur', hide);
     wrap.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return; // Alt+← 是瀏覽器的上一頁
+      if (e.key === 'Enter') {
+        if (active < 0) show(pts.length - 1, 'key');
+        else open();
+        return;
+      }
       const cur = active < 0 ? pts.length - 1 : active;
       let next = -1;
       if (e.key === 'ArrowLeft') next = cur - 1;
@@ -626,7 +698,7 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
       }
       if (next >= 0 || e.key === 'ArrowLeft') {
         e.preventDefault();
-        show(next);
+        show(next, 'key');
       }
     });
 

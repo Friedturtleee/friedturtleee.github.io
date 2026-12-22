@@ -8,11 +8,23 @@ import { acRank, cfRank } from '../lib/ranks';
 interface Props {
   title?: string;
   description?: string;
+  /** 文章頁用 article（分享預覽、搜尋引擎會知道這是一篇文章） */
+  type?: 'website' | 'article';
+  /** 不讓搜尋引擎收錄（404 頁） */
+  noindex?: boolean;
+  /** 這一頁有數學公式：載入 KaTeX 的樣式（integrations/math.mjs） */
+  math?: boolean;
+  /** 結構化資料（schema.org），給搜尋引擎看的 */
+  jsonLd?: Record<string, unknown>;
 }
 
 const {
   title = `${profile.name}`,
   description = profile.tagline,
+  type = 'website',
+  noindex = false,
+  math = false,
+  jsonLd,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL('/og.png', Astro.site);
@@ -33,7 +45,7 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
     <meta name="theme-color" content="#000000" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="alternate" type="application/rss+xml" title={`${profile.name} Blogs`} href="/rss.xml" />
@@ -41,7 +53,9 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
     <link rel="preload" href="/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/noto-sans-tc.woff2" as="font" type="font/woff2" crossorigin />
 
-    <meta property="og:type" content="website" />
+    {math && <link rel="stylesheet" href="/katex/katex.css" />}
+
+    <meta property="og:type" content={type} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
@@ -52,6 +66,8 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
     <meta property="og:image:alt" content={`Hello, I'm ${profile.name}`} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content={ogImage} />
+    {/* < 一定要跳脫，內容裡就算有 </script> 也不會提早結束 */}
+    {jsonLd && <script type="application/ld+json" is:inline set:html={JSON.stringify({ '@context': 'https://schema.org', ...jsonLd }).replace(/</g, '\\u003c')} />}
 
     <!-- 在畫面出現前決定主題與是否啟用轉場，避免閃爍。預設跟著系統；使用者切換過就記住 -->
     <script is:inline>
@@ -92,24 +108,33 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
       if (!root.classList.contains('motion') || !('IntersectionObserver' in window)) {
         targets.forEach((el) => el.classList.add('is-visible'));
       } else {
+        const show = (el: HTMLElement, delay: number) => {
+          io.unobserve(el);
+          if (el.classList.contains('is-visible')) return;
+          el.style.setProperty('--reveal-delay', `${delay}ms`);
+          el.classList.add('is-visible');
+          // 進場動畫結束後拿掉 transition，之後的「離開」效果才能完全跟著捲動
+          setTimeout(() => el.classList.add('is-settled'), delay + 750);
+        };
         const io = new IntersectionObserver(
           (entries) => {
-            const shown = entries
+            entries
               .filter((e) => e.isIntersecting)
               .map((e) => e.target as HTMLElement)
-              .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-            shown.forEach((el, i) => {
-              const delay = Math.min(i * 70, 280);
-              el.style.setProperty('--reveal-delay', `${delay}ms`);
-              el.classList.add('is-visible');
-              io.unobserve(el);
-              // 進場動畫結束後拿掉 transition，之後的「離開」效果才能完全跟著捲動
-              setTimeout(() => el.classList.add('is-settled'), delay + 750);
-            });
+              .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+              .forEach((el, i) => show(el, Math.min(i * 70, 280)));
           },
-          { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
+          // 進入畫面 40px 就出現。不能用「露出幾 %」或畫面高度的百分比當門檻：
+          // 很長的文章永遠露不出 12%，螢幕很高時頁尾也到不了，會一直是透明的
+          { rootMargin: '0px 0px -40px 0px', threshold: 0 },
         );
         targets.forEach((el) => io.observe(el));
+
+        // 用 Tab 走到還沒出現的內容時，馬上顯示出來
+        document.addEventListener('focusin', (e) => {
+          const el = (e.target as Element | null)?.closest<HTMLElement>('[data-reveal]');
+          if (el) show(el, 0);
+        });
 
         // 離開效果（和開頭標題一樣）：元素往上捲到導覽列附近時，慢慢淡出、模糊並稍微落後；捲回來時恢復
         const navH = () => (document.querySelector('[data-nav]') as HTMLElement | null)?.offsetHeight ?? 56;

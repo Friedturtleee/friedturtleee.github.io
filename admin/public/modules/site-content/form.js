@@ -1,0 +1,238 @@
+// 依欄位設定產生表單
+import { h, icon } from '../../ui.js';
+import { ACCEPT, previewUrl, uploadImage } from '../../upload.js';
+
+let uid = 0;
+
+const valueOf = (f, control) => {
+  if (f.type === 'boolean') return control.checked;
+  if (f.type === 'tags') return control.value.split(/[,，、]/).map((s) => s.trim()).filter(Boolean);
+  if (f.type === 'month') return tidyMonth(control.value);
+  return control.value;
+};
+
+/** 文字框跟著內容長高（不在框內另外捲動） */
+export function autoGrow(ta) {
+  const fit = () => {
+    if (!ta.isConnected || ta.hidden) return;
+    // 先縮再量會讓頁面瞬間變短、捲動位置跳掉，所以記住捲動位置
+    const y = window.scrollY;
+    ta.style.height = 'auto';
+    ta.style.height = `${ta.scrollHeight + 2}px`;
+    if (window.scrollY !== y) window.scrollTo(0, y);
+  };
+  ta.addEventListener('input', fit);
+  requestAnimationFrame(fit);
+  return fit;
+}
+
+/** 使用者常打的寫法：2026/5、2026.05、202605、2026 年 5 月 → 2026-05 */
+export function tidyMonth(v) {
+  const s = v.trim();
+  const m = /^(\d{4})\s*(?:[-/.]|年)?\s*(\d{1,2})\s*月?$/.exec(s);
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return `${m[1]}-${m[2].padStart(2, '0')}`;
+  return s.replace(/\s*年$/, '');
+}
+
+/** 圖片欄位：縮圖、選檔案上傳（也可以直接拖進來）、路徑 */
+function imageField(app, site, col, f, id, value) {
+  const input = h('input', { class: 'input mono', id, type: 'text', value: value ?? '', placeholder: '/projects/檔名.webp 或 https://…', spellcheck: 'false' });
+  const thumb = h('img', { class: 'thumb', alt: '', hidden: true });
+  const file = h('input', { type: 'file', accept: ACCEPT, hidden: true, tabindex: '-1' });
+  const pick = h('button', { class: 'pill-btn', type: 'button' }, icon('image'), h('span', {}, '選擇圖片'));
+  const clear = h('button', { class: 'text-btn is-quiet', type: 'button' }, '移除');
+  const show = () => {
+    const src = previewUrl(input.value.trim(), site);
+    thumb.hidden = !src;
+    if (src) thumb.src = src;
+    clear.hidden = !input.value;
+  };
+  thumb.addEventListener('error', () => (thumb.hidden = true));
+  const change = (v) => {
+    input.value = v;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const upload = async (blob) => {
+    if (!blob || pick.disabled) return;
+    pick.disabled = true;
+    pick.lastChild.textContent = '上傳中…';
+    try {
+      change(await uploadImage(app, site, col, blob));
+      app.announce('圖片已上傳');
+    } catch (err) {
+      app.toast(err.message, 'error', err.status === 401 ? { label: '重新登入', onclick: app.relogin } : undefined);
+    }
+    pick.disabled = false;
+    pick.lastChild.textContent = '選擇圖片';
+  };
+  pick.addEventListener('click', () => file.click());
+  file.addEventListener('change', () => {
+    upload(file.files[0]);
+    file.value = '';
+  });
+  clear.addEventListener('click', () => {
+    change('');
+    pick.focus();
+  });
+  input.addEventListener('input', show);
+  input.addEventListener('sync', show);
+  const box = h('div', { class: 'image-field' }, thumb, h('div', { class: 'image-row' }, input, col.uploads && pick, clear, file));
+  if (col.uploads) {
+    box.addEventListener('dragover', (e) => {
+      if (![...e.dataTransfer.items].some((i) => i.kind === 'file')) return;
+      e.preventDefault();
+      box.classList.add('is-over');
+    });
+    box.addEventListener('dragleave', (e) => !box.contains(e.relatedTarget) && box.classList.remove('is-over'));
+    box.addEventListener('drop', (e) => {
+      if (!e.dataTransfer.files.length) return;
+      e.preventDefault();
+      box.classList.remove('is-over');
+      upload(e.dataTransfer.files[0]);
+    });
+  }
+  show();
+  return { control: input, el: box };
+}
+
+/**
+ * 回傳 { el, get(), set(key, value), control(key), clearErrors(), showErrors(details) }；ctx：{ app, site, col }
+ * onChange(f, { value, changed, committed })：只回報那一個欄位，沒動過的欄位不會被改寫
+ * （例如標籤裡本來就有逗號、選項清單裡沒有的值）。committed＝離開欄位時；changed＝和上次回報的不一樣。
+ */
+export function fieldsForm(ctx, fields, values, onChange) {
+  const controls = new Map();
+  const errorEls = new Map();
+
+  const nodes = fields.map((f) => {
+    const id = `f${++uid}`;
+    const v = values?.[f.key];
+    let control;
+    let body;
+    switch (f.type) {
+      case 'textarea':
+        control = h('textarea', { class: 'input textarea', id, rows: 2, value: v ?? '', maxlength: f.max });
+        break;
+      case 'boolean':
+        control = h('input', { class: 'check', id, type: 'checkbox', checked: Boolean(v ?? f.default) });
+        break;
+      case 'select':
+        control = h(
+          'select',
+          { class: 'input', id },
+          !f.required && h('option', { value: '' }, '（未選）'),
+          // 檔案裡的值不在選項裡：照樣顯示出來，不要默默換成第一個選項
+          v && !f.options.some((o) => o.value === v) && h('option', { value: v, selected: true }, `${v}（不是有效的選項）`),
+          f.options.map((o) => h('option', { value: o.value, selected: (v ?? f.default) === o.value }, o.label)),
+        );
+        body = h('div', { class: 'select' }, control, icon('chevron', 18));
+        break;
+      case 'tags':
+        control = h('input', { class: 'input', id, type: 'text', value: Array.isArray(v) ? v.join(', ') : v ?? '', placeholder: f.placeholder ?? '' });
+        break;
+      case 'date':
+        control = h('input', { class: 'input mono', id, type: 'date', value: v ?? '' });
+        break;
+      case 'image':
+        ({ control, el: body } = imageField(ctx.app, ctx.site, ctx.col, f, id, v));
+        break;
+      default:
+        control = h('input', {
+          class: `input${f.type === 'month' ? ' mono' : ''}`,
+          id,
+          type: f.type === 'url' ? 'url' : f.type === 'email' ? 'email' : 'text',
+          value: v ?? '',
+          placeholder: f.placeholder ?? (f.type === 'month' ? 'YYYY-MM' : f.type === 'url' ? 'https://…' : ''),
+          inputmode: f.type === 'month' ? 'numeric' : undefined,
+          spellcheck: f.type === 'url' || f.type === 'email' ? 'false' : undefined,
+        });
+    }
+    if (f.type === 'month') {
+      control.addEventListener('change', () => {
+        const tidy = tidyMonth(control.value);
+        if (tidy !== control.value) control.value = tidy;
+      });
+    }
+    let last = JSON.stringify(valueOf(f, control));
+    const notify = (committed) => {
+      const value = valueOf(f, control);
+      const now = JSON.stringify(value);
+      const changed = now !== last;
+      last = now;
+      if (changed || committed) onChange?.(f, { value, changed, committed });
+    };
+    control.addEventListener('input', () => notify(false));
+    control.addEventListener('change', () => notify(true));
+    if (control.tagName === 'TEXTAREA') autoGrow(control);
+    controls.set(f.key, { f, control });
+    const err = h('p', { class: 'field-error', id: `${id}-err` });
+    errorEls.set(f.key, { err, control, label: f.label });
+    const help = f.help ? h('p', { class: 'field-help', id: `${id}-help` }, f.help) : null;
+    control.setAttribute('aria-describedby', [help && `${id}-help`, `${id}-err`].filter(Boolean).join(' '));
+    if (f.required) control.setAttribute('aria-required', 'true');
+    const wide = f.wide || f.type === 'textarea' || f.type === 'image' ? ' is-wide' : '';
+
+    if (f.type === 'boolean') {
+      return h('div', { class: `field field-check${wide}` }, h('label', { class: 'check-label', for: id }, control, h('span', {}, f.label)), help, err);
+    }
+    // 有字數上限的欄位，在標籤右邊顯示「12 / 500」
+    let counter = null;
+    if (f.max) {
+      counter = h('span', { class: 'counter mono', 'aria-hidden': 'true' });
+      const sync = () => {
+        counter.textContent = `${control.value.length} / ${f.max}`;
+        counter.classList.toggle('is-near', control.value.length > f.max * 0.9);
+      };
+      control.addEventListener('input', sync);
+      sync();
+    }
+    return h(
+      'div',
+      { class: `field${wide}` },
+      h('div', { class: 'field-head' }, h('label', { class: 'field-label', for: id }, f.label, f.required && h('span', { class: 'req', 'aria-hidden': 'true' }, ' *')), counter),
+      body ?? control,
+      help,
+      err,
+    );
+  });
+
+  return {
+    el: h('div', { class: 'fields' }, nodes),
+    control: (key) => controls.get(key)?.control,
+    get() {
+      const out = {};
+      for (const [key, { f, control }] of controls) out[key] = valueOf(f, control);
+      return out;
+    },
+    /** 從外面更新文字欄位（不會觸發 onChange） */
+    set(key, value) {
+      const c = controls.get(key)?.control;
+      if (!c) return;
+      c.value = value;
+      c.dispatchEvent(new Event('sync'));
+    },
+    clearErrors() {
+      for (const { err, control } of errorEls.values()) {
+        err.textContent = '';
+        control.removeAttribute('aria-invalid');
+      }
+    },
+    /** details: [{ path: 'data.title' 或已去掉前綴的 'title', message }]；回傳第一個有錯的欄位 */
+    showErrors(details) {
+      this.clearErrors();
+      let first = null;
+      for (const d of details) {
+        const key = d.path.replace(/^data\./, '');
+        const hit = errorEls.get(key);
+        if (!hit) continue;
+        // 錯誤就顯示在欄位底下，開頭的「第 N 筆的」「欄位名稱：」都是多餘的
+        let text = d.message.replace(/^第 \d+ 筆的/, '');
+        if (text.startsWith(`${hit.label}：`)) text = text.slice(hit.label.length + 1);
+        hit.err.textContent = text;
+        hit.control.setAttribute('aria-invalid', 'true');
+        first ??= hit.control;
+      }
+      return first;
+    },
+  };
+}

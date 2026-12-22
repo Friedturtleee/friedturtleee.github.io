@@ -1,9 +1,14 @@
-// 後台核心：登入資訊、API、側欄、路由（#/…）、未儲存提醒、Ctrl/⌘+S 存檔
-// 功能模組的介面放在 /modules/<id>.js，需要 export function mount(el, app, route)
-import { h, toast, confirmDialog, announce } from './ui.js';
+// 後台核心：登入資訊、API、路由（#/…）、未儲存提醒、Ctrl/⌘+S 存檔
+// 功能模組的介面放在 /modules/<id>.js：
+//   export function mount(el, app, route)          必要：#/m/<id>/… 的頁面；用 app.setNav() 設定導覽列
+//   export function overview(app)                  選用：總覽頁上這個功能的內容，回傳元素
+//   export function homeNav(app)                   選用：只有一個功能時，總覽頁的導覽列
+import { h, toast, confirmDialog, announce, bigTitle, reducedMotion } from './ui.js';
+import { setNav, onScroll } from './nav.js';
+import { clearAllDrafts } from './drafts.js';
 
 const main = document.getElementById('main');
-const sideNav = document.getElementById('side-nav');
+const dock = document.getElementById('dock');
 const dialog = document.getElementById('dialog');
 
 let session = null;
@@ -11,6 +16,8 @@ let modules = [];
 let dirty = false;
 let lastHash = location.hash || '#/';
 let saveHandler = null;
+let leaveHandler = null;
+let renderId = 0;
 
 class ApiError extends Error {
   constructor(status, message, details) {
@@ -18,6 +25,18 @@ class ApiError extends Error {
     this.status = status;
     this.details = details;
   }
+}
+
+const EXPIRED = '登入已過期，請重新登入（沒存的內容會幫你留著）。';
+
+/** 重新登入後回到原本的頁面。沒存的內容已經在草稿裡（drafts.js），所以不用再問一次「確定離開？」 */
+function relogin() {
+  try {
+    sessionStorage.setItem('after-login', location.hash);
+  } catch {}
+  leaveHandler?.('relogin');
+  setDirty(false);
+  location.href = '/auth/login';
 }
 
 /** 呼叫後台 API；寫入請求自動帶 CSRF token */
@@ -42,12 +61,12 @@ async function api(method, path, body) {
     throw new ApiError(0, '連不到伺服器，請檢查網路。');
   }
   if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
-    throw new ApiError(401, '登入已過期，請重新整理頁面（沒存的內容先複製起來）。');
+    throw new ApiError(401, EXPIRED);
   }
   const type = res.headers.get('content-type') ?? '';
   const data = type.includes('application/json') ? await res.json() : null;
   if (!res.ok) {
-    if ((res.status === 401 || res.status === 403) && !data) throw new ApiError(res.status, '登入已過期，請重新整理頁面（沒存的內容先複製起來）。');
+    if ((res.status === 401 || res.status === 403) && !data) throw new ApiError(res.status, EXPIRED);
     throw new ApiError(res.status, data?.error ?? `發生錯誤（${res.status}）`, data?.details);
   }
   return data;
@@ -80,90 +99,131 @@ document.addEventListener('keydown', (e) => {
   saveHandler();
 });
 
-const app = { api, h, toast, confirm: confirmDialog, announce, setDirty, navigate, onSave, ApiError };
+/** 編輯頁註冊「離開」的處理：'discard'＝使用者確定不要這些變更（刪草稿），'relogin'＝馬上寫入草稿 */
+function onLeave(fn) {
+  leaveHandler = fn;
+}
 
-// ---------- 側欄 ----------
+const app = {
+  /** 有沒有還沒儲存的變更 */
+  get dirty() {
+    return dirty;
+  },
+  api,
+  h,
+  toast,
+  confirm: confirmDialog,
+  announce,
+  setDirty,
+  navigate,
+  onSave,
+  onLeave,
+  relogin,
+  setNav,
+  main,
+  dock,
+  ApiError,
+};
 
-function renderSide() {
-  const route = (location.hash || '#/').slice(2).split('/');
-  sideNav.replaceChildren(
-    h('a', { class: 'side-link', href: '#/', 'aria-current': route[0] === '' ? 'page' : undefined }, '總覽'),
-    ...modules.map((m) =>
-      h('a', { class: 'side-link', href: `#/m/${m.id}`, 'aria-current': route[0] === 'm' && route[1] === m.id ? 'page' : undefined }, m.name),
-    ),
+/** 換頁後的進場：直接子元素依序淡入上移 */
+export function enter(el) {
+  if (reducedMotion()) return;
+  [...el.children].slice(0, 8).forEach((c, i) =>
+    c.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: i * 60, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' }),
   );
 }
+app.enter = enter;
 
 // ---------- 頁面 ----------
 
-function renderHome() {
-  main.replaceChildren(
-    h(
-      'div',
-      { class: 'view' },
-      h('header', { class: 'page-head' }, h('h1', { class: 'page-title' }, '總覽'), h('p', { class: 'page-sub' }, `已登入：${session.email}`)),
-      modules.length === 0
-        ? h('div', { class: 'empty-state' }, h('p', {}, '目前沒有可以使用的功能。'), h('p', { class: 'empty-hint' }, '在後台程式的 src/modules/ 加入功能模組後，就會出現在這裡。'))
-        : h(
-            'ul',
-            { class: 'module-list' },
-            modules.map((m) =>
-              h(
-                'li',
-                { class: 'module-item' },
-                h('a', { class: 'module-link', href: `#/m/${m.id}` }, h('span', { class: 'module-name' }, m.name), h('span', { class: 'arrow', 'aria-hidden': 'true' }, '→')),
-                h('p', { class: 'module-desc' }, m.description),
-                m.summary.length > 0 && h('p', { class: 'module-summary' }, m.summary.join('、')),
-              ),
-            ),
-          ),
-    ),
-  );
-}
-
 const loaded = new Map();
+const load = async (id) => {
+  if (!loaded.has(id)) loaded.set(id, await import(`/modules/${id}.js`));
+  return loaded.get(id);
+};
 
-async function render() {
-  renderSide();
-  const route = (location.hash || '#/').slice(2).split('/').filter(Boolean).map(decodeURIComponent);
-  setDirty(false);
-  saveHandler = null;
-  if (route.length === 0) return renderHome();
-  if (route[0] === 'm' && modules.some((m) => m.id === route[1])) {
-    const id = route[1];
-    main.replaceChildren(h('p', { class: 'loading' }, '載入中…'));
-    try {
-      if (!loaded.has(id)) loaded.set(id, await import(`/modules/${id}.js`));
-      await loaded.get(id).mount(main, app, route.slice(2));
-    } catch (err) {
-      showError(err);
-    }
+async function renderHome(id) {
+  const title = bigTitle(['Welcome back,', session.email.split('@')[0]], { size: 'xl' });
+  title.dataset.parallax = '';
+  const body = h('div', { class: 'home-body' });
+  main.replaceChildren(h('header', { class: 'home-head' }, title), body);
+  if (modules.length === 0) {
+    setNav();
+    body.append(h('p', { class: 'empty' }, '目前沒有可以使用的功能。'));
     return;
   }
+  const mods = await Promise.all(modules.map(async (m) => ({ m, impl: await load(m.id) })));
+  if (id !== renderId) return;
+  const only = mods.length === 1 ? mods[0] : null;
+  setNav(only?.impl.homeNav ? await only.impl.homeNav(app) : { links: modules.map((m) => ({ id: m.id, label: m.name, href: `#/m/${m.id}` })) });
+  if (id !== renderId) return;
+  for (const { m, impl } of mods) {
+    body.append(
+      impl.overview
+        ? impl.overview(app)
+        : h('section', { class: 'section' }, bigTitle([m.name], { tag: 'h2', size: 'sm' }), h('p', { class: 'lead' }, m.description), h('p', {}, h('a', { class: 'text-link', href: `#/m/${m.id}` }, h('span', {}, '打開')))),
+    );
+  }
+}
+
+/** 網址裡的一段；打錯的編碼（例如 #/%）當成一般文字，會落到「找不到頁面」 */
+const decode = (s) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+async function render() {
+  const id = ++renderId;
+  const route = (location.hash || '#/').slice(2).split('/').filter(Boolean).map(decode);
+  setDirty(false);
+  saveHandler = null;
+  leaveHandler = null;
+  dock.replaceChildren();
+  requestAnimationFrame(onScroll);
+  try {
+    if (route.length === 0) return await renderHome(id);
+    if (route[0] === 'm' && modules.some((m) => m.id === route[1])) {
+      const impl = await load(route[1]);
+      if (id === renderId) await impl.mount(main, app, route.slice(2), () => id === renderId);
+      return;
+    }
+  } catch (err) {
+    if (id === renderId) showError(err);
+    return;
+  }
+  setNav();
   main.replaceChildren(
-    h('div', { class: 'view empty-state' }, h('h1', { class: 'page-title' }, '找不到這個頁面'), h('p', { class: 'empty-hint' }, '網址可能打錯了，或這個功能已經移除。'), h('a', { class: 'link', href: '#/' }, '回到總覽')),
+    h('div', { class: 'page-head' }, bigTitle(['Not found'])),
+    h('div', { class: 'empty' }, h('p', {}, '找不到這個頁面。網址可能打錯了，或這個功能已經移除。'), h('p', {}, h('a', { class: 'text-link', href: '#/' }, h('span', {}, '回到總覽')))),
   );
 }
 
 function showError(err) {
   console.error(err);
+  const expired = err?.status === 401;
   main.replaceChildren(
+    h('div', { class: 'page-head' }, bigTitle(['Error'])),
     h(
       'div',
-      { class: 'view error-box', role: 'alert' },
-      h('p', { class: 'error-title' }, '載入失敗'),
-      h('p', { class: 'error-msg' }, err?.message ?? '發生錯誤。'),
-      h('button', { class: 'btn', type: 'button', onclick: () => render() }, '重試'),
+      { class: 'empty', role: 'alert' },
+      h('p', {}, err?.message ?? '發生錯誤。'),
+      h('p', {}, h('button', { class: 'pill-btn', type: 'button', onclick: () => (expired ? relogin() : render()) }, expired ? '重新登入' : '重試')),
     ),
   );
 }
 
 // 有未儲存的變更時，切換頁面前先確認
 window.addEventListener('hashchange', async () => {
+  // 確認框開著時按了上一頁：先取消，不要在新的一頁上繼續原本的動作
+  if (dialog.open) dialog.close('cancel');
   if (dirty) {
     const target = location.hash;
     history.replaceState(null, '', lastHash);
-    if (!(await confirmDialog('有還沒儲存的變更，確定要離開這一頁？', '離開'))) return;
+    if (!(await confirmDialog('有還沒儲存的變更，離開後會捨棄。確定要離開這一頁？', '捨棄並離開'))) return;
+    leaveHandler?.('discard');
     setDirty(false);
     history.replaceState(null, '', target);
   }
@@ -180,26 +240,24 @@ window.addEventListener('hashchange', async () => {
     session = await api('GET', '/session');
     modules = (await api('GET', '/modules')).modules;
   } catch (err) {
-    main.replaceChildren(h('div', { class: 'view error-box', role: 'alert' }, h('p', { class: 'error-title' }, '無法載入後台'), h('p', { class: 'error-msg' }, err.message)));
+    showError(err);
     return;
   }
-  const themeBtn = document.getElementById('theme-btn');
-  const syncTheme = () => (themeBtn.textContent = document.documentElement.dataset.theme === 'light' ? '深色' : '淺色');
-  themeBtn.addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-    document.documentElement.dataset.theme = next;
-    try {
-      localStorage.setItem('admin-theme', next);
-    } catch {}
-    syncTheme();
-  });
-  syncTheme();
+  // 登入過期後重新登入：回到原本的頁面
+  try {
+    const back = sessionStorage.getItem('after-login');
+    sessionStorage.removeItem('after-login');
+    if (back?.startsWith('#/') && !location.hash) {
+      history.replaceState(null, '', back);
+      lastHash = back;
+    }
+  } catch {}
   document.getElementById('who').textContent = session.dev ? `${session.email}（本機開發）` : session.email;
   const logout = document.getElementById('logout');
   if (session.canLogout) {
     logout.hidden = false;
     logout.addEventListener('click', async () => {
-      if (dirty && !(await confirmDialog('有還沒儲存的變更，確定要登出？', '登出'))) return;
+      if (dirty && !(await confirmDialog('有還沒儲存的變更，登出後會捨棄。確定要登出？', '捨棄並登出'))) return;
       // 登出失敗（例如在別的分頁重新登入過，這裡的 CSRF token 舊了）時，重新取得 token 再試一次；
       // 還是失敗就顯示錯誤，不要假裝已登出
       try {
@@ -214,8 +272,16 @@ window.addEventListener('hashchange', async () => {
         }
       }
       setDirty(false);
+      clearAllDrafts();
       location.href = '/auth/logged-out';
     });
   }
   render();
 })();
+
+document.getElementById('to-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }));
+// 網址的 # 是路由用的，「跳到主要內容」不能真的改網址
+document.getElementById('skip').addEventListener('click', (e) => {
+  e.preventDefault();
+  main.focus();
+});

@@ -11,7 +11,7 @@ if errorlevel 1 (
 )
 
 rem Workflow files sent by Claude land in "Claude outputs" (Claude cannot write into .github).
-rem Move them into .github\workflows once.
+rem Move them into .github\workflows.
 if exist "Claude outputs\deploy.yml" (
   if not exist ".github\workflows" mkdir ".github\workflows"
   move /y "Claude outputs\deploy.yml" ".github\workflows\deploy.yml" >nul
@@ -21,6 +21,12 @@ if exist "Claude outputs\update-ratings.yml" (
   if not exist ".github\workflows" mkdir ".github\workflows"
   move /y "Claude outputs\update-ratings.yml" ".github\workflows\update-ratings.yml" >nul
   echo Moved update-ratings.yml into .github\workflows
+)
+
+if exist "Claude outputs\deploy-admin.yml" (
+  if not exist ".github\workflows" mkdir ".github\workflows"
+  move /y "Claude outputs\deploy-admin.yml" ".github\workflows\deploy-admin.yml" >nul
+  echo Moved deploy-admin.yml into .github\workflows
 )
 
 set "MSG=%~1"
@@ -43,7 +49,8 @@ git push origin master
 if errorlevel 1 goto fail
 
 echo.
-echo Done. GitHub Actions will build and deploy the site in 1-2 minutes:
+echo Done. GitHub Actions will build and deploy the site in 1-2 minutes
+echo (and the admin site too, when files under admin\ changed):
 echo https://github.com/Friedturtleee/friedturtleee.github.io/actions
 pause
 exit /b 0

@@ -51,14 +51,3 @@ export function cfRank(rating: number): Band {
 export function acRank(rating: number): Band {
   return findBand(AC_BANDS, rating);
 }
-
-/** AtCoder 級／段，例如 1628 → "2 級"，2050 → "初段" */
-export function acKyuDan(rating: number): string {
-  if (rating < 2000) {
-    const kyu = Math.max(1, 10 - Math.floor(Math.max(rating, 0) / 200));
-    return `${kyu} 級`;
-  }
-  const dan = Math.floor((rating - 2000) / 200) + 1;
-  const names = ['初段', '二段', '三段', '四段', '五段', '六段', '七段', '八段', '九段', '十段'];
-  return names[Math.min(dan, names.length) - 1];
-}

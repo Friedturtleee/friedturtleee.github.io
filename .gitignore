@@ -13,6 +13,8 @@ Claude outputs/
 # admin（Cloudflare Worker）
 admin/node_modules/
 admin/.wrangler/
+# 部署時從網站原始碼自動產生（admin/scripts/sync-site.mjs）
+admin/public/gen/
 admin/.dev.vars
 admin/.dev.vars.*
 !admin/.dev.vars.example

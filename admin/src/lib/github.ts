@@ -28,6 +28,14 @@ export interface CommitResult {
   commitUrl: string;
 }
 
+export interface CommitInfo {
+  sha: string;
+  /** commit 訊息的第一行 */
+  title: string;
+  date: string;
+  url: string;
+}
+
 export interface WorkflowRun {
   name: string;
   status: string;
@@ -51,6 +59,13 @@ export const decodeBase64 = (b64: string): string => {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new TextDecoder().decode(bytes);
 };
+
+/** 建立檔案時同名的檔案已經存在 */
+export class FileExistsError extends HttpError {
+  constructor() {
+    super(409, '已經有同名的檔案。');
+  }
+}
 
 const encPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
@@ -101,9 +116,9 @@ export class GitHub {
     return `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;
   }
 
-  /** 讀檔；不存在回傳 null */
-  async getFile(repo: RepoRef, path: string): Promise<RepoFile | null> {
-    const res = await this.call('GET', `${this.repoPath(repo)}/contents/${encPath(path)}?ref=${encodeURIComponent(repo.branch)}`);
+  /** 讀檔；不存在回傳 null。ref 預設是網站的分支，也可以給 commit sha 讀舊版本 */
+  async getFile(repo: RepoRef, path: string, ref: string = repo.branch): Promise<RepoFile | null> {
+    const res = await this.call('GET', `${this.repoPath(repo)}/contents/${encPath(path)}?ref=${encodeURIComponent(ref)}`);
     if (res.status === 404) return null;
     if (!res.ok) throw await this.fail(res, '讀取檔案');
     const data = (await res.json()) as { type: string; sha: string; content?: string; encoding?: string; path: string };
@@ -123,17 +138,22 @@ export class GitHub {
 
   /** 建立（sha 留空）或更新檔案；sha 不符（別處改過）時丟 409 */
   // 不指定 author：GitHub 會用 token 擁有者的身分，並遵守帳號的「隱藏 email」設定
-  async putFile(repo: RepoRef, path: string, text: string, message: string, sha: string | undefined): Promise<CommitResult> {
+  putFile(repo: RepoRef, path: string, text: string, message: string, sha: string | undefined): Promise<CommitResult> {
+    return this.putBase64(repo, path, encodeBase64(text), message, sha);
+  }
+
+  /** 同 putFile，內容已經是 base64（圖片） */
+  async putBase64(repo: RepoRef, path: string, content: string, message: string, sha: string | undefined): Promise<CommitResult> {
     const res = await this.call('PUT', `${this.repoPath(repo)}/contents/${encPath(path)}`, {
       message,
-      content: encodeBase64(text),
+      content,
       branch: repo.branch,
       ...(sha ? { sha } : {}),
     });
-    if (res.status === 409 || (res.status === 422 && !sha)) {
-      throw new HttpError(409, sha ? '這個檔案在你編輯時被別處改過了，請重新載入後再修改。' : '已經有同名的檔案。');
-    }
-    if (res.status === 422) throw new HttpError(409, '這個檔案在你編輯時被別處改過了，請重新載入後再修改。');
+    // 建立新檔：422＝同名檔案已存在；409＝同時有別的寫入，檔案並沒有建立，要請使用者再試一次
+    if (!sha && res.status === 422) throw new FileExistsError();
+    if (!sha && res.status === 409) throw new HttpError(503, 'GitHub 正在處理另一個修改，請再試一次。');
+    if (res.status === 409 || res.status === 422) throw new HttpError(409, '這個檔案在你編輯時被別處改過了，請重新載入後再修改。');
     if (!res.ok) throw await this.fail(res, '寫入檔案');
     const data = (await res.json()) as { content: { sha: string }; commit: { sha: string; html_url: string } };
     return { sha: data.content.sha, commitSha: data.commit.sha, commitUrl: data.commit.html_url };
@@ -185,6 +205,16 @@ export class GitHub {
     return obj.entries
       .filter((e) => e.type === 'blob')
       .map((e) => ({ name: e.name, sha: e.oid, text: e.object && !e.object.isTruncated && typeof e.object.text === 'string' ? e.object.text : null }));
+  }
+
+  /** 最近的 commit（新到舊）；有指定 path 就只看改到那個檔案的 */
+  async listCommits(repo: RepoRef, limit: number, path?: string): Promise<CommitInfo[]> {
+    const q = new URLSearchParams({ sha: repo.branch, per_page: String(limit) });
+    if (path) q.set('path', path);
+    const res = await this.call('GET', `${this.repoPath(repo)}/commits?${q}`);
+    if (!res.ok) throw await this.fail(res, '讀取修改紀錄');
+    const data = (await res.json()) as { sha: string; html_url: string; commit: { message: string; committer?: { date?: string } | null } }[];
+    return data.map((c) => ({ sha: c.sha, title: c.commit.message.split('\n', 1)[0], date: c.commit.committer?.date ?? '', url: c.html_url }));
   }
 
   /** 最近的 GitHub Actions 執行紀錄；有指定 workflow 檔名就只看那個（token 沒有 Actions 權限時回傳 null） */

@@ -5,6 +5,7 @@ export type FieldType =
   | 'text' // 單行文字
   | 'textarea' // 多行文字
   | 'url' // 網址（http/https）或站內路徑（/ 開頭）
+  | 'image' // 圖片：網址或站內路徑；類別有設定 uploads 時可以直接上傳
   | 'email'
   | 'month' // YYYY-MM 或 YYYY
   | 'date' // YYYY-MM-DD
@@ -23,24 +24,41 @@ export interface Field {
   options?: { value: string; label: string }[];
   /** 文字長度上限（預設 text 200、textarea 20000） */
   max?: number;
+  /** 表單上佔整列（textarea、image 一定是整列） */
+  wide?: boolean;
   /** 新增項目時的預設值 */
   default?: unknown;
 }
 
+/** 圖片上傳的位置：檔案放在 repo 的 dir，網站上的網址是 publicPath＋檔名 */
+export interface UploadTarget {
+  dir: string;
+  publicPath: string;
+}
+
 interface CollectionBase {
   id: string;
+  /** 中文名稱（用在說明文字與 commit 訊息） */
   label: string;
+  /** 畫面上的標題與導覽列文字（英文，和網站一致） */
+  title: string;
   description?: string;
   fields: Field[];
+  uploads?: UploadTarget;
 }
 
 /** YAML 檔，內容是一個清單（例如獎項、專案） */
 export interface YamlListCollection extends CollectionBase {
   type: 'yaml-list';
   path: string;
-  /** 清單上顯示哪個欄位當標題、哪個當副標 */
+  /** 清單上的一筆怎麼顯示：標題、（選用）說明、標題下面那一行 */
   titleField: string;
-  subtitleFields?: string[];
+  summaryField?: string;
+  metaFields?: string[];
+  /** 這個布林欄位為 true 的項目用強調的樣式顯示（和網站的重點獎項一樣） */
+  highlightField?: string;
+  /** 日期欄位：清單依它由新到舊排序，同日期可以手動調整順序；沒設定就整份手動排序 */
+  sortField?: string;
 }
 
 /** YAML 檔，內容是一個物件（例如個人資料）；只會改 fields 列出的欄位，其他欄位與註解保持不動 */

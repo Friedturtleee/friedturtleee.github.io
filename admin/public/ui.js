@@ -1,4 +1,4 @@
-// 介面小工具：建立元素、提示訊息、確認對話框、螢幕閱讀器通知、時間格式、Markdown 預覽
+// 介面小工具：建立元素、圖示、大標題、提示訊息、確認對話框、螢幕閱讀器通知、時間格式、Markdown 預覽
 
 /** h('div', { class: 'x', onclick: fn }, child1, 'text', [more]) */
 export function h(tag, attrs = {}, ...children) {
@@ -23,9 +23,74 @@ function append(el, children) {
   }
 }
 
+// ---------------- 圖示 ----------------
+
+const ICONS = {
+  external: 'M7 17 17 7M9 7h8v8',
+  back: 'M19 12H5M11 6l-6 6 6 6',
+  plus: 'M12 5v14M5 12h14',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  chevron: 'm7 10 5 5 5-5',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',
+};
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** 線條圖示（裝飾用，不會被螢幕閱讀器念出來） */
+export function icon(name, size = 14) {
+  const svg = document.createElementNS(SVG, 'svg');
+  const attrs = { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': name === 'grip' ? 2.6 : 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: `icon icon-${name}` };
+  for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, String(v));
+  const p = document.createElementNS(SVG, 'path');
+  p.setAttribute('d', ICONS[name]);
+  svg.append(p);
+  return svg;
+}
+
 /** 外部連結（新分頁） */
-export const ext = (href, text, cls = 'link') =>
-  h('a', { class: cls, href, target: '_blank', rel: 'noopener noreferrer' }, text, h('span', { class: 'ext', 'aria-hidden': 'true' }, '↗'));
+export const ext = (href, text, cls = 'link') => h('a', { class: cls, href, target: '_blank', rel: 'noopener noreferrer' }, text, icon('external', 12));
+
+// ---------------- 大標題 ----------------
+
+/** 不能拆開的一段：英文單字整個算一段，標點跟著前後的字（和網站的 src/lib/words.ts 同一套規則） */
+function splitWords(text) {
+  const out = [];
+  let open = '';
+  for (const part of text.match(/\s+|[\x21-\x7e]+|[\s\S]/gu) ?? []) {
+    if (/^\s+$/.test(part)) out.push(null);
+    else if (/^[，。、；：！？）」』》】〉…]$/.test(part) && out.at(-1)) out.at(-1).push(part);
+    else if (/^[（「『《【〈]$/.test(part)) open += part;
+    else {
+      out.push([...open, ...part]);
+      open = '';
+    }
+  }
+  if (open) out.push([...open]);
+  return out;
+}
+
+/**
+ * 和網站一樣的等寬大標題：逐字浮現、滑過的字母會抬起並變強調色。
+ * 英文單字包在一起，換行時不會從字母中間斷開。
+ */
+export function bigTitle(lines, { tag = 'h1', size = 'lg', animate = true } = {}) {
+  let i = 0;
+  const char = (c) => {
+    const el = h('span', { class: 'ch' }, c);
+    el.style.setProperty('--i', String(Math.min(i++, 40)));
+    return el;
+  };
+  return h(
+    tag,
+    { class: `big-title mono ${size}${animate ? '' : ' is-still'}`, 'aria-label': lines.join(' ') },
+    lines.map((line) =>
+      h(
+        'span',
+        { class: 'line', 'aria-hidden': 'true' },
+        splitWords(line).map((w) => (w ? h('span', { class: `word${w.length <= 16 ? ' keep' : ''}` }, w.map(char)) : ' ')),
+      ),
+    ),
+  );
+}
 
 /** 使用者是否設定「減少動態效果」 */
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -39,9 +104,9 @@ export function toast(message, kind = 'info', action) {
   const el = h(
     'div',
     { class: `toast toast-${kind}`, dataset: { msg: message } },
-    h('span', { class: 'toast-dot', 'aria-hidden': 'true' }),
+    h('span', { class: 'dot', 'aria-hidden': 'true' }),
     h('span', { class: 'toast-text' }, message),
-    action && h('button', { class: 'btn-text toast-action', type: 'button', onclick: () => { action.onclick(); el.remove(); } }, action.label),
+    action && h('button', { class: 'text-btn toast-action', type: 'button', onclick: () => { action.onclick(); el.remove(); } }, action.label),
     h('button', { class: 'toast-close', type: 'button', 'aria-label': '關閉提示', onclick: () => el.remove() }, '×'),
   );
   box.append(el);
@@ -73,6 +138,14 @@ export function confirmDialog(text, okLabel = '確定') {
 
 const rtf = new Intl.RelativeTimeFormat('zh-TW', { numeric: 'auto' });
 
+/** commit 訊息 → 給人看的說明（拿掉後台自動加的前後綴） */
+export const commitTitle = (title) => title.replace(/^admin: /, '').replace(/ \[skip ci\]$/, '');
+
+const TPE = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** 「12/22 13:26」（台北時間） */
+export const shortTime = (iso) => TPE.format(new Date(iso)).replace(/\s+/g, ' ');
+
 /** 「3 分鐘前」 */
 export function timeAgo(iso) {
   const diff = (new Date(iso).getTime() - Date.now()) / 1000;
@@ -86,7 +159,7 @@ export function timeAgo(iso) {
 // ---------------- Markdown 預覽 ----------------
 // 安全原則：全程只用 DOM API 建立元素、文字一律用文字節點放進去，從不使用 innerHTML，
 // 所以原文裡的 HTML（<script>、onerror=…）只會被當成普通文字顯示。
-// 連結只接受 http(s) 與相對網址；圖片不載入，只顯示成指向圖片的連結（CSP 也不允許外部圖片）。
+// 連結只接受 http(s) 與相對網址；圖片只載入自己網站的（CSP 也只允許這些），其他的顯示成連結。
 
 /** 只允許 http(s) 與相對網址，其他協定（javascript:、data:、vbscript: …）一律回傳 null */
 export function safeHref(raw) {
@@ -101,6 +174,7 @@ const INLINE_RE = new RegExp(
   [
     /\\(?<esc>[!-/:-@[-`{-~])/.source,
     /(?<tick>`+)(?<code>[\s\S]*?[^`])\k<tick>(?!`)/.source,
+    /(?<!\$)(?<dollar>\${1,2})(?!\$)(?<tex>(?:\\[\s\S]|[^$\\])+)\k<dollar>(?!\$)/.source,
     /(?<img>!)?\[(?<label>[^\]\n]*)\]\(\s*<?(?<href>[^()\s<>]*)>?(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/.source,
     /\*\*(?=\S)(?<strongA>[\s\S]*?\S)\*\*/.source,
     /(?<![\p{L}\p{N}_])__(?=\S)(?<strongU>[\s\S]*?\S)__(?![\p{L}\p{N}_])/.source,
@@ -112,19 +186,31 @@ const INLINE_RE = new RegExp(
   'gu',
 );
 
+/** 圖片網址 → 可以在後台顯示的網址，不能顯示時回傳 null（renderMarkdown 的 image 選項） */
+let resolveImage = () => null;
+
+/** 公式先放原文，由 math.js 畫出來 */
+const math = (tex, display) => h(display ? 'div' : 'span', { class: 'math', dataset: { display: String(display) } }, tex.trim());
+
+/** 「價錢 $5 和 $10」：兩個 $ 中間有中文，是一般文字（公式裡的中文要放在 \\text{…} 裡） */
+const isMath = (tex) => !/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/.test(tex.replace(/\\(?:text|mathrm|textbf|operatorname)\s*\{[^{}]*\}/g, ''));
+
 function inline(src, parent) {
   let last = 0;
   for (const m of src.matchAll(INLINE_RE)) {
     if (m.index > last) parent.append(src.slice(last, m.index));
     const g = m.groups;
     if (g.esc !== undefined) parent.append(g.esc);
-    else if (g.tick !== undefined) parent.append(h('code', {}, g.code.replace(/^ ([\s\S]*) $/, '$1')));
+    else if (g.tex !== undefined) {
+      if (isMath(g.tex)) parent.append(math(g.tex, false));
+      else parent.append(m[0]);
+    } else if (g.tick !== undefined) parent.append(h('code', {}, g.code.replace(/^ ([\s\S]*) $/, '$1')));
     else if (g.label !== undefined) {
       if (g.img) {
-        // 圖片不載入（CSP 只允許同站圖片），改成指向圖片的一般連結
         const href = safeHref(g.href);
+        const shown = href && resolveImage(href);
         const text = `圖片：${g.label || g.href}`;
-        parent.append(href ? h('a', { class: 'md-img', href, target: '_blank', rel: 'noopener noreferrer' }, text) : h('span', { class: 'md-img' }, text));
+        parent.append(shown ? h('img', { src: shown, alt: g.label, loading: 'lazy' }) : href ? h('a', { class: 'md-img', href, target: '_blank', rel: 'noopener noreferrer' }, text) : h('span', { class: 'md-img' }, text));
       } else {
         const href = safeHref(g.href);
         const a = href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer' }) : h('span', { class: 'md-badlink', title: '不支援的連結' });
@@ -151,12 +237,13 @@ const BLANK = /^\s*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const HR = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const MATH = /^ {0,3}\$\$/;
 const QUOTE = /^ {0,3}>/;
 const LIST = /^( {0,12})([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
 const TABLE_SEP = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 const indentOf = (l) => /^ */.exec(l)[0].length;
 const isTableAt = (lines, i) => lines[i].includes('|') && i + 1 < lines.length && lines[i + 1].includes('-') && TABLE_SEP.test(lines[i + 1]);
-const startsBlock = (l) => FENCE.test(l) || HEADING.test(l) || HR.test(l) || QUOTE.test(l) || LIST.test(l);
+const startsBlock = (l) => FENCE.test(l) || /^ {0,3}\$\$\s*$/.test(l) || HEADING.test(l) || HR.test(l) || QUOTE.test(l) || LIST.test(l);
 
 /** 把「| a | b |」切成儲存格（\| 可以跳脫） */
 const cells = (line) =>
@@ -218,6 +305,23 @@ function blocks(lines, parent, off) {
       // tabindex：程式碼太寬時，鍵盤也能左右捲動
       parent.append(h('pre', { tabindex: '0', dataset: m[2] ? { lang: m[2] } : undefined }, code));
       continue;
+    }
+    if (MATH.test(line)) {
+      // $$ 自己一行、到下一個 $$；或整段只有同一行的 $$ … $$
+      const one = /^ {0,3}\$\$(?!\s*$)((?:\\[\s\S]|[^$\\])+)\$\$\s*$/.exec(line);
+      if (one && (i + 1 >= lines.length || BLANK.test(lines[i + 1]))) {
+        parent.append(math(one[1], true));
+        i++;
+        continue;
+      }
+      if (/^ {0,3}\$\$\s*$/.test(line)) {
+        const body = [];
+        i++;
+        while (i < lines.length && !/^\s*\$\$\s*$/.test(lines[i])) body.push(lines[i++]);
+        i++;
+        parent.append(math(body.join('\n'), true));
+        continue;
+      }
     }
     if ((m = HEADING.exec(line))) {
       const el = h(`h${Math.min(6, m[1].length + off)}`);
@@ -312,8 +416,10 @@ function list(lines, i, parent, off) {
 /**
  * 把 Markdown 轉成 DocumentFragment（只用於預覽）。
  * headingOffset：標題往下降幾級，讓預覽裡的 ## 不會和頁面本身的標題層級衝突。
+ * image：(src) => 可以顯示的網址或 null。
  */
-export function renderMarkdown(src, { headingOffset = 0 } = {}) {
+export function renderMarkdown(src, { headingOffset = 0, image = () => null } = {}) {
+  resolveImage = image;
   const frag = document.createDocumentFragment();
   const text = String(src ?? '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
   blocks(text.split('\n'), frag, headingOffset);

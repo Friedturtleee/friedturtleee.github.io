@@ -2,11 +2,12 @@
 import type { AdminModule } from '../types';
 import type { Ctx } from '../../router';
 import { HttpError, json, readJson } from '../../http';
-import { GitHub } from '../../lib/github';
+import { FileExistsError, GitHub } from '../../lib/github';
 import { SITES, findSite } from './sites';
 import type { Collection, MarkdownFolderCollection, SiteConfig } from './schema';
 import { SLUG, validateRecord, type FieldError } from './validate';
-import { readList, writeList, readObject, writeObject, readMarkdown, writeMarkdown } from './yamlio';
+import { readList, writeList, readObject, writeObject, readMarkdown, writeMarkdown, sortByDate } from './yamlio';
+import { MAX_UPLOAD_BODY, checkImage } from './uploads';
 
 const MAX_POSTS_FALLBACK = 40; // GraphQL 不能用時改成一篇一篇讀；免費方案每個請求最多 50 個子請求
 
@@ -31,6 +32,15 @@ const getFolder = (ctx: Ctx) => {
   return { site, col, slug, path: `${col.dir}/${slug}.md` };
 };
 
+/** 歷史版本的 commit：完整的 40 碼 sha */
+const getCommit = (ctx: Ctx): string => {
+  const c = ctx.params.commit;
+  if (!/^[0-9a-f]{40}$/.test(c)) throw new HttpError(400, '版本編號格式錯誤。');
+  return c;
+};
+
+const HISTORY_LIMIT = 20;
+
 /** commit 訊息：一律以「admin:」開頭，使用者輸入的只取一行 */
 const commitMessage = (given: unknown, fallback: string): string => {
   const s = typeof given === 'string' ? given.replace(/[\r\n]+/g, ' ').trim().slice(0, 120) : '';
@@ -44,11 +54,16 @@ const failIfErrors = (errors: FieldError[]) => {
 const publicCollection = (c: Collection) => ({
   id: c.id,
   label: c.label,
+  title: c.title,
   type: c.type,
   description: c.description ?? '',
   fields: c.fields,
   titleField: 'titleField' in c ? c.titleField : undefined,
-  subtitleFields: 'subtitleFields' in c ? c.subtitleFields : undefined,
+  summaryField: c.type === 'yaml-list' ? c.summaryField : undefined,
+  metaFields: c.type === 'yaml-list' ? c.metaFields : undefined,
+  highlightField: c.type === 'yaml-list' ? c.highlightField : undefined,
+  sortField: 'sortField' in c ? c.sortField : undefined,
+  uploads: c.uploads ? { publicPath: c.uploads.publicPath } : undefined,
   publicUrl: c.type === 'markdown-folder' ? c.publicUrl : undefined,
   source: c.type === 'markdown-folder' ? `${c.dir}/` : c.path,
 });
@@ -101,10 +116,36 @@ const listPosts = async (gh: GitHub, site: SiteConfig, col: MarkdownFolderCollec
   return { entries: list, truncated: list.length < total, total };
 };
 
+/** 讀一個 YAML 集合（清單會先依日期排好） */
+const parseYaml = (col: Exclude<Collection, MarkdownFolderCollection>, text: string) => {
+  if (col.type === 'yaml-object') return { data: readObject(text, col.fields.map((f) => f.key), col.path) };
+  const items = readList(text, col.path);
+  return { items: col.sortField ? sortByDate(items, col.sortField) : items };
+};
+
+/** 總覽用：這個類別有幾筆、最新的是哪一筆。讀不到或格式有錯時回傳 null，不影響其他類別 */
+const summarize = async (gh: GitHub, site: SiteConfig, col: Collection): Promise<{ count: number; latest: string } | null> => {
+  try {
+    if (col.type === 'yaml-object') return null;
+    if (col.type === 'markdown-folder') {
+      const { entries, total } = await listPosts(gh, site, col);
+      return { count: total, latest: entries[0] ? String(entries[0].data[col.titleField] ?? entries[0].slug) : '' };
+    }
+    const file = await gh.getFile(site.repo, col.path);
+    const items = file ? (parseYaml(col, file.text).items ?? []) : [];
+    return { count: items.length, latest: items[0] ? String(items[0][col.titleField] ?? '') : '' };
+  } catch (err) {
+    if (err instanceof HttpError && (err.status === 502 || err.status === 503)) throw err; // token 或 GitHub 本身有問題
+    return null;
+  }
+};
+
 export const siteContent: AdminModule = {
   id: 'site-content',
   name: '網站內容',
   description: '編輯各網站的獎項、專案、文章與個人資料；存檔後網站會自動重新部署。',
+
+  imageOrigins: SITES.map((s) => new URL(s.url).origin),
 
   summary: () => SITES.map((s) => `${s.name}（${s.url.replace(/^https?:\/\//, '')}）`),
 
@@ -129,11 +170,68 @@ export const siteContent: AdminModule = {
       const gh = GitHub.fromEnv(ctx.env);
       if (col.type === 'markdown-folder') return json(await listPosts(gh, site, col));
       const file = await gh.getFile(site.repo, col.path);
-      if (col.type === 'yaml-list') {
-        return json({ sha: file?.sha ?? null, items: file ? readList(file.text, col.path) : [] });
+      if (!file) {
+        if (col.type === 'yaml-list') return json({ sha: null, items: [] });
+        throw new HttpError(404, `${col.path} 不存在。`);
       }
-      if (!file) throw new HttpError(404, `${col.path} 不存在。`);
-      return json({ sha: file.sha, data: readObject(file.text, col.fields.map((f) => f.key), col.path) });
+      return json({ sha: file.sha, ...parseYaml(col, file.text) });
+    });
+
+    // ---- 總覽：每個類別的筆數、最近的修改 ----
+    r.get('/sites/:site/overview', async (ctx) => {
+      const site = getSite(ctx);
+      const gh = GitHub.fromEnv(ctx.env);
+      const [collections, commits] = await Promise.all([
+        Promise.all(site.collections.map(async (c) => ({ id: c.id, ...(await summarize(gh, site, c)) }))),
+        gh.listCommits(site.repo, 30),
+      ]);
+      // 自動更新 rating 的 commit 每 6 小時一筆，不是使用者改的，不列出來
+      const recent = commits.filter((c) => !c.title.startsWith('chore: update ratings')).slice(0, 6);
+      return json({ collections, commits: recent });
+    });
+
+    // ---- 歷史版本：列出改過這個檔案的 commit、讀某一版的內容（只讀；復原＝載入舊內容後再正常存檔） ----
+    r.get('/sites/:site/collections/:col/history', async (ctx) => {
+      const { site, col } = getCollection(ctx);
+      if (col.type === 'markdown-folder') throw new HttpError(404, '文章的紀錄要一篇一篇看。');
+      return json({ commits: await GitHub.fromEnv(ctx.env).listCommits(site.repo, HISTORY_LIMIT, col.path) });
+    });
+
+    r.get('/sites/:site/collections/:col/history/:commit', async (ctx) => {
+      const { site, col } = getCollection(ctx);
+      if (col.type === 'markdown-folder') throw new HttpError(404, '文章的紀錄要一篇一篇看。');
+      const file = await GitHub.fromEnv(ctx.env).getFile(site.repo, col.path, getCommit(ctx));
+      if (!file) throw new HttpError(404, '那個版本裡沒有這個檔案。');
+      return json(parseYaml(col, file.text));
+    });
+
+    r.get('/sites/:site/collections/:col/entries/:slug/history', async (ctx) => {
+      const { site, path } = getFolder(ctx);
+      return json({ commits: await GitHub.fromEnv(ctx.env).listCommits(site.repo, HISTORY_LIMIT, path) });
+    });
+
+    r.get('/sites/:site/collections/:col/entries/:slug/history/:commit', async (ctx) => {
+      const { site, path } = getFolder(ctx);
+      const file = await GitHub.fromEnv(ctx.env).getFile(site.repo, path, getCommit(ctx));
+      if (!file) throw new HttpError(404, '那個版本裡沒有這篇文章。');
+      return json(readMarkdown(file.text, path));
+    });
+
+    // ---- 上傳圖片 ----
+    // commit 訊息加 [skip ci]：圖片本身不觸發部署，等內容存檔時一起上線
+    r.post('/sites/:site/collections/:col/uploads', async (ctx) => {
+      const { site, col } = getCollection(ctx);
+      if (!col.uploads) throw new HttpError(404, '這個類別不能上傳圖片。');
+      const body = await readJson<{ name?: unknown; data?: unknown }>(ctx.req, MAX_UPLOAD_BODY);
+      const { fileName, base64 } = await checkImage(body.name, body.data);
+      const url = `${col.uploads.publicPath}${fileName}`;
+      try {
+        await GitHub.fromEnv(ctx.env).putBase64(site.repo, `${col.uploads.dir}/${fileName}`, base64, `admin: 上傳圖片 ${fileName} [skip ci]`, undefined);
+      } catch (err) {
+        // 檔名含內容雜湊，已經存在＝同一張圖，直接用
+        if (!(err instanceof FileExistsError)) throw err;
+      }
+      return json({ url });
     });
 
     // ---- 儲存清單或物件 ----
@@ -159,7 +257,7 @@ export const siteContent: AdminModule = {
           return r.value;
         });
         failIfErrors(errors);
-        text = writeList(current?.text ?? '', items, col.path);
+        text = writeList(current?.text ?? '', col.sortField ? sortByDate(items, col.sortField) : items, col.path);
       } else {
         const r = validateRecord(col.fields, body.data, 'data', 'object');
         failIfErrors(r.errors);

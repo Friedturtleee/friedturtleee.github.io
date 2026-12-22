@@ -14,9 +14,17 @@ export function startMock({ token, repo, branch, seed, google = { clientId: 'tes
   const files = new Map(); // path -> Buffer
   for (const [p, text] of Object.entries(seed)) files.set(p, Buffer.from(text, 'utf8'));
   let jwks = { keys: [] };
+  let failNext = 0; // 下一次寫入回這個狀態碼（模擬 GitHub 同時有別的寫入）
   const codes = new Map(); // 假 Google：code -> { challenge, redirectUri, idToken }
   const commits = [];
   const log = [];
+  // 修改紀錄（舊到新）：{ sha, message, date, paths, tree（那個時間點所有檔案） }
+  const history = [];
+  const record = (message, paths, sha = crypto.randomBytes(20).toString('hex'), date = new Date().toISOString()) => {
+    history.push({ sha, message, date, paths, tree: new Map(files) });
+    return sha;
+  };
+  record('initial import', [...files.keys()], undefined, new Date(Date.now() - 86400000).toISOString());
 
   const send = (res, status, data) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -71,14 +79,24 @@ export function startMock({ token, repo, branch, seed, google = { clientId: 'tes
       });
     }
 
+    if (rest === '/commits' && req.method === 'GET') {
+      if ((url.searchParams.get('sha') ?? branch) !== branch) return send(res, 404, { message: 'Not Found' });
+      const only = url.searchParams.get('path');
+      const n = Number(url.searchParams.get('per_page') ?? 30);
+      const list = history.filter((c) => !only || c.paths.includes(only)).reverse().slice(0, n);
+      return send(res, 200, list.map((c) => ({ sha: c.sha, html_url: `https://github.com/${repo}/commit/${c.sha}`, commit: { message: c.message, committer: { date: c.date } } })));
+    }
+
     if (!rest.startsWith('/contents/')) return send(res, 404, { message: 'Not Found' });
     const p = decodeURIComponent(rest.slice('/contents/'.length));
     if (p.includes('..')) return send(res, 400, { message: 'bad path' });
 
     if (req.method === 'GET') {
-      if ((url.searchParams.get('ref') ?? branch) !== branch) return send(res, 404, { message: 'No commit found for the ref' });
-      if (files.has(p)) {
-        const buf = files.get(p);
+      const ref = url.searchParams.get('ref') ?? branch;
+      const tree = ref === branch ? files : history.find((c) => c.sha === ref)?.tree;
+      if (!tree) return send(res, 404, { message: 'No commit found for the ref' });
+      if (tree.has(p)) {
+        const buf = tree.get(p);
         return send(res, 200, { type: 'file', path: p, name: path.posix.basename(p), sha: blobSha(buf), encoding: 'base64', content: buf.toString('base64').replace(/(.{60})/g, '$1\n') });
       }
       const dir = `${p.replace(/\/$/, '')}/`;
@@ -96,13 +114,18 @@ export function startMock({ token, repo, branch, seed, google = { clientId: 'tes
     if (data.branch !== branch) return send(res, 422, { message: 'branch mismatch' });
 
     if (req.method === 'PUT') {
+      if (failNext) {
+        const status = failNext;
+        failNext = 0;
+        return send(res, status, { message: 'simulated' });
+      }
       const existing = files.get(p);
       if (existing && !data.sha) return send(res, 422, { message: '"sha" wasn\'t supplied.' });
       if (existing && data.sha !== blobSha(existing)) return send(res, 409, { message: `${p} does not match ${data.sha}` });
       if (!existing && data.sha) return send(res, 404, { message: 'Not Found' });
       const buf = Buffer.from(data.content, 'base64');
       files.set(p, buf);
-      const commitSha = crypto.randomBytes(20).toString('hex');
+      const commitSha = record(data.message, [p]);
       commits.push({ op: 'put', path: p, message: data.message, author: data.author });
       return send(res, existing ? 200 : 201, { content: { sha: blobSha(buf), path: p }, commit: { sha: commitSha, html_url: `https://github.com/${repo}/commit/${commitSha}` } });
     }
@@ -112,7 +135,7 @@ export function startMock({ token, repo, branch, seed, google = { clientId: 'tes
       if (!existing) return send(res, 404, { message: 'Not Found' });
       if (data.sha !== blobSha(existing)) return send(res, 409, { message: 'sha mismatch' });
       files.delete(p);
-      const commitSha = crypto.randomBytes(20).toString('hex');
+      const commitSha = record(data.message, [p]);
       commits.push({ op: 'delete', path: p, message: data.message });
       return send(res, 200, { commit: { sha: commitSha, html_url: `https://github.com/${repo}/commit/${commitSha}` } });
     }
@@ -126,6 +149,9 @@ export function startMock({ token, repo, branch, seed, google = { clientId: 'tes
         port: server.address().port,
         files,
         commits,
+        history,
+        record,
+        failNextPut: (status) => (failNext = status),
         log,
         text: (p) => files.get(p)?.toString('utf8'),
         setJwks: (j) => (jwks = j),

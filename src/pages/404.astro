@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { profile } from '../lib/data';
 ---
 
-<Layout title={`找不到頁面 — ${profile.name}`} description="這個網址沒有對應的頁面。">
+<Layout title={`找不到頁面 — ${profile.name}`} description="這個網址沒有對應的頁面。" noindex>
   <main class="nf container">
     <p class="nf-code mono">404</p>
     <h1 class="nf-title">找不到這個頁面</h1>

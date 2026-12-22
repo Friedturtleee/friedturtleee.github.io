@@ -24,6 +24,8 @@ export interface Award {
 export interface Project {
   name: string;
   summary: string;
+  /** "YYYY-MM" 或 "YYYY"；依它由新到舊排序，同日期照檔案裡的順序，沒填的排在最後。讀進來後一定是字串（沒填是空字串） */
+  date: string;
   description?: string;
   tags?: string[];
   github?: string;

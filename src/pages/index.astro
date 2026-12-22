@@ -9,9 +9,21 @@ import About from '../components/About.astro';
 import Blogs from '../components/Blogs.astro';
 import Footer from '../components/Footer.astro';
 import BackToTop from '../components/BackToTop.astro';
+import { profile } from '../lib/data';
+
+// 告訴搜尋引擎這個網站是誰的、還有哪些帳號是同一個人
+const { github } = profile.links;
+const { codeforces, atcoder } = profile.handles;
+const jsonLd = {
+  '@type': 'Person',
+  name: profile.name,
+  description: profile.tagline,
+  url: Astro.site?.href,
+  sameAs: [github, codeforces && `https://codeforces.com/profile/${codeforces}`, atcoder && `https://atcoder.jp/users/${atcoder}`].filter(Boolean),
+};
 ---
 
-<Layout>
+<Layout jsonLd={jsonLd}>
   <a class="skip-link" href="#main">跳到主要內容</a>
   <Nav />
   <main id="main">

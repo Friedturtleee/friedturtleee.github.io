@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `README.md` 為準；三份文件要保持一致。
 
-最後更新：2026-12-21（效能優化、後台 Google 登入）
+最後更新：2026-12-22（專案依日期排序、後台改版、主站修正）
 
 ---
 
@@ -18,7 +18,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 - **首頁（一頁式，由上往下捲）**：開頭大標題「Hello, I'm friedturtleee」→ Rating（CF／AtCoder 並排、數字＋走勢圖）→ Awards（獎項）→ Projects（專案）→ About（關於）→ Blogs（最新三篇）→ 頁尾。導覽列和區塊標題都用英文，內文是中文。
 - **`/blog/`**：文章列表（搜尋、標籤篩選）。
 - **`/blog/<檔名>/`**：文章頁（目錄、程式碼複製、段落連結、上一篇／下一篇）。
-- **`/rss.xml`**、**`/404.html`**。
+- **`/rss.xml`**、**`/sitemap.xml`**、**`/404.html`**。
 - **`admin/`**：另一個子專案，**admin.friedturtleee.me 後台**（Cloudflare Worker），用來管理使用者所有網站的內容；和個人網站的建置互不影響。詳見第 9 節與 `admin/README.md`。
 
 使用者偏好（做任何修改前先知道）：
@@ -34,7 +34,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 |---|---|
 | 框架 | Astro 7（靜態輸出），TypeScript |
 | Node | 22.23 以上 |
-| 套件 | `astro`、`yaml`；開發用 `subset-font`（建置時裁字型）。**沒有其他 UI 套件**；動畫、平滑捲動、流體效果都是自己寫的。字型不用 @fontsource（見「字型」） |
+| 套件 | `astro`、`yaml`；開發用 `subset-font`（建置時裁字型）、`katex`（建置時畫公式）、`@astrojs/markdown-satteri`（Astro 內建的 Markdown 處理器，明確列出來才能包一層）。**沒有其他 UI 套件**；動畫、平滑捲動、流體效果都是自己寫的。字型不用 @fontsource（見「字型」） |
 | 文章 | Astro content collections（`src/content.config.ts`），Markdown，Shiki 上色（深色 `github-dark-default`／淺色 `github-light-high-contrast`） |
 | 部署 | GitHub Actions → GitHub Pages（`withastro/action`） |
 | Rating 資料 | GitHub Actions 每 6 小時執行 `scripts/fetch-ratings.mjs`，有變動才 commit `src/data/ratings.json` 並重新部署 |
@@ -45,18 +45,20 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 .github/workflows/
   deploy.yml            push 到 master／被呼叫時建置並部署 Pages
   update-ratings.yml    cron 17 */6 * * *：抓 rating → 有變動就 commit → 呼叫 deploy.yml
+  deploy-admin.yml      admin/（或後台外觀的來源檔）有變動時：測試 → 部署後台到 Cloudflare（environment `admin` 的兩個 secret）
 scripts/fetch-ratings.mjs  抓 CF（官方 API）與 AtCoder（/users/X/history/json，Heuristic 用 ?contestType=heuristic）
 src/
   data/                 內容資料（使用者會改的地方）
     profile.yaml        名字、介紹、連結、handles、是否抓 AtCoder Heuristic（技能清單已移除）
     awards.yaml         獎項
-    projects.yaml       專案（github＝原始碼、link＝其他連結；舊欄位 demo 仍可用）
+    projects.yaml       專案（date＝YYYY-MM 或 YYYY；github＝原始碼、link＝其他連結；舊欄位 demo 仍可用）
     ratings.json        自動產生，不要手改（格式見 lib/types.ts 的 RatingsData）
   content/blog/*.md     文章（frontmatter：title, date, summary, tags, draft）
   content.config.ts     文章欄位定義
   lib/
     types.ts            全站型別（Profile, Award, Project, RatingsData, Platform…）
-    data.ts             讀 yaml/json、日期格式化
+    data.ts             讀 yaml/json、檢查欄位（格式錯就讓建置失敗）、依日期排序、日期格式化
+    words.ts            大標題斷行用：英文單字不拆開、標點跟著前後的字
     ranks.ts            段位與段位色（color＝深色主題、light＝淺色主題）、rankVars()
     blog.ts             getPosts()、readingMinutes()、postUrl()
   layouts/Layout.astro  <head>（主題初始化、motion 開關、OG、RSS、字型預載、強調色）、
@@ -79,7 +81,7 @@ src/
     SmoothScroll.astro  滾輪慣性捲動、站內連結緩動、鍵盤捲動
     Icon.astro          內嵌 SVG 圖示
   pages/
-    index.astro, 404.astro, rss.xml.ts
+    index.astro, 404.astro, rss.xml.ts, sitemap.xml.ts
     blog/index.astro, blog/[...slug].astro
 public/  favicon.svg（黑底白烏龜）, apple-touch-icon.png（180×180）, og.png（1200×630 分享圖）, robots.txt
 start-dev.cmd           Windows 雙擊啟動 dev server（CRLF）
@@ -111,6 +113,23 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 ### 獎項
 - `awards.yaml` 的 `highlight: true` = 重點獎項（`Awards.astro` 的 `.is-highlight`）：放大標題、強調色結果、左側亮線 `.award-mark`、標題光掃過。
 - 光掃過是 `.award-name` 用 `background-clip: text` 的漸層，`background-position` 從 100% 過渡到 0（只在 `html.motion` 且年份群組 `.is-visible` 時）；延遲用 `--reveal-delay` ＋ `--n`（同一年第幾個）。標題文字一定要包在 `.award-name` 裡。
+
+### 日期排序（獎項、專案）
+- `lib/data.ts` 的 `byDate()`：由新到舊；日期相同維持檔案裡的順序；沒填日期排最後；`YYYY` 排在同一年所有 `YYYY-MM` 之後。後台伺服器（`yamlio.ts` 的 `sortByDate`）和介面（`list.js` 的 `arrange`）用同一套規則，**改規則要三個地方一起改**。
+- 同日期的先後在後台拖曳調整，存檔時直接反映在檔案順序。
+- `lib/data.ts` 用 zod 檢查 `awards.yaml`、`projects.yaml`，漏欄位或格式錯就讓建置失敗（訊息寫第幾筆、哪個欄位），網站維持上一版。
+
+### 捲動淡入的門檻
+- `Layout.astro` 的 IntersectionObserver 是 `threshold: 0`、`rootMargin: 0 0 -40px 0`。**不要改回百分比門檻**：很長的文章永遠露不出 12%，整篇會是空白；螢幕很高時頁尾也到不了。
+- 用 Tab 走到還沒出現的內容會馬上顯示（`focusin`）。
+
+### 數學公式
+- `integrations/math.mjs`：`markdownWithMath()` 把 Astro 內建的 Markdown 處理器（Sätteri，`features.math`）包一層，輸出 HTML 後再把公式換成 KaTeX 的 HTML＋MathML。**要等標題 id 和目錄產生後才換**，不然目錄會變成一大串 HTML，所以不能寫成一般外掛。
+- 讀者端不跑 JS；`/katex/`（樣式＋woff2）由同一個 integration 產生，只有 `hasMath` 的文章會載入。
+- 規則：`$…$` 中間有中文（`\text{}` 以外）就當一般文字；整段只有 `$$…$$` 會置中。後台預覽 `admin/public/math.js`、`ui.js` 的 `isMath` 是同一套規則，改一邊要改另一邊。
+
+### 圖片
+- 放在 `public/` 底下，用 `/projects/x.webp`、`/images/blog/x.webp` 引用。`integrations/image-size.mjs` 在建置完成後替站內圖片補上 width／height、延後載入，避免版面跳動。
 
 ### 烏龜點擊旋轉
 - `Nav.astro` 的 script：點 `[data-nav-home]` 時用 Web Animations API 對 `.nav-turtle` 的獨立 `rotate` 屬性做 0→360°（820ms，`cubic-bezier(0.34, 1.3, 0.64, 1)`），和 hover 的 `transform` 疊加不衝突。
@@ -144,6 +163,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 ```
 
 - `npm start` = `astro dev --open`（http://localhost:4321）。PowerShell 擋指令碼時用 `npm.cmd`。也可雙擊 `start-dev.cmd`。
+- 使用者會在後台改內容，所以**GitHub 上的內容可能比他電腦的資料夾新**。開工前先看遠端（repo 是公開的，可以 clone）再改，不要用舊的 `awards.yaml`／`ratings.json` 蓋回去。
 - 新增或改了 `content.config.ts`、`astro.config.mjs` 後要重開 dev server。
 - **上傳到 GitHub**：使用者雙擊 `upload-to-github.cmd`（或 PowerShell `.\upload-to-github.cmd "commit 訊息"`），用使用者自己電腦上的 git 帳號 push；push 到 master 會自動部署。
 - 修改後至少：`npm run build` 成功；深色／淺色、桌機／手機（390、360px）看過；設定「減少動態效果」時內容要直接顯示；捲到底所有 `data-reveal` 都要出現。
@@ -162,18 +182,23 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 ## 7. 待辦／還沒做的
 
-- [ ] 使用者要換成自己的內容：`profile.yaml`（tagline、about、email）、`awards.yaml`、`projects.yaml`（現在都是「範例」）、兩篇範例文章。
+- [ ] 使用者要換成自己的內容：`profile.yaml`（about 還是「TODO」）、`projects.yaml`（還是「範例」）、兩篇範例文章。`awards.yaml` 已是真實獎項（2026-12-22 用後台填的）。
 - [x] 部署已正常：2026-12-21 使用者用 `upload-to-github.cmd` 上傳（commit 5a1d2c3「Update site」，含 workflows），friedturtleee.me 已是新網站（Pages Source = GitHub Actions）。
-- [ ] **後台上線**：框架與「網站內容」功能已寫好並通過本機測試（`admin/`），等使用者照 `admin/README.md` 第 3 節設定 Google OAuth client（回呼網址 https://admin.friedturtleee.me/auth/callback）、把 Client ID 填進 `wrangler.jsonc`、建 GitHub token、`wrangler secret put` 三個機密，再 `wrangler deploy`。不需要 Cloudflare Zero Trust，也不需要付款資料。上線後要確認：用 friedturtleee@gmail.com 能登入、別的 Google 帳號會被擋、同一次登入能連續存檔。
+- [x] **後台已上線**：使用者完成設定並部署，2026-12-22 已用它改過獎項。之後改 `admin/` 的程式要重新 `npx.cmd wrangler deploy` 才會生效（push 到 GitHub 不會更新 Worker）。
 - [ ] 後台之後的功能：使用者說會管理「其他所有網站」並加其他功能。加網站＝在 `admin/src/modules/site-content/sites.ts` 加一筆＋讓 token 能存取那個 repo；加功能＝新模組（見第 9 節）。
-- [ ] 可考慮：admin 改動時用 GitHub Actions（cloudflare/wrangler-action）自動部署 Worker；目前是手動 `wrangler deploy`。個人網站的 deploy.yml 目前任何 push 都會重建（含只改 admin/ 的時候），無害，要省時間可加 `paths-ignore: ['admin/**']`（`.github/` Claude 寫不進去，要使用者自己改或透過 upload 流程）。
-- [ ] 文章的數學公式（KaTeX）：需要 `remark-math`、`rehype-katex` 套件，還沒加。
+- [ ] **後台自動部署**：workflow 已寫好（`deploy-admin.yml`），等使用者照 `admin/README.md` 第 8 節設定 environment `admin` 的 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`。設定前會跳過、不會紅燈。個人網站的 deploy.yml 目前任何 push 都會重建（含只改 admin/ 的時候），無害，要省時間可加 `paths-ignore: ['admin/**']`（`.github/` Claude 寫不進去，要使用者自己改或透過 upload 流程）。
+- [x] 文章的數學公式（KaTeX）：2026-12-22 完成。
 - [ ] `atcoderHeuristic` 目前關閉（使用者有 Heuristic rating，暫定 490）。
 
 ## 8. 變更紀錄
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2026-12-22**｜文章支援數學公式（建置時用 KaTeX 畫好，只有有公式的文章才載入樣式），後台預覽同步支援；新增套件 `katex`、`@astrojs/markdown-satteri`（根目錄和 `admin/` 都要重新 `npm install`）｜`integrations/math.mjs`、`astro.config.mjs`、`Layout.astro`、`[...slug].astro`、`admin/public/math.js`、`ui.js`、`posts.js`、`app.css`、`admin/scripts/sync-site.mjs`、`package.json`（兩個）
+- **2026-12-22**｜後台自動部署：`admin/` 推上 master 就先測試再部署（金鑰放在 GitHub environment `admin`，只有部署那一步拿得到）｜`.github/workflows/deploy-admin.yml`、`upload-to-github.cmd`、`admin/README.md`
+- **2026-12-22**｜專案加上 `date`，網站依日期由新到舊排序，同日期可在後台拖曳調整（獎項也一樣）；資料檔欄位有錯時讓建置失敗｜`projects.yaml`、`types.ts`、`data.ts`、`Projects.astro`、`admin/src/modules/site-content/*`
+- **2026-12-22**｜後台改版成和網站同一套視覺（原本是側欄＋系統字型）：頂端導覽列、英文大標題、時間軸清單、展開編輯、底部存檔列、滑鼠流體；設計變數與字型由網站產生。新功能：總覽（筆數、最近修改）、歷史版本、沒存完的草稿自動保留、圖片上傳（截圖、文章插圖、貼上截圖）、並排預覽、深淺色跟系統｜`admin/public/**`、`admin/scripts/sync-site.mjs`、`admin/src/**`、`admin/wrangler.jsonc`、`admin/test/*`、`.gitignore`
+- **2026-12-22**｜主站修正：長文章整篇空白、螢幕很高時頁尾不出現、文章圖片變形、寬表格與長網址撐破手機版、文章標題從英文單字中間斷行、「跳到主要內容」無效、Tab 走到看不見的內容、列印缺標題與數字、`/blog/` 的 Blogs 沒有變亮、錨點位置不一致、長目錄超出畫面、圖表攔下 Alt+←。新增：sitemap、JSON-LD、文章 og:type、404 noindex、圖片尺寸、圖表點開比賽、標籤連結與篩選寫進網址。移除沒用到的 `acKyuDan`、Icon 的 codeforces／atcoder、`--s-10`｜`Layout.astro`、`[...slug].astro`、`blog/index.astro`、`PageTitle.astro`、`words.ts`、`SmoothScroll.astro`、`BackToTop.astro`、`RatingChart.astro`、`RatingStats.astro`、`Section.astro`、`Nav.astro`、`global.css`、`sitemap.xml.ts`、`integrations/image-size.mjs`、`robots.txt` 等
 - **2026-12-21**｜深淺色預設改成跟著系統（原本預設深色），仍可用按鈕切換並記住；切回和系統相同的主題就恢復跟著系統｜`Layout.astro`、`ThemeToggle.astro`、`DESIGN.md`
 - **2026-12-21**｜導覽列和區塊標題改成英文（獎項→Awards、專案→Projects、關於→About；Rating、Blogs 不變），內文維持中文；英文比較長，手機導覽列改成字 14px、間距縮小，390px 以下放不下時連結可以左右滑（邊緣淡出、目前區塊自動滑進畫面）｜`Nav.astro`、`Awards.astro`、`Projects.astro`、`About.astro`、`Section.astro`、`DESIGN.md`
 - **2026-12-21**｜重點獎項的字改成比一般獎項大 15%；文章下面的空隙縮小：上一篇／下一篇離內文 96px → 48px，頁尾離最後一段內容 80px → 48px、頁尾上下留白 48px → 32px（全站頁尾都一起變）｜`Awards.astro`、`Footer.astro`、`pages/blog/[...slug].astro`、`DESIGN.md`
@@ -199,22 +224,28 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 **登入方式**：原本用 Cloudflare Access（Zero Trust），但它就算免費方案也要填付款資料，使用者不要；2026-12-21 改成 Worker 自己處理 Google 登入（OpenID Connect）。整套設定都不需要付款資料。不要改回 Access，除非使用者要求。
 
 **架構**
-- Cloudflare Worker（`admin/src/index.ts`），只掛在 custom domain admin.friedturtleee.me（`workers_dev`、`preview_urls` 都關掉）。介面是 `admin/public/` 的純 HTML／CSS／ES module（沒有建置步驟），`assets.run_worker_first: true` 讓靜態檔也先經過登入檢查。
+- Cloudflare Worker（`admin/src/index.ts`），只掛在 custom domain admin.friedturtleee.me（`workers_dev`、`preview_urls` 都關掉）。介面是 `admin/public/` 的純 HTML／CSS／ES module，`assets.run_worker_first: true` 讓靜態檔也先經過登入檢查。
 - 依賴只有 `jose`（驗 Google ID token）和 `yaml`；開發用 `wrangler`、`typescript`、`@cloudflare/workers-types`。沒有用 Hono 等框架，路由是 `src/router.ts` 自己寫的。
+- **外觀和網站同步**：`wrangler.jsonc` 的 `build.command` 在 dev／deploy 前執行 `admin/scripts/sync-site.mjs`，從網站原始碼產生 `public/gen/`（gitignore）：`tokens.css`（`global.css` 的 @font-face、:root、淺色主題、手機尺寸，加上目前段位色）、兩個字型（完整常用字，不裁字）、`fluid.js`（`FluidCursor.astro` 的 script 用 esbuild 轉成 JS）。`app.css` 只寫版面，用網站的 token（`--c-*`、`--s-*`、`--fs-*`）。改了 `global.css` 的結構（例如 `:root` 的寫法）時，這個腳本找不到會直接讓部署失敗並說明。
 
 **安全**（任何修改都不能弱化這些）
 1. Google 登入（`src/auth.ts`）：`/auth/login` 產生 state、nonce、PKCE（S256）放進簽章 cookie `__Host-admin_oauth`（10 分鐘）→ Google → `/auth/callback` 核對 state、用 code＋client secret＋verifier 換 ID token → jose 驗 ID token（Google JWKS、RS256、issuer accounts.google.com、audience＝GOOGLE_CLIENT_ID、必要 claims exp/iat/sub/email/nonce）、nonce、`email_verified === true`、email 白名單 ALLOWED_EMAILS → 發 session cookie `__Host-admin_session`（HMAC(SESSION_SECRET, "session|"+body) 簽章、12 小時、HttpOnly、Secure、SameSite=Lax）。沒有任何由使用者決定的轉址目標（登入後一律回 `/`）。
-2. 每個請求都驗 session cookie（簽章、到期、白名單重新檢查）。沒登入：頁面 302 到 `/auth/login`、API 回 401。不用登入的只有 `/auth/*`、`/auth.css`、`/favicon.svg`。任何 `/api` 請求只要帶了 `Sec-Fetch-Site` 且不是 same-origin 就 403（包含 GET，避免別的網站消耗 GitHub API 額度）。登出是 `POST /api/logout`（有 CSRF 檢查）清 cookie；session 是無狀態的，換 `SESSION_SECRET` 會讓所有登入失效。
+2. 每個請求都驗 session cookie（簽章、到期、白名單重新檢查）。沒登入：頁面 302 到 `/auth/login`、API 回 401。不用登入的只有 `/auth/*` 和 `src/index.ts` 的 `PUBLIC_FILES`（登入頁要用的樣式、圖示、字型，都是確切路徑、不含資料；不要改成前綴比對）。任何 `/api` 請求只要帶了 `Sec-Fetch-Site` 且不是 same-origin 就 403（包含 GET，避免別的網站消耗 GitHub API 額度）。登出是 `POST /api/logout`（有 CSRF 檢查）清 cookie；session 是無狀態的，換 `SESSION_SECRET` 會讓所有登入失效。
 3. 寫入請求（POST/PUT/PATCH/DELETE `/api/*`）：Origin 必須是 ADMIN_ORIGIN、Sec-Fetch-Site（有的話）必須 same-origin、Content-Type 必須 JSON、`X-CSRF-Token` 必須等於 HMAC(SESSION_SECRET, csrf|email|sub|iat)（綁在這次登入）。介面從 `GET /api/session` 拿 token。
 4. GitHub：fine-grained token（Wrangler secret `GITHUB_TOKEN`），只會送到 https://api.github.com（`GITHUB_API_BASE`、`GOOGLE_TEST_BASE` 只接受本機位址，給測試的假 GitHub／假 Google 用），只能改 `sites.ts` 設定裡的檔案；文章檔名限 `[a-z0-9-]`；用檔案 sha 防止覆蓋別處的修改（409）。commit 訊息一律 `admin: ` 開頭；不指定 author（用 token 擁有者、遵守 GitHub 隱藏 email 設定）。
-5. `http://` 一律 301 轉到 `https://`（本機除外）。每次登入成功／失敗都 `console.log` 一行 JSON（`event: admin-login`、email、IP、國家），`wrangler.jsonc` 開了 `observability`，在 Cloudflare 的 Workers Logs 可以查（保留 3 天）。所有回應：CSP（只允許 'self'，img 只允許 'self' data:，不能用 inline script/style）、`frame-ancestors 'none'`、no-store、nosniff、HSTS。
+5. `http://` 一律 301 轉到 `https://`（本機除外）。每次登入成功／失敗都 `console.log` 一行 JSON（`event: admin-login`、email、IP、國家），`wrangler.jsonc` 開了 `observability`，在 Cloudflare 的 Workers Logs 可以查（保留 3 天）。所有回應：CSP（只允許 'self'，img 另外允許 data:、blob: 和 `AdminModule.imageOrigins` 列出的自己的網站，不能用 inline script/style）、`frame-ancestors 'none'`、nosniff、HSTS。快取：API、頁面、登入流程 no-store；介面的 js／css 是 `private, no-cache`（每次都要向 Worker 確認，登出就拿不到）；只有字型存 7 天。
 6. 本機開發捷徑要同時符合：建置時常數 `__DEV__`（`wrangler.jsonc` 的 `define` 是 false，只有 `npm run dev` 用 `--define __DEV__:true`）、`.dev.vars` 有 `DEV_AUTH_EMAIL`、網址是 localhost。`npm run dev` 用 `--infer-origin-from-routes=false` 保留真實網址，所以 DNS rebinding（別的網域解析到 127.0.0.1）送來的請求會被擋。**不要改回 `--local-upstream`**：它會把任何 Host 都改寫成 localhost，安全審查實測可被 DNS rebinding 利用。
 7. 機密（GOOGLE_CLIENT_SECRET、SESSION_SECRET、GITHUB_TOKEN）只用 `wrangler secret put` 設定；`GOOGLE_CLIENT_ID`、`ALLOWED_EMAILS`、`ADMIN_ORIGIN` 不是機密，寫在 `wrangler.jsonc`，絕不進 repo；`.dev.vars` 已 gitignore。repo 公開沒問題（安全不靠藏程式碼）。
 
+8. 圖片上傳（`uploads.ts`）：只收 WebP／PNG／JPEG，看檔案開頭判斷、不看副檔名；**不收 SVG**（放上網站會變成 XSS）；上限 1.5 MB；檔名只留 `a-z0-9-` 加內容雜湊，只能寫進 `sites.ts` 設定的 `uploads.dir`；commit 訊息加 `[skip ci]`，不單獨觸發部署。
+9. 歷史版本是唯讀 API（commit 要是完整 40 碼 sha）；「復原」＝把舊內容載入畫面，再走正常存檔流程。
+
 **模組（功能）架構**
 - 伺服器：`src/modules/<id>/` 實作 `AdminModule`（`src/modules/types.ts`：id、name、description、`routes(router)`、選用的 `summary()`），在 `src/modules/index.ts` 註冊；API 自動掛在 `/api/m/<id>/…`。
-- 介面：`public/modules/<id>.js` export `mount(el, app, route)`；`app` 提供 `api()`（自動帶 CSRF）、`h()`、`toast()`、`confirm()`、`setDirty()`、`navigate()`。網址 `#/m/<id>/…`。
+- 介面：`public/modules/<id>.js` export `mount(el, app, route)`；選用 `overview(app)`（總覽頁上的內容）和 `homeNav(app)`。`app` 提供 `api()`（自動帶 CSRF）、`h()`、`toast()`、`confirm()`、`setDirty()`、`navigate()`、`setNav()`、`onSave()`、`onLeave()`、`dock`…。網址 `#/m/<id>/…`。
+- 介面檔案：`app.js`（路由、API、離開提醒）、`nav.js`（導覽列、深淺色、磁吸）、`ui.js`（元素、大標題、圖示、toast、Markdown 預覽）、`drafts.js`（沒存的內容暫存在 localStorage，14 天）、`upload.js`（圖片在瀏覽器縮到 1600px、轉 WebP，順便去掉 EXIF）、`modules/site-content/{shared,form,list,posts}.js`。清單的 `<li>` 是固定的，重排時只搬動 DOM，焦點和表單內容不會掉。
+- **不能弄丟使用者內容的規則**（2026-12-22 審查後訂的，改介面時要守住）：表單只回報「有動過的那個欄位」，沒動過的照原樣送回；設定以外的 YAML 欄位原樣保留；有草稿時先選「接著改／丟掉」，選之前編輯區是 `inert`；草稿只在存檔成功、捨棄成功或確認離開後才刪，關分頁和登入過期時會重寫一份；載入歷史版本前若有未儲存的變更要先問；`await` 之後要確認畫面還在（`isConnected`）才動狀態；插入圖片只能插進內文。
 - 第一個模組「網站內容」（`site-content`）：`sites.ts` 設定每個網站的 repo 與可編輯的集合；集合類型 `yaml-list`（獎項、專案）、`yaml-object`（個人資料，只改列出的欄位、保留註解）、`markdown-folder`（文章，frontmatter＋內文）。欄位類型見 `schema.ts`，伺服器端驗證在 `validate.ts`，YAML 讀寫（保留開頭註解、同行註解）在 `yamlio.ts`。文章列表用 GitHub GraphQL 一次讀完（失敗時改成一篇一篇讀、最多 40 篇）。部署狀態只看 `sites.ts` 的 `deployWorkflow`。
 - **個人網站的資料格式改了（例如 awards.yaml 加欄位），要同步改 `sites.ts` 的欄位設定**，以及 `admin/test/fixtures/` 的範例檔。
 
-**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程；105 項，包含偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。
+**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程；150 多項，包含日期排序、歷史版本、圖片上傳、偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本；第三次 2026-12-22：改版後，沒有安全漏洞，修正了 10 個會弄丟或寫錯內容的操作順序）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。

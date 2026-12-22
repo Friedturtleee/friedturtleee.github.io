@@ -150,6 +150,89 @@ try {
   r = await api('DELETE', `${SC}/blog/entries/test-post`, { sha: j2.sha });
   check('刪除文章', r.status === 200 && !mock.files.has('src/content/blog/test-post.md'));
 
+  // ---- 日期排序 ----
+  console.log('\n[日期排序]');
+  let projects = await (await fetch(`${A}/api${SC}/projects`)).json();
+  check('專案有日期欄位、讀進來是新到舊', projects.items.length === 2 && projects.items[0].date >= projects.items[1].date);
+  const P = (name, date) => ({ name, summary: 's', ...(date === undefined ? {} : { date }) });
+  r = await api('PUT', `${SC}/projects`, { sha: projects.sha, items: [P('沒日期'), P('舊', '2024-03'), P('同月 B', '2026-12'), P('只有年份', '2026'), P('同月 A', '2026-12'), P('手寫數字', 2025)] });
+  j = await r.json();
+  check('儲存專案', r.status === 200, JSON.stringify(j));
+  const order = parseYaml(mock.text('src/data/projects.yaml')).map((x) => x.name).join();
+  check('依日期新到舊；同日期維持送來的順序；沒日期的排最後', order === '同月 B,同月 A,只有年份,手寫數字,舊,沒日期', order);
+  check('年份存成文字（不會變成數字）', /date: "2026"\n/.test(mock.text('src/data/projects.yaml')) && /date: "2025"\n/.test(mock.text('src/data/projects.yaml')));
+  check('專案檔開頭的註解保留', mock.text('src/data/projects.yaml').startsWith('# 專案清單'));
+  r = await api('PUT', `${SC}/projects`, { sha: j.sha, items: [P('x', '2026-13')] });
+  check('不合法的月份 → 400', r.status === 400);
+
+  // 設定以外的欄位（手動加在 YAML 裡的）要原樣保留
+  projects = await (await fetch(`${A}/api${SC}/projects`)).json();
+  const extra = { ...P('有額外欄位', '2023-01'), 備註: '中文欄位', _private: 1, 'has space': [1, { a: null }], star: 5 };
+  r = await api('PUT', `${SC}/projects`, { sha: projects.sha, items: [...projects.items, extra] });
+  j = await r.json();
+  const kept = parseYaml(mock.text('src/data/projects.yaml')).find((x) => x.name === '有額外欄位');
+  check('設定以外的欄位原樣保留（中文、底線開頭、含空白）', r.status === 200 && kept?.備註 === '中文欄位' && kept._private === 1 && kept['has space']?.[1]?.a === null && kept.star === 5, JSON.stringify(kept ?? j));
+  r = await fetch(`${A}/api${SC}/projects`, { method: 'PUT', headers: { 'content-type': 'application/json', origin: A, 'x-csrf-token': session.csrf }, body: `{"sha":"${j.sha}","items":[{"name":"x","summary":"s","__proto__":{"polluted":1}}]}` });
+  check('__proto__ 欄位 → 400', r.status === 400);
+  r = await api('PUT', `${SC}/projects`, { sha: j.sha, items: projects.items });
+  check('改回原本的專案', r.status === 200);
+
+  // profile.yaml 的上一層是空的（只寫了 links:）
+  const goodProfile = mock.files.get('src/data/profile.yaml');
+  mock.files.set('src/data/profile.yaml', Buffer.from('name: a\nlinks:\n# 註解\nhandles:\n  codeforces: x\n'));
+  const p2 = await (await fetch(`${A}/api${SC}/profile`)).json();
+  r = await api('PUT', `${SC}/profile`, { sha: p2.sha, data: { ...p2.data, 'links.github': 'https://github.com/x' } });
+  check('巢狀欄位的上一層是空的也能存', r.status === 200 && parseYaml(mock.text('src/data/profile.yaml')).links.github === 'https://github.com/x', mock.text('src/data/profile.yaml'));
+  mock.files.set('src/data/profile.yaml', goodProfile);
+
+  // ---- 總覽、歷史版本 ----
+  console.log('\n[總覽與歷史版本]');
+  mock.record('chore: update ratings', ['src/data/ratings.json']);
+  const ov = await (await fetch(`${A}/api/m/site-content/sites/personal/overview`)).json();
+  check('總覽：筆數與最新一筆', ov.collections.find((c) => c.id === 'projects')?.count === 6 && ov.collections.find((c) => c.id === 'projects')?.latest === '同月 B', JSON.stringify(ov.collections));
+  check('總覽：最近的修改不含自動更新 rating', ov.commits.length > 0 && ov.commits.length <= 6 && !ov.commits.some((c) => c.title.startsWith('chore: update ratings')));
+  const hist = await (await fetch(`${A}/api${SC}/projects/history`)).json();
+  check('歷史版本：只列改過這個檔案的 commit', hist.commits.length === 4 && hist.commits.every((c) => /^[0-9a-f]{40}$/.test(c.sha)), JSON.stringify(hist));
+  const old = await (await fetch(`${A}/api${SC}/projects/history/${hist.commits.at(-1).sha}`)).json();
+  check('讀舊版本的內容', old.items?.length === 2 && old.items[0].name.startsWith('範例'));
+  const phist = await (await fetch(`${A}/api${SC}/blog/entries/dsu-notes/history`)).json();
+  const pold = await (await fetch(`${A}/api${SC}/blog/entries/dsu-notes/history/${phist.commits[0].sha}`)).json();
+  check('文章的歷史版本', phist.commits.length === 1 && typeof pold.body === 'string' && pold.data.title);
+  for (const c of ['master', 'HEAD', `${'a'.repeat(39)}`, `${'a'.repeat(40)}%2F..`, `${'A'.repeat(40)}`]) {
+    r = await fetch(`${A}/api${SC}/projects/history/${c}`);
+    check(`不合法的版本編號 ${c.slice(0, 12)} → 400`, r.status === 400, String(r.status));
+  }
+  check('不存在的版本 → 404', (await fetch(`${A}/api${SC}/projects/history/${'0'.repeat(40)}`)).status === 404);
+
+  // ---- 上傳圖片 ----
+  console.log('\n[上傳圖片]');
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), crypto.randomBytes(200)]);
+  const up = (body, headers) => api('POST', `${SC}/projects/uploads`, body, headers);
+  r = await up({ name: '../../Evil Name.SVG', data: png.toString('base64') });
+  j = await r.json();
+  check('上傳 PNG，檔名只留安全字元、副檔名看內容', r.status === 200 && /^\/projects\/evil-name-[0-9a-f]{8}\.png$/.test(j.url ?? ''), JSON.stringify(j));
+  check('圖片寫進 public/projects/，內容正確', mock.files.get(`public${j.url}`)?.equals(png));
+  check('圖片的 commit 有 [skip ci]（不單獨觸發部署）', mock.commits.at(-1).message.endsWith('[skip ci]') && mock.commits.at(-1).message.startsWith('admin: '));
+  const nCommits = mock.commits.length;
+  r = await up({ name: 'evil-name', data: png.toString('base64') });
+  check('同一張圖再傳一次 → 用原本的檔案，不再 commit', r.status === 200 && (await r.json()).url === j.url && mock.commits.length === nCommits);
+  mock.failNextPut(409);
+  r = await up({ name: 'other', data: Buffer.concat([png, Buffer.from('x')]).toString('base64') });
+  check('GitHub 同時有別的寫入（409）→ 回報失敗，不能假裝成功', r.status === 503);
+  const b64 = (t) => Buffer.from(t).toString('base64');
+  const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.from([1, 0, 0, 0]), Buffer.from('WEBP'), crypto.randomBytes(60)]);
+  r = await api('POST', `${SC}/blog/uploads`, { name: '中文檔名.jpg', data: webp.toString('base64') });
+  check('文章圖片寫進 public/images/blog/', r.status === 200 && /^\/images\/blog\/image-[0-9a-f]{8}\.webp$/.test((await r.json()).url));
+  check('SVG → 400（可以夾帶程式碼）', (await up({ name: 'a.png', data: b64('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>') })).status === 400);
+  check('HTML 假裝成圖片 → 400', (await up({ name: 'a.png', data: b64('<!doctype html><script>alert(1)</script>') })).status === 400);
+  check('GIF → 400', (await up({ name: 'a.gif', data: b64('GIF89a..........') })).status === 400);
+  check('不是 base64 → 400', (await up({ name: 'a.png', data: '!!!!' })).status === 400);
+  check('沒有內容 → 400', (await up({ name: 'a.png' })).status === 400);
+  check('太大 → 413', (await up({ name: 'a.png', data: Buffer.concat([png, Buffer.alloc(1_600_000)]).toString('base64') })).status === 413);
+  check('沒開放上傳的類別 → 404', (await api('POST', `${SC}/awards/uploads`, { name: 'a', data: png.toString('base64') })).status === 404);
+  check('上傳也要 CSRF token', (await up({ name: 'a', data: png.toString('base64') }, { 'x-csrf-token': 'x' })).status === 403);
+  check('上傳也檢查 Origin', (await up({ name: 'a', data: png.toString('base64') }, { origin: 'https://evil.example' })).status === 403);
+
   // 路徑與輸入檢查
   console.log('\n[輸入檢查]');
   for (const slug of ['..%2F..%2Fsecret', 'UPPER', 'a_b', '-x', 'x'.repeat(81)]) {
@@ -172,13 +255,14 @@ try {
   console.log('\n[偽造請求防護]');
   const cur = await (await fetch(`${A}/api${SC}/awards`)).json();
   const body = { sha: cur.sha, items: cur.items };
+  const putsBefore = mock.commits.length;
   check('沒有 CSRF token → 403', (await api('PUT', `${SC}/awards`, body, { 'x-csrf-token': '' })).status === 403);
   check('錯的 CSRF token → 403', (await api('PUT', `${SC}/awards`, body, { 'x-csrf-token': session.csrf.slice(0, -2) + 'xx' })).status === 403);
   check('別的網站的 Origin → 403', (await api('PUT', `${SC}/awards`, body, { origin: 'https://evil.example' })).status === 403);
   check('沒有 Origin → 403', (await fetch(`${A}/api${SC}/awards`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrf }, body: JSON.stringify(body) })).status === 403);
   check('Sec-Fetch-Site: cross-site → 403', (await api('PUT', `${SC}/awards`, body, { 'sec-fetch-site': 'cross-site' })).status === 403);
   check('表單格式（text/plain）→ 415', (await api('PUT', `${SC}/awards`, body, { 'content-type': 'text/plain' })).status === 415);
-  check('以上都沒有寫入 GitHub', mock.commits.filter((c) => c.op === 'put').length === 4);
+  check('以上都沒有寫入 GitHub', mock.commits.length === putsBefore);
 
   // DNS rebinding：別的網站把自己的網域解析到 127.0.0.1，請求的 Host 會是那個網域
   const rawGet = (port, p, host) =>
@@ -201,6 +285,14 @@ try {
   check('禁止被嵌入', r.headers.get('x-frame-options') === 'DENY');
   check('不快取', r.headers.get('cache-control') === 'no-store');
   check('nosniff', r.headers.get('x-content-type-options') === 'nosniff');
+  check('CSP：圖片只多開放自己的網站與 blob:', /img-src 'self' data: blob: https:\/\/friedturtleee\.me;/.test(r.headers.get('content-security-policy')), r.headers.get('content-security-policy'));
+  check('API 不快取', (await fetch(`${A}/api/session`)).headers.get('cache-control') === 'no-store');
+  check('介面的 js 每次都要重新確認', (await fetch(`${A}/app.js`)).headers.get('cache-control') === 'private, no-cache');
+  r = await fetch(`${A}/gen/noto-sans-tc.woff2`);
+  check('字型可以快取 7 天', r.status === 200 && r.headers.get('cache-control') === 'public, max-age=604800');
+  r = await fetch(`${A}/gen/tokens.css`);
+  const tokens = await r.text();
+  check('設計變數由網站產生（顏色、淺色主題、強調色）', tokens.includes('--c-bg: #000000') && tokens.includes(":root[data-theme='light']") && /--accent-d: #[0-9a-f]{6}/.test(tokens));
   check('介面不接受 POST', (await fetch(`${A}/`, { method: 'POST' })).status === 405);
 
   // ---------------- B：Google 登入（和正式版一樣 __DEV__=false） ----------------
@@ -243,6 +335,11 @@ try {
   check('沒登入呼叫 API → 401', r.status === 401 && (await r.json()).error.includes('登入'));
   check('沒登入拿靜態檔案 → 轉到登入', (await fetch(`${B}/app.js`, { redirect: 'manual' })).status === 302);
   check('登入頁的 auth.css 不用登入', (await fetch(`${B}/auth.css`)).status === 200);
+  check('登入頁的字型與設計變數不用登入', (await fetch(`${B}/gen/tokens.css`)).status === 200 && (await fetch(`${B}/gen/jetbrains-mono.woff2`)).status === 200);
+  for (const p of ['/gen/fluid.js', '/gen/katex.js', '/nav.js', '/modules/site-content.js', '/gen/', '/gen/../app.js', '/gen/tokens.css/', '/GEN/tokens.css']) {
+    check(`其他檔案還是要登入：${p}`, (await fetch(`${B}${p}`, { redirect: 'manual' })).status === 302);
+  }
+  check('沒登入上傳圖片 → 401', (await fetch(`${B}/api/m/site-content/sites/personal/collections/projects/uploads`, { method: 'POST', body: '{}' })).status === 401);
   check('正式版（__DEV__=false）就算設了 DEV_AUTH_EMAIL 也沒有本機捷徑', (await fetch(`${B}/api/modules`)).status === 401);
   check('/auth/login 只接受 GET', (await fetch(`${B}/auth/login`, { method: 'POST' })).status === 405);
 

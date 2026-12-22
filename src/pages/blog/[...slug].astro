@@ -29,9 +29,20 @@ const { Content, headings } = await render(post);
 // 目錄：只列 h2、h3
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 const iso = post.data.date.toISOString();
+const hasMath = (post.rendered?.html ?? '').includes('class="katex');
+const jsonLd = {
+  '@type': 'BlogPosting',
+  headline: post.data.title,
+  description: post.data.summary,
+  datePublished: iso.slice(0, 10),
+  inLanguage: 'zh-Hant',
+  keywords: post.data.tags.join(', ') || undefined,
+  url: new URL(postUrl(post), Astro.site).href,
+  author: { '@type': 'Person', name: profile.name, url: Astro.site?.href },
+};
 ---
 
-<Layout title={`${post.data.title} — ${profile.name}`} description={post.data.summary}>
+<Layout title={`${post.data.title} — ${profile.name}`} description={post.data.summary} type="article" math={hasMath} jsonLd={jsonLd}>
   <a class="skip-link" href="#main">跳到主要內容</a>
   <Nav page="blog" />
   <main id="main">
@@ -46,7 +57,9 @@ const iso = post.data.date.toISOString();
           <time datetime={iso}>{formatDate(iso)}</time>
           <span>{readingMinutes(post.body)} 分鐘閱讀</span>
           {post.data.tags.map((t) => (
-            <span>#{t}</span>
+            <a class="tag" href={`/blog/?tag=${encodeURIComponent(t)}`}>
+              #{t}
+            </a>
           ))}
         </p>
       </header>
@@ -57,7 +70,7 @@ const iso = post.data.date.toISOString();
         </div>
         {
           toc.length >= 2 && (
-            <nav class="toc" aria-label="文章目錄">
+            <nav class="toc" aria-label="文章目錄" data-scroll-self>
               <p class="toc-title">目錄</p>
               <ol>
                 {toc.map((h) => (
@@ -100,6 +113,20 @@ const iso = post.data.date.toISOString();
 </Layout>
 
 <script>
+  // 公式比畫面寬時在自己的範圍內左右捲，鍵盤也捲得動
+  document.querySelectorAll<HTMLElement>('[data-prose] .katex-display').forEach((el) => {
+    if (el.scrollWidth > el.clientWidth) el.tabIndex = 0;
+  });
+
+  // 表格比畫面寬時在自己的範圍內左右捲（鍵盤也捲得動），不會把整頁撐寬
+  document.querySelectorAll<HTMLTableElement>('[data-prose] table').forEach((table) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'table-wrap';
+    wrap.tabIndex = 0;
+    table.parentNode?.insertBefore(wrap, table);
+    wrap.appendChild(table);
+  });
+
   // 程式碼區塊：右上角「複製」按鈕
   document.querySelectorAll<HTMLPreElement>('[data-prose] pre').forEach((pre) => {
     const wrap = document.createElement('div');
@@ -159,6 +186,7 @@ const iso = post.data.date.toISOString();
 
   // 目錄：標示目前讀到的段落
   const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'));
+  const toc = document.querySelector<HTMLElement>('.toc');
   if (tocLinks.length > 0) {
     const heads = tocLinks
       .map((a) => document.getElementById(a.dataset.tocLink ?? ''))
@@ -169,7 +197,14 @@ const iso = post.data.date.toISOString();
       const line = window.innerHeight * 0.3;
       let current = heads[0]?.id;
       for (const h of heads) if (h.getBoundingClientRect().top < line) current = h.id;
-      for (const a of tocLinks) a.classList.toggle('is-active', a.dataset.tocLink === current);
+      for (const a of tocLinks) {
+        const on = a.dataset.tocLink === current;
+        if (on && !a.classList.contains('is-active') && toc && toc.scrollHeight > toc.clientHeight) {
+          // 目錄比畫面高時，讓目前的段落保持在目錄中間
+          toc.scrollTop = a.offsetTop - toc.clientHeight / 2;
+        }
+        a.classList.toggle('is-active', on);
+      }
     };
     window.addEventListener(
       'scroll',
@@ -207,6 +242,19 @@ const iso = post.data.date.toISOString();
     translate: -3px 0;
   }
 
+  .tag {
+    color: inherit;
+    text-decoration-color: transparent;
+    transition:
+      color var(--dur-fast) ease,
+      text-decoration-color var(--dur-fast) ease;
+  }
+
+  .tag:hover {
+    color: var(--c-text);
+    text-decoration-color: var(--c-accent);
+  }
+
   .post-meta {
     display: flex;
     flex-wrap: wrap;
@@ -228,6 +276,10 @@ const iso = post.data.date.toISOString();
     position: sticky;
     top: calc(var(--nav-h) + var(--s-6));
     align-self: start;
+    /* 段落很多時目錄自己捲，不會超出畫面 */
+    max-height: calc(100vh - var(--nav-h) - var(--s-6) * 2);
+    overflow-y: auto;
+    scrollbar-width: none;
     font-size: var(--fs-small);
     line-height: 1.6;
   }
@@ -330,6 +382,8 @@ const iso = post.data.date.toISOString();
     color: var(--c-text-2);
     font-size: 1.0625rem;
     line-height: 1.9;
+    /* 很長的網址在手機上可以斷行 */
+    overflow-wrap: anywhere;
   }
 
   .prose :global(> * + *),
@@ -418,8 +472,14 @@ const iso = post.data.date.toISOString();
     font-variant-ligatures: none;
   }
 
+  .prose :global(.table-wrap) {
+    overflow-x: auto;
+  }
+
   .prose :global(table) {
     width: 100%;
+    /* 儲存格裡的字不要被切碎，放不下就左右捲 */
+    overflow-wrap: normal;
     border-collapse: collapse;
     font-size: 0.95rem;
   }
@@ -436,7 +496,38 @@ const iso = post.data.date.toISOString();
     font-weight: 600;
   }
 
+  /* 數學公式：字級和內文搭配；比畫面寬時自己左右捲，不會撐破手機版 */
+  .prose :global(.katex) {
+    font-size: 1.12em;
+  }
+
+  .prose :global(.katex-display) {
+    margin-block: 1.3em;
+    /* 上下留一點，根號和分數才不會被捲動區域裁掉 */
+    padding-block: 0.3em;
+    overflow: auto hidden;
+    overflow-wrap: normal;
+  }
+
+  /* 公式裡的中文（\text{…}）用網站的字型 */
+  .prose :global(.katex .cjk_fallback) {
+    font-family: var(--f-sans);
+    font-size: 0.9em;
+  }
+
+  /* 打錯的公式：紅字顯示原文（KaTeX 寫在 style 裡的紅色在黑底上太暗） */
+  .prose :global(.katex-error) {
+    color: #ff6b6b !important;
+    font-family: var(--f-mono);
+    font-size: 0.88em;
+  }
+
+  :global(:root[data-theme='light']) .prose :global(.katex-error) {
+    color: #c62828 !important;
+  }
+
   .prose :global(img) {
+    height: auto;
     border-radius: var(--r-md);
   }
 
@@ -499,12 +590,6 @@ const iso = post.data.date.toISOString();
     .prose :global(h3:not(:hover) .h-anchor:not(.is-done):not(:focus-visible)) {
       display: none;
     }
-  }
-
-  /* 標題被錨點跳到時，留出導覽列的高度 */
-  .prose :global(h2),
-  .prose :global(h3) {
-    scroll-margin-top: calc(var(--nav-h) + var(--s-5));
   }
 
   .pager-link {

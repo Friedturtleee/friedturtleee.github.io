@@ -41,8 +41,9 @@ const checkField = (f: Field, raw: unknown): { value?: unknown; error?: string }
     return { value: [...new Set(tags)] };
   }
 
-  // 其他都是字串
+  // 其他都是字串。YAML 裡手寫的 `date: 2026` 讀進來會是數字，先轉成文字
   if (raw === undefined || raw === null) raw = '';
+  if (typeof raw === 'number' && Number.isFinite(raw)) raw = String(raw);
   if (typeof raw !== 'string') return { error: '要是文字' };
   const v = f.type === 'textarea' ? raw.replace(/\r\n/g, '\n').replace(/\s+$/, '') : raw.trim();
   if (v === '') return f.required ? { error: '必填' } : { value: '' };
@@ -57,6 +58,7 @@ const checkField = (f: Field, raw: unknown): { value?: unknown; error?: string }
     case 'textarea':
       return { value: v };
     case 'url':
+    case 'image':
       return isUrl(v) ? { value: v } : { error: '要是 http(s):// 開頭的網址，或 / 開頭的站內路徑' };
     case 'email':
       return EMAIL.test(v) ? { value: v } : { error: 'Email 格式錯誤' };
@@ -103,8 +105,12 @@ export const validateRecord = (
     // 設定裡沒有的欄位（例如手動加在 YAML 裡的）原樣保留
     const known = new Set(fields.map((f) => f.key));
     for (const [k, v] of Object.entries(src)) {
-      if (known.has(k) || k.startsWith('_')) continue;
-      if (!/^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(k)) continue;
+      if (known.has(k)) continue;
+      // 不能保留的就明確報錯，不要默默丟掉使用者的內容
+      if (k === '__proto__' || k.length > 100) {
+        errors.push({ path: `${path}.${k.slice(0, 40)}`, message: `不支援的欄位名稱：${k.slice(0, 40)}` });
+        continue;
+      }
       if (JSON.stringify(v ?? null).length > 20000) {
         errors.push({ path: `${path}.${k}`, message: `${k}：內容太大` });
         continue;

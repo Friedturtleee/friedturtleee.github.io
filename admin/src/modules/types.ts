@@ -7,7 +7,7 @@ import type { Env } from '../env';
 export interface AdminModule {
   /** 網址與 API 用的 id，例如 site-content → /api/m/site-content/...、#/m/site-content */
   id: string;
-  /** 側欄顯示的名稱 */
+  /** 顯示的名稱 */
   name: string;
   /** 總覽頁的一句話說明 */
   description: string;
@@ -15,4 +15,6 @@ export interface AdminModule {
   routes(router: Router): void;
   /** 總覽頁顯示的摘要（選用） */
   summary?(env: Env): Promise<string[]> | string[];
+  /** 介面需要顯示圖片的其他網站（加進 CSP 的 img-src），例如 https://friedturtleee.me */
+  imageOrigins?: string[];
 }

@@ -1,7 +1,7 @@
 ---
 import Section from './Section.astro';
 import Icon from './Icon.astro';
-import { projects } from '../lib/data';
+import { formatYearMonth, projects } from '../lib/data';
 
 // 以空行切段落，段內換行保留
 const paragraphs = (text?: string) =>
@@ -38,12 +38,17 @@ const paragraphs = (text?: string) =>
                     decoding="async"
                   />
                 )}
-                {p.tags && p.tags.length > 0 && (
-                  <ul class="project-tags mono" aria-label="使用技術">
-                    {p.tags.map((t) => (
-                      <li>{t}</li>
-                    ))}
-                  </ul>
+                {(p.date || (p.tags && p.tags.length > 0)) && (
+                  <div class="project-meta">
+                    {p.date && <time datetime={p.date}>{formatYearMonth(p.date)}</time>}
+                    {p.tags && p.tags.length > 0 && (
+                      <ul class="project-tags mono" aria-label="使用技術">
+                        {p.tags.map((t) => (
+                          <li>{t}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -133,10 +138,15 @@ const paragraphs = (text?: string) =>
     border-radius: var(--r-md);
   }
 
+  .project-meta,
   .project-tags {
     display: flex;
     flex-wrap: wrap;
+    align-items: baseline;
     gap: 0 var(--s-4);
+  }
+
+  .project-meta {
     color: var(--c-text-3);
     font-size: 0.875rem;
     line-height: 1.7;

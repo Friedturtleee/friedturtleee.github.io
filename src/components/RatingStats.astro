@@ -81,6 +81,13 @@ const stats = [
       el.textContent = '0';
       io.observe(el);
     }
+    // 列印時還沒跑過的數字直接顯示實際值，不要印成 0
+    window.addEventListener('beforeprint', () => {
+      for (const el of els) {
+        io.unobserve(el);
+        el.textContent = el.dataset.count ?? '';
+      }
+    });
   }
 </script>
 

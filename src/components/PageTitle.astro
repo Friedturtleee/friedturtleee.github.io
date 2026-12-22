@@ -1,6 +1,8 @@
 ---
 // 大標題：和首頁「Hello, I'm friedturtleee」同樣的等寬字、逐字從模糊浮現、hover 抬起變強調色、往下捲時淡出。
 // lines：每一個字串是一行；wrap 為 true 時允許在字之間換行（用在較長的文章標題）。
+import { splitWords } from '../lib/words';
+
 interface Props {
   lines: string[];
   size?: 'xl' | 'lg';
@@ -9,18 +11,27 @@ interface Props {
 }
 const { lines, size = 'xl', wrap = false, id } = Astro.props;
 let index = 0;
-const chars = lines.map((line) => [...line].map((ch) => ({ ch: ch === ' ' ? '\u00a0' : ch, i: index++ })));
+// 英文單字包在一起，換行時不會從字母中間切開（見 lib/words.ts）
+const segs = lines.map((line) => splitWords(line).map((s) => (s.kind === 'space' ? s : { ...s, chars: s.chars.map((ch) => ({ ch, i: index++ })) })));
 ---
 
 <h1 id={id} class:list={['page-title', 'mono', size, { wrap }]} data-parallax aria-label={lines.join(' ')}>
   {
-    chars.map((line) => (
+    segs.map((line) => (
       <span class="line" aria-hidden="true">
-        {line.map((c) => (
-          <span class="ch" style={`--i:${c.i}`}>
-            {c.ch}
-          </span>
-        ))}
+        {line.map((s) =>
+          s.kind === 'space' ? (
+            ' '
+          ) : (
+            <span class:list={['word', { keep: s.keep }]}>
+              {s.chars.map((c) => (
+                <span class="ch" style={`--i:${c.i}`}>
+                  {c.ch}
+                </span>
+              ))}
+            </span>
+          ),
+        )}
       </span>
     ))
   }
@@ -80,6 +91,11 @@ const chars = lines.map((line) => [...line].map((ch) => ({ ch: ch === ' ' ? '\u0
 
   .wrap .line {
     white-space: normal;
+  }
+
+  .word.keep {
+    display: inline-block;
+    white-space: nowrap;
   }
 
   .ch {

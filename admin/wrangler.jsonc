@@ -6,6 +6,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
 
+  // dev 和 deploy 之前自動執行：從網站原始碼產生 public/gen/（字型、顏色、流體效果），讓後台和網站長得一樣
+  "build": { "command": "node scripts/sync-site.mjs" },
+
   // 只透過 admin.friedturtleee.me 提供服務（Cloudflare 會自動建立 DNS 記錄與憑證）
   "routes": [{ "pattern": "admin.friedturtleee.me", "custom_domain": true }],
 

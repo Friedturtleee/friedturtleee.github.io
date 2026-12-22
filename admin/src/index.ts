@@ -1,11 +1,11 @@
 // admin.friedturtleee.me 入口
 //
 // 每個請求的順序：
-//   1. /auth/*：Google 登入流程（auth.ts）；/auth.css、/favicon.svg 給登入頁用，不需要登入
+//   1. /auth/*：Google 登入流程（auth.ts）；登入頁用的樣式、圖示、字型（PUBLIC_FILES）不需要登入
 //   2. 驗證 session cookie（簽章、到期、email 白名單）→ 沒登入：頁面轉到 /auth/login、API 回 401
 //   3. /api/*：會改資料的請求（POST/PUT/DELETE）再檢查 Origin、Sec-Fetch-Site、Content-Type、CSRF token
 //   4. 其他路徑：回傳 public/ 的介面檔案
-//   5. 所有回應加上安全標頭（CSP、禁止被嵌入、不快取…）
+//   5. 所有回應加上安全標頭（CSP、禁止被嵌入、快取規則…）
 import type { Env } from './env';
 import { LOCAL_HOSTS, authenticate, clearSessionCookie, csrfToken, handleAuthRoute, verifyCsrf, type User } from './auth';
 import { Router } from './router';
@@ -41,6 +41,11 @@ router.get('/modules', async ({ env }) =>
 
 for (const m of MODULES) m.routes(router.scope(`/m/${m.id}`));
 
+/** 登入頁（還沒登入）也要能讀的檔案：樣式、圖示、字型，都不含任何資料。只列確切路徑，不用前綴比對 */
+const PUBLIC_FILES = new Set(['/auth.css', '/favicon.svg', '/gen/tokens.css', '/gen/noto-sans-tc.woff2', '/gen/jetbrains-mono.woff2']);
+
+const IMAGE_ORIGINS = MODULES.flatMap((m) => m.imageOrigins ?? []);
+
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /** 防止別的網站偽造請求（CSRF）：來源、瀏覽器標頭、內容格式、token 全部都要對 */
@@ -68,15 +73,14 @@ const handle = async (req: Request, env: Env): Promise<Response> => {
   const authRes = await handleAuthRoute(req, env, url);
   if (authRes) return authRes;
 
-  // 登入頁需要的兩個檔案，不需要登入（不含任何資料）
-  if ((url.pathname === '/auth.css' || url.pathname === '/favicon.svg') && (req.method === 'GET' || req.method === 'HEAD')) {
+  if (PUBLIC_FILES.has(url.pathname) && (req.method === 'GET' || req.method === 'HEAD')) {
     return env.ASSETS.fetch(req);
   }
 
   const user = await authenticate(req, env);
   if (!user) {
     const isApi = url.pathname === '/api' || url.pathname.startsWith('/api/');
-    if (isApi) return json({ error: '登入已過期，請重新整理頁面（沒存的內容先複製起來）。' }, 401);
+    if (isApi) return json({ error: '登入已過期，請重新登入（沒存的內容會幫你留著）。' }, 401);
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Unauthorized', { status: 401 });
     return new Response(null, { status: 302, headers: { location: '/auth/login' } });
   }
@@ -103,6 +107,6 @@ const handle = async (req: Request, env: Env): Promise<Response> => {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const res = await handle(req, env);
-    return withSecurityHeaders(res, new URL(req.url).protocol === 'https:');
+    return withSecurityHeaders(res, new URL(req.url), IMAGE_ORIGINS);
   },
 } satisfies ExportedHandler<Env>;

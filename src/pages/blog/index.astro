@@ -77,6 +77,12 @@ const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
     for (const b of buttons) b.setAttribute('aria-pressed', String((b.dataset.tag ?? '') === active));
     if (empty) empty.hidden = shown > 0;
     if (status) status.textContent = active || query ? `找到 ${shown} 篇` : '';
+    // 篩選條件寫進網址（/blog/?tag=DSU&q=…）：可以分享，從文章返回時也還在
+    const params = new URLSearchParams();
+    if (active) params.set('tag', active);
+    if (query) params.set('q', query);
+    const url = `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`;
+    if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
   };
   for (const b of buttons) {
     b.addEventListener('click', () => {
@@ -89,6 +95,13 @@ const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
     query = search.value.trim();
     apply();
   });
+  // 從網址帶入篩選條件（文章頁的標籤會連到這裡）
+  const fromUrl = new URLSearchParams(location.search);
+  const urlTag = fromUrl.get('tag') ?? '';
+  if (buttons.some((b) => b.dataset.tag === urlTag)) active = urlTag;
+  query = (fromUrl.get('q') ?? '').trim();
+  if (search && query) search.value = query;
+  if (active || query) apply();
 </script>
 
 <style>
@@ -129,6 +142,13 @@ const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
     transition:
       border-color 220ms ease,
       box-shadow 260ms ease;
+  }
+
+  /* iOS 在字小於 16px 的輸入框會自動放大畫面 */
+  @media (pointer: coarse) {
+    .search input {
+      font-size: 1rem;
+    }
   }
 
   .search input::placeholder {
