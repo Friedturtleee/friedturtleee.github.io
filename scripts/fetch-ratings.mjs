@@ -169,6 +169,37 @@ export function transformCodeforcesSolves(res) {
   );
 }
 
+/** 還沒有最後結果的提交：等待或重新評測中，或評測機自己出錯 */
+const UNSETTLED = new Set([undefined, 'TESTING', 'SUBMITTED', 'FAILED', 'CRASHED', 'INPUT_PREPARATION_CRASHED']);
+
+/**
+ * 確定沒有過的提交，記成 "2026-12-22/2303A"（日期/題目）：用來分辨「那天的 AC 後來被 hack 掉」和「只是這次查不到」。
+ * 同一題還有沒出結果的提交時先不算，等結果出來再說
+ */
+function rejectedCodeforces(res) {
+  const subs = (res.result ?? []).filter((s) => s.problem?.contestId).map((s) => ({ ...s, id: `${s.problem.contestId}${s.problem.index}` }));
+  const waiting = new Set(subs.filter((s) => UNSETTLED.has(s.verdict)).map((s) => s.id));
+  return new Set(subs.filter((s) => s.verdict !== 'OK' && !waiting.has(s.id)).map((s) => `${toDay(s.creationTimeSeconds)}/${s.id}`));
+}
+
+/**
+ * 把原本有、這次沒查到的題目放回去。同一天維持原本的順序，資料沒變時結果才會一模一樣
+ * @param {Record<string, any[]>} days
+ * @param {Record<string, any[]>} before
+ * @param {Set<string>} keep  要放回去的題目
+ */
+function restore(days, before, keep) {
+  const out = { ...days };
+  for (const [day, old] of Object.entries(before)) {
+    if (!old.some(([id]) => keep.has(id))) continue;
+    const fresh = new Map((days[day] ?? []).map((s) => [s[0], s]));
+    const list = old.filter(([id]) => fresh.has(id) || keep.has(id)).map((s) => fresh.get(s[0]) ?? s);
+    const placed = new Set(list.map(([id]) => id));
+    out[day] = [...list, ...[...fresh.values()].filter(([id]) => !placed.has(id))];
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 /**
  * AtCoder Problems 的提交紀錄 → 每天解了哪些題，id 例如 "abc489_a"
  * @param {any[]} submissions
@@ -230,9 +261,11 @@ export async function fetchAtCoder(handle, { heuristic = false, ...opts } = {}) 
   return transformAtCoder(handle, history);
 }
 
+/** rejected：確定沒有過的提交（見 rejectedCodeforces） */
 export async function fetchCodeforcesSolves(handle, opts = {}) {
   await sleep(opts.gapMs ?? CF_GAP_MS);
-  return transformCodeforcesSolves(await getJson(`https://codeforces.com/api/user.status?handle=${encodeURIComponent(handle)}`, opts));
+  const res = await getJson(`https://codeforces.com/api/user.status?handle=${encodeURIComponent(handle)}`, opts);
+  return { days: transformCodeforcesSolves(res), rejected: rejectedCodeforces(res) };
 }
 
 /**
@@ -380,10 +413,10 @@ export async function runSolves({
   }
 
   const names = new Map(Object.values(old.atcoder?.days ?? {}).flat().map(([id, name]) => [id, name]));
-  /** @type {[key: string, handle: string | undefined, job: (handle: string) => Promise<object>][]} */
+  /** @type {[key: string, handle: string | undefined, job: (handle: string) => Promise<{ days: object, rejected?: Set<string> }>][]} */
   const tasks = [
     ['codeforces', handles.codeforces, (h) => fetchCodeforcesSolves(h, opts)],
-    ['atcoder', handles.atcoder, (h) => fetchAtCoderSolves(h, names, opts)],
+    ['atcoder', handles.atcoder, async (h) => ({ days: await fetchAtCoderSolves(h, names, opts) })],
   ];
   /** @type {Record<string, any>} */
   const next = {};
@@ -393,11 +426,26 @@ export async function runSolves({
     // 換了帳號就不沿用舊帳號的紀錄
     const before = old[key]?.handle === handle ? old[key] : null;
     try {
-      const days = await job(handle);
-      const count = countSolves(days);
+      let { days, rejected } = await job(handle);
       const had = before ? countSolves(before.days) : 0;
-      // 解題數不會變少；變少代表對方回傳的資料不完整
-      if (count < had) throw new Error(`只拿到 ${count} 題，比原本的 ${had} 題少`);
+      if (rejected && before) {
+        // 原本解過、這次不是 AC 的題目：那天的提交確定沒有過（後來被 hack 或重測失敗）才移除。
+        // 其他的（還在重測、回傳的不完整、gym 被設成不公開）保留原本的紀錄，新解的題目照樣加入
+        const now = new Set(Object.values(days).flat().map(([id]) => id));
+        const lost = Object.entries(before.days).flatMap(([day, list]) => list.filter(([id]) => !now.has(id)).map(([id]) => ({ id, gone: rejected.has(`${day}/${id}`) })));
+        const gone = lost.filter((x) => x.gone).map((x) => x.id);
+        const keep = lost.filter((x) => !x.gone).map((x) => x.id);
+        if (gone.length > 0) log(`  ${key}：${gone.join('、')} 不再是 AC，移除`);
+        if (keep.length > 0) {
+          warn(`⚠ ${key}：有 ${keep.length} 題這次查不到 AC（例如 ${keep[0]}），保留原本的紀錄`);
+          days = restore(days, before.days, new Set(keep));
+        }
+      }
+      const count = countSolves(days);
+      if (!rejected && count < had) {
+        // 沒有判決結果可以比對時只看數量：變少代表資料不完整
+        throw new Error(`只拿到 ${count} 題，比原本的 ${had} 題少`);
+      }
       next[key] = { handle, days };
       log(`✓ ${key} 解題紀錄：${count} 題`);
     } catch (err) {

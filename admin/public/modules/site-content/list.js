@@ -68,7 +68,7 @@ export async function listEditor(page, app, site, col, alive, openKey) {
   const applyFilter = () => {
     let shown = 0;
     for (const r of rows) {
-      const ok = !match || r.open || r.isNew || match(JSON.stringify(Object.values(r.data)).toLowerCase() + metaText(r));
+      const ok = !match || r.open || r.isNew || match(`${JSON.stringify(Object.values(r.data))} ${cellText(r)}`.toLowerCase());
       r.li.hidden = !ok;
       if (ok) shown++;
     }
@@ -76,8 +76,8 @@ export async function listEditor(page, app, site, col, alive, openKey) {
     none.hidden = !match || shown > 0;
     total.textContent = match ? `${shown} / ${rows.length} 筆` : `${rows.length} 筆`;
   };
-  /** 選項欄位存的是代號（national），搜尋要找得到畫面上的字（全國） */
-  const metaText = (r) => rest.map((k) => field(k)?.options?.find((o) => o.value === r.data[k])?.label ?? '').join(' ').toLowerCase();
+  /** 搜尋要找得到畫面上的字：檔案裡是 national、2026-12，畫面上是「全國」、2026/12 */
+  const cellText = (r) => [sortKey, ...rest].flatMap((k) => (k ? cellOf(k, r.data[k]) : [])).join(' ');
   const filter = filterBox(`篩選${col.label}`, (fn, on) => {
     match = on ? fn : null;
     applyFilter();
@@ -97,17 +97,23 @@ export async function listEditor(page, app, site, col, alive, openKey) {
     onSave: async (message) => {
       settle();
       const sent = [...rows]; // 錯誤訊息的「第幾筆」對應送出當下的順序
+      // 先當成存好了，失敗再標回來：這樣存檔途中又改的那幾筆，標記才會留著
+      const edited = new Set(sent.filter((r) => r.edited));
+      for (const r of sent) r.edited = false;
       try {
         const out = await app.api('PUT', api, { sha, items: rows.map((r) => r.data), message });
         sha = out.sha;
-        for (const r of rows) {
+        for (const r of sent) {
           r.isNew = false;
-          r.edited = false;
           r.form?.clearErrors();
           r.refresh();
         }
         return out;
       } catch (err) {
+        for (const r of edited) {
+          r.edited = true;
+          r.refresh(); // 等待時可能重畫過（例如收合），標記要補回來
+        }
         if (err.status !== 400 || !Array.isArray(err.details)) {
           failed(app, err);
           return null;
@@ -213,6 +219,7 @@ export async function listEditor(page, app, site, col, alive, openKey) {
 
   const buildPanel = (r) => {
     const form = fieldsForm({ app, site, col }, col.fields, r.data, (f, { value, changed, committed }) => {
+      if (!rows.includes(r)) return; // 圖片傳完時，這一筆已經被捨棄、刪掉，或換成舊版本了
       if (changed) {
         // 只更新這一個欄位。上傳圖片期間這一筆可能被收合又打開，所以用自己的 form，再同步到目前那份表單
         r.data = { ...r.data, [f.key]: value };

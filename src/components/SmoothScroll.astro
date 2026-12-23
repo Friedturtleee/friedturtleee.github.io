@@ -23,6 +23,9 @@
     let mode: 'follow' | 'tween' = 'follow';
     let tween = { from: 0, to: 0, start: 0, duration: 0 };
 
+    /** 上一次寫進去的捲動位置 */
+    let written = window.scrollY;
+
     const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight;
     const clamp = (v: number) => Math.max(0, Math.min(maxScroll(), v));
     const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -31,6 +34,15 @@
       raf = 0;
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
+
+      // 捲到一半時，別的程式也移動了頁面（/activity/ 在上面插入新的紀錄）：整段跟著平移，不要捲回原本的位置
+      const drift = window.scrollY - written;
+      if (Math.abs(drift) > 2) {
+        current += drift;
+        target += drift;
+        tween.from += drift;
+        tween.to += drift;
+      }
 
       if (mode === 'tween') {
         const t = Math.min(1, (now - tween.start) / tween.duration);
@@ -48,11 +60,15 @@
       }
 
       window.scrollTo(0, current);
+      written = window.scrollY;
       if (animating) raf = requestAnimationFrame(tick);
     }
 
     function run() {
-      if (!animating) last = performance.now();
+      if (!animating) {
+        last = performance.now();
+        written = window.scrollY;
+      }
       animating = true;
       if (!raf) raf = requestAnimationFrame(tick);
     }
@@ -113,6 +129,18 @@
       target = clamp(target);
     });
 
+    /** 剛才用站內連結跳到的段落 */
+    let landed: HTMLElement | null = null;
+    /** 鍵盤焦點也移到跳到的地方，接著按 Tab 才會從那裡開始（瀏覽器原本就會這樣，被 preventDefault 擋掉了） */
+    const land = (el: HTMLElement) => {
+      if (!el.matches('a[href], button, input, select, textarea, [tabindex]')) {
+        el.tabIndex = -1;
+        el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
+      }
+      el.focus({ preventScroll: true });
+      landed = el;
+    };
+
     // 站內連結
     document.addEventListener('click', (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -125,6 +153,7 @@
       e.preventDefault();
       const pad = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
       scrollToY(id === 'top' ? 0 : el.getBoundingClientRect().top + window.scrollY - pad);
+      land(el);
       // 重複點同一個連結不要一直增加「上一頁」的紀錄
       if (location.hash === `#${encodeURIComponent(id)}` || location.hash === `#${id}`) return;
       history.pushState(null, '', `#${id}`);
@@ -133,7 +162,7 @@
     // 鍵盤：只在焦點不在任何元件上時接手（不影響圖表的方向鍵、按鈕的空白鍵）
     window.addEventListener('keydown', (e) => {
       const active = document.activeElement;
-      if (active && active !== document.body && active !== root) return;
+      if (active && active !== document.body && active !== root && active !== landed) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const page = window.innerHeight * 0.85;
       switch (e.key) {

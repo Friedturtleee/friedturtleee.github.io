@@ -8,14 +8,15 @@ document.getElementById('palette-icon').replaceWith(icon('search', 17));
 
 const LIMIT = 40;
 let getStatic = () => [];
-let getContent = async () => [];
+let getContent = async () => ({ items: [], failed: false });
 let entries = [];
 let shown = [];
 let active = 0;
 let opened = 0;
+let failed = false;
 
 /**
- * pages()：馬上就有的項目；content()：要連線才拿得到的項目。
+ * pages()：馬上就有的項目；content()：要連線才拿得到的項目，回傳 { items, failed：有一部分沒讀到 }。
  * 項目：{ group, label, hint, icon, keywords, href 或 run }
  */
 export function initPalette({ pages, content }) {
@@ -28,13 +29,15 @@ export async function openPalette() {
   if (dlg.open || document.querySelector('dialog[open]')) return;
   const seq = ++opened;
   entries = getStatic();
+  failed = false;
   input.value = '';
   render();
   dlg.showModal();
   input.focus();
-  const more = await getContent().catch(() => []);
+  const more = await getContent().catch(() => ({ items: [], failed: true }));
   if (seq !== opened || !dlg.open) return;
-  entries = [...entries, ...more];
+  entries = [...entries, ...more.items];
+  failed = more.failed;
   const keep = shown[active];
   render();
   const i = shown.indexOf(keep);
@@ -79,7 +82,7 @@ function render() {
         }),
       ),
     ),
-    ...(shown.length === 0 ? [h('p', { class: 'palette-empty' }, '找不到符合的項目。')] : []),
+    ...(shown.length === 0 ? [h('p', { class: 'palette-empty' }, failed ? '有些內容載入失敗，請關掉搜尋再打開一次。' : '找不到符合的項目。')] : []),
   );
   select(0);
 }
@@ -105,7 +108,7 @@ function run(e) {
 
 input.addEventListener('input', render);
 input.addEventListener('keydown', (e) => {
-  if (e.isComposing) return;
+  if (e.isComposing || e.keyCode === 229) return; // 注音選字中的 Enter 和方向鍵是給輸入法的（Safari 只看得出 229）
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     if (shown.length) select((active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length);

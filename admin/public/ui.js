@@ -139,8 +139,11 @@ export function announce(text) {
   requestAnimationFrame(() => (el.textContent = text));
 }
 
+let asked = 0;
+
 /** 確認對話框，回傳 Promise<boolean> */
 export function confirmDialog(text, okLabel = '確定') {
+  const id = ++asked;
   const dlg = document.getElementById('dialog');
   document.getElementById('dialog-text').textContent = text;
   document.getElementById('dialog-ok').textContent = okLabel;
@@ -148,7 +151,13 @@ export function confirmDialog(text, okLabel = '確定') {
   dlg.showModal();
   document.getElementById('dialog-cancel').focus();
   return new Promise((resolve) => {
-    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
+    const done = () => {
+      // close 事件會晚一點才到：這時可能已經又問了下一個問題，前一個算取消，後一個繼續等
+      if (id === asked && dlg.open) return;
+      dlg.removeEventListener('close', done);
+      resolve(id === asked && dlg.returnValue === 'ok');
+    };
+    dlg.addEventListener('close', done);
   });
 }
 
@@ -216,25 +225,41 @@ let resolveImage = () => null;
 /** 公式先放原文，由 math.js 畫出來 */
 const math = (tex, display) => h(display ? 'div' : 'span', { class: 'math', dataset: { display: String(display) } }, tex.trim());
 
-/** 「價錢 $5 和 $10」：兩個 $ 中間有中文，是一般文字（公式裡的中文要放在 \\text{…} 裡） */
+/** 「價錢 $5 和 $10」：兩個 $ 中間有中文，是一般文字（公式裡的中文要放在 \\text{…} 裡）。網站（integrations/math.mjs）和存檔檢查（images.ts）用同一套規則 */
 const isMath = (tex) => !/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/.test(tex.replace(/\\(?:text|mathrm|textbf|operatorname)\s*\{[^{}]*\}/g, ''));
+
+/** 網站建置時會解開網址裡的 %xx，解不開就整個失敗 */
+const canDecode = (url) => {
+  try {
+    decodeURI(url);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 function inline(src, parent) {
   let last = 0;
-  for (const m of src.matchAll(INLINE_RE)) {
-    if (m.index > last) parent.append(src.slice(last, m.index));
+  const re = new RegExp(INLINE_RE);
+  for (let m = re.exec(src); m; m = re.exec(src)) {
     const g = m.groups;
+    if (g.tex !== undefined && !isMath(g.tex)) {
+      re.lastIndex = m.index + g.dollar.length; // 只有 $ 是文字，後面的粗體、連結、真正的公式照常解析
+      continue;
+    }
+    if (m.index > last) parent.append(src.slice(last, m.index));
     if (g.esc !== undefined) parent.append(g.esc);
-    else if (g.tex !== undefined) {
-      if (isMath(g.tex)) parent.append(math(g.tex, false));
-      else parent.append(m[0]);
-    } else if (g.tick !== undefined) parent.append(h('code', {}, g.code.replace(/^ ([\s\S]*) $/, '$1')));
+    else if (g.tex !== undefined) parent.append(math(g.tex, false));
+    else if (g.tick !== undefined) parent.append(h('code', {}, g.code.replace(/^ ([\s\S]*) $/, '$1')));
     else if (g.label !== undefined) {
       if (g.img) {
         const href = safeHref(g.href);
         const shown = href && resolveImage(href);
         const text = `圖片：${g.label || g.href}`;
-        parent.append(shown ? h('img', { src: shown, alt: g.label, loading: 'lazy' }) : href ? h('a', { class: 'md-img', href, target: '_blank', rel: 'noopener noreferrer' }, text) : h('span', { class: 'md-img' }, text));
+        // 相對路徑的圖片存檔時會被擋下來（src/modules/site-content/images.ts），預覽先標出來
+        const wrong = href && (!/^(?:\/|https?:)/i.test(href) ? '圖片要用 / 開頭的路徑或完整網址' : !canDecode(href) ? '網址裡的 % 寫法不對，單獨的 % 要寫成 %25' : '');
+        if (wrong) parent.append(h('span', { class: 'md-badlink', title: wrong }, text));
+        else parent.append(shown ? h('img', { src: shown, alt: g.label, loading: 'lazy' }) : href ? h('a', { class: 'md-img', href, target: '_blank', rel: 'noopener noreferrer' }, text) : h('span', { class: 'md-img' }, text));
       } else {
         const href = safeHref(g.href);
         const a = href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer' }) : h('span', { class: 'md-badlink', title: '不支援的連結' });

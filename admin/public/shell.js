@@ -106,11 +106,15 @@ function activeHref() {
   return best;
 }
 
-function moveMarker() {
-  const it = items.get(activeHref());
-  // 收合起來的項目：標記停在看得到的上一層
-  let a = it?.a;
+/** 目前的項目；收合起來的話，是看得到的上一層 */
+function visibleActive() {
+  let a = items.get(activeHref())?.a;
   while (a && !a.offsetParent) a = a.closest('ul')?.parentElement?.querySelector(':scope > .nav-item');
+  return a;
+}
+
+function moveMarker() {
+  const a = visibleActive();
   if (!a) return void (marker.style.opacity = '0');
   const top = a.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
   marker.style.opacity = '1';
@@ -165,13 +169,20 @@ function setDrawer(open, focus = true) {
   shell.inert = drawer;
   if (drawer) {
     moveMarker();
-    (nav.querySelector('[aria-current]') ?? nav.querySelector('a'))?.focus({ preventScroll: true });
+    (visibleActive() ?? nav.querySelector('a'))?.focus({ preventScroll: true });
   } else if (focus && narrow.matches) menuBtn.focus({ preventScroll: true });
 }
 menuBtn.addEventListener('click', () => setDrawer(true));
 $('scrim').addEventListener('click', () => setDrawer(false));
-side.addEventListener('click', (e) => e.target.closest('a') && drawer && setDrawer(false, false));
-document.addEventListener('keydown', (e) => e.key === 'Escape' && drawer && setDrawer(false));
+side.addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (!a || !drawer) return;
+  setDrawer(false, false);
+  // 換頁時 app.js 會把焦點移到內容；點的就是目前這一頁時不會換頁，自己移
+  if (a.getAttribute('href') === (location.hash || '#/')) $('main').focus({ preventScroll: true });
+});
+// 選單上面還開著搜尋或確認框時，Esc 只關那一層
+document.addEventListener('keydown', (e) => e.key === 'Escape' && drawer && !document.querySelector('dialog[open]') && setDrawer(false));
 narrow.addEventListener('change', () => setDrawer(false, false));
 setDrawer(false, false);
 export const closeDrawer = () => drawer && setDrawer(false, false);

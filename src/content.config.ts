@@ -8,7 +8,8 @@ const blog = defineCollection({
   schema: z.object({
     title: z.string(),
     /** 發布日期，例如 2026-12-21 */
-    date: z.coerce.date(),
+    // 空白和數字（例如只寫 2026）會被轉成 1970 年，先擋下來讓建置失敗
+    date: z.preprocess((v) => (typeof v === 'string' || v instanceof Date ? v : undefined), z.coerce.date('要寫日期，例如 2026-12-21')),
     /** 之後有大幅修改時的日期，可以不寫；空白也當成沒填 */
     updated: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.date().optional()),
     /** 列表上顯示的一兩句摘要 */

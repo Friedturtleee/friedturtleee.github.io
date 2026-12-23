@@ -68,7 +68,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       </div>
       <p class="visually-hidden" role="status" data-status></p>
       <ol class="feed" data-feed></ol>
-      <p class="nothing" data-nothing hidden aria-label="沒有符合的紀錄"><Icon name="search" size={28} /></p>
+      <p class="nothing" data-nothing hidden><Icon name="search" size={28} /><span class="visually-hidden">沒有符合的紀錄</span></p>
       <div data-more aria-hidden="true"></div>
     </section>
   </main>
@@ -95,22 +95,31 @@ const data = { handles: profile.handles, solves: solvesData, contests };
   let contests: Contest[] = initial.contests;
 
   // ---- 目前的篩選條件；寫進網址，可以分享、返回時也還在 ----
-  const params = new URLSearchParams(location.search);
+  const readUrl = () => {
+    const params = new URLSearchParams(location.search);
+    return {
+      platform: ['codeforces', 'atcoder'].includes(params.get('p') ?? '') ? params.get('p')! : '',
+      kind: ['solve', 'contest'].includes(params.get('t') ?? '') ? params.get('t')! : '',
+      query: params.get('q') ?? '',
+      day: /^\d{4}-\d{2}-\d{2}$/.test(params.get('d') ?? '') ? params.get('d') : null,
+    };
+  };
   const state = {
-    platform: ['codeforces', 'atcoder'].includes(params.get('p') ?? '') ? params.get('p')! : '',
-    kind: ['solve', 'contest'].includes(params.get('t') ?? '') ? params.get('t')! : '',
-    query: params.get('q') ?? '',
-    day: /^\d{4}-\d{2}-\d{2}$/.test(params.get('d') ?? '') ? params.get('d') : null,
+    ...readUrl(),
     /** 熱力圖往前移了幾個半年 */
     shift: 0,
   };
-  const saveUrl = () => {
+  const toQuery = () => {
     const p = new URLSearchParams();
     if (state.day) p.set('d', state.day);
     if (state.platform) p.set('p', state.platform);
     if (state.kind) p.set('t', state.kind);
     if (state.query) p.set('q', state.query);
-    history.replaceState(history.state, '', `${location.pathname}${p.size ? `?${p}` : ''}`);
+    return p.toString();
+  };
+  const saveUrl = () => {
+    const query = toQuery();
+    history.replaceState(history.state, '', `${location.pathname}${query && `?${query}`}${location.hash}`);
   };
 
   const today = () => taipeiDay(new Date());
@@ -189,7 +198,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       return contestRow(c, mine);
     });
     rows.push(...ss.filter((s) => !nested.has(s)).map(solveRow));
-    return h('li', { class: 'day', style: `--i:${i}` }, h('time', { class: 'date mono', datetime: day }, showDay(day)), h('ul', {}, ...rows));
+    return h('li', { class: 'day', style: `--i:${i}`, 'data-day': day }, h('time', { class: 'date mono', datetime: day }, showDay(day)), h('ul', {}, ...rows));
   };
 
   // ---- 篩選 ----
@@ -226,6 +235,42 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     if (queue.length > 0) io.observe(more);
   };
 
+  /** 抓到新紀錄時：只換有變的那幾天，看到一半的位置和鍵盤焦點才會留在原地 */
+  const patchFeed = (days: Day[]) => {
+    const shown = new Map(Array.from(feed.querySelectorAll<HTMLElement>(':scope > .day'), (li) => [li.dataset.day!, li]));
+    const oldest = [...shown.keys()].at(-1) ?? '';
+    const count = Math.max(PAGE, days.filter((d) => d.day >= oldest).length);
+    const wanted = days.slice(0, count);
+    queue = days.slice(count);
+    // 清單開頭已經捲到畫面上面：記住正在看哪一天，換完再移回來。
+    // 瀏覽器自己的 scroll anchoring 不一定會動作（Safari 沒有），先關掉，才不會移兩次
+    const root = document.documentElement;
+    const mark = feed.getBoundingClientRect().top < 0 ? [...shown.values()].find((li) => li.getBoundingClientRect().bottom > 0) : undefined;
+    const markDay = mark?.dataset.day;
+    const before = mark?.offsetTop ?? 0; // 不用畫面上的位置：剛出現的那幾天還在做進場動畫
+    if (mark) root.style.overflowAnchor = 'none';
+
+    const keep = new Set(wanted.map((d) => d.day));
+    for (const [day, li] of shown) if (!keep.has(day)) li.remove();
+    let next = feed.firstElementChild;
+    for (const d of wanted) {
+      const fresh = dayItem(d, 0);
+      const old = shown.get(d.day);
+      if (!old) feed.insertBefore(fresh, next);
+      else {
+        next = old.nextElementSibling;
+        if (old.innerHTML === fresh.innerHTML) continue;
+        const href = old.contains(document.activeElement) ? document.activeElement!.getAttribute('href') : null;
+        old.replaceWith(fresh);
+        if (href) Array.from(fresh.querySelectorAll('a')).find((a) => a.getAttribute('href') === href)?.focus({ preventScroll: true });
+      }
+    }
+    if (!markDay) return;
+    const after = feed.querySelector<HTMLElement>(`[data-day="${markDay}"]`)?.offsetTop ?? before;
+    window.scrollBy({ top: after - before, behavior: 'instant' });
+    setTimeout(() => (root.style.overflowAnchor = ''), 200);
+  };
+
   const heat = setupHeatmap($('[data-heatmap]'), (day) => {
     state.day = state.day === day ? null : day;
     render();
@@ -243,7 +288,8 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     if (!waiting) el.textContent = String(n);
   };
 
-  const render = () => {
+  /** live：只是抓到新紀錄，篩選條件沒有變 */
+  const render = ({ live = false } = {}) => {
     const { contests: cs, solves: ss } = filtered();
     const now = today();
 
@@ -269,11 +315,19 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     const inRange = (x: { day: string }) => (state.day ? x.day === state.day : x.day <= end);
     cs.filter(inRange).forEach((c) => at(c.day).contests.push(c));
     ss.filter(inRange).forEach((s) => at(s.day).solves.push(s));
-    queue = [...days.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
-    nothing.hidden = queue.length > 0;
+    const list = [...days.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
+    nothing.hidden = list.length > 0;
+    feed.hidden = list.length === 0;
     $('[data-status]').textContent = `${days.size} 天`;
-    feed.replaceChildren();
-    refill();
+    if (live) {
+      patchFeed(list);
+      io.unobserve(more);
+      if (queue.length > 0) io.observe(more);
+    } else {
+      queue = list;
+      feed.replaceChildren();
+      refill();
+    }
 
     document.querySelectorAll<HTMLElement>('[data-platform]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.platform === state.platform)));
     document.querySelectorAll<HTMLElement>('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === state.kind)));
@@ -303,10 +357,11 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       render();
     }),
   );
-  chip.addEventListener('click', () => {
+  chip.addEventListener('click', (e) => {
     state.day = null;
     render();
-    search.focus({ preventScroll: true });
+    // 這個按鈕會消失，焦點要有地方去。用手指或滑鼠點的（detail 是 1）不能放在搜尋框，手機會跳出鍵盤
+    (e.detail === 0 ? search : $(`[data-platform="${state.platform}"]`)).focus({ preventScroll: true });
   });
   search.value = state.query;
   const onSearch = () => {
@@ -317,18 +372,33 @@ const data = { handles: profile.handles, solves: solvesData, contests };
   search.addEventListener('input', (e) => (e as InputEvent).isComposing || onSearch());
   search.addEventListener('compositionend', onSearch);
 
-  // 從首頁點某一天過來：熱力圖要移到看得到那一天的範圍
-  while (state.day && state.day < gridStart(addDays(today(), state.shift * HALF_YEAR)) && state.shift > -40) state.shift--;
+  /** 從首頁點某一天過來、或按上一頁：熱力圖要移到看得到那一天的範圍 */
+  const showDayRange = () => {
+    if (!state.day) return;
+    const end = () => addDays(today(), state.shift * HALF_YEAR);
+    while (state.shift < 0 && state.day > end()) state.shift++;
+    while (state.shift > -40 && state.day < gridStart(end())) state.shift--;
+  };
+  showDayRange();
   findFirstTimes();
   render();
+
+  // 「回到頂端」會多一筆瀏覽紀錄，之後按上一頁時網址裡的條件可能和畫面不同
+  window.addEventListener('popstate', () => {
+    if (new URLSearchParams(location.search).toString() === toQuery()) return;
+    Object.assign(state, readUrl());
+    search.value = state.query;
+    showDayRange();
+    render();
+  });
 
   // ---- 最新紀錄 ----
   const dot = $('[data-live]');
   const lastAtCoder = solves.filter((s) => s.platform === 'atcoder').reduce((m, s) => (s.day > m ? s.day : m), '2010-01-01');
   fetchLive(initial.handles, lastAtCoder).then((live) => {
-    dot.dataset.live = live ? 'on' : 'off';
+    dot.dataset.live = live?.complete ? 'on' : 'off'; // 有一個平台沒抓到，就不能說是最新的
+    dot.title = live?.complete ? '已更新到最新' : '';
     if (!live) return;
-    dot.title = '已更新到最新';
     const known = new Set(solves.map((s) => `${s.platform}/${s.id}`));
     const rated = new Set(contests.map((c) => `${c.platform}/${c.id}`));
     const newSolves = live.solves.filter((s) => !known.has(`${s.platform}/${s.id}`));
@@ -337,7 +407,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     solves = [...solves, ...newSolves];
     contests = placeContests([...contests, ...newContests], solves);
     findFirstTimes();
-    render();
+    render({ live: true });
   });
 </script>
 
@@ -463,6 +533,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
   }
 
   .nothing {
+    min-height: 40vh;
     margin-top: var(--s-7);
     color: var(--c-line-strong);
   }
@@ -474,6 +545,10 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     /* 換篩選條件時清單會先變短，留點高度頁面才不會跳動 */
     min-height: 40vh;
     align-content: start;
+  }
+
+  .feed[hidden] {
+    display: none;
   }
 
   .feed :global(.day) {

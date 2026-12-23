@@ -105,13 +105,15 @@ const readingMinutes = (md) => {
 
 /** setTitle(文字)：更新頂列顯示的文章標題 */
 export async function postEditor(page, app, site, col, slugParam, alive, setTitle) {
-  const isNew = slugParam === 'new';
+  // 新文章建立成功後會在同一個畫面變成「編輯那篇文章」，所以這兩個會變（見 becomeExisting）
+  let isNew = slugParam === 'new';
+  let postSlug = isNew ? '' : slugParam;
   const api = collectionApi(site, col);
   let sha = null;
   let data = {};
   let body = '';
   if (!isNew) {
-    ({ sha, data, body } = await app.api('GET', `${api}/entries/${encodeURIComponent(slugParam)}`));
+    ({ sha, data, body } = await app.api('GET', `${api}/entries/${encodeURIComponent(postSlug)}`));
     if (!alive()) return;
   } else {
     for (const f of col.fields) if (f.default !== undefined) data[f.key] = f.default;
@@ -119,7 +121,7 @@ export async function postEditor(page, app, site, col, slugParam, alive, setTitl
   }
   const original = { data, body };
 
-  const titleOf = (d) => String(d[col.titleField] ?? '').trim() || (isNew ? 'New post' : slugParam);
+  const titleOf = (d) => String(d[col.titleField] ?? '').trim() || (isNew ? 'New post' : postSlug);
   const syncTitle = (d) => page.isConnected && setTitle(titleOf(d));
   syncTitle(data);
 
@@ -135,7 +137,7 @@ export async function postEditor(page, app, site, col, slugParam, alive, setTitl
     class: 'input mono',
     id: 'post-slug',
     type: 'text',
-    value: isNew ? '' : slugParam,
+    value: postSlug,
     readonly: !isNew,
     placeholder: 'my-first-post',
     spellcheck: 'false',
@@ -144,12 +146,14 @@ export async function postEditor(page, app, site, col, slugParam, alive, setTitl
   });
   const slugErr = h('p', { class: 'field-error', id: 'post-slug-err' });
   const slugPath = (s) => (col.publicUrl ? new URL(col.publicUrl.replace('{slug}', 'SLUG')).pathname.replace('SLUG', s) : `${col.source}${s}.md`);
+  const slugReq = h('span', { class: 'req', 'aria-hidden': 'true' }, ' *');
+  const slugHelp = h('p', { class: 'field-help', id: 'post-slug-help' }, isNew ? `網址會是 ${slugPath('檔名')}，建立後不能改` : '建立後不能改');
   const slugField = h(
     'div',
     { class: 'field' },
-    h('div', { class: 'field-head' }, h('label', { class: 'field-label', for: 'post-slug' }, '檔名（網址）', isNew && h('span', { class: 'req', 'aria-hidden': 'true' }, ' *'))),
+    h('div', { class: 'field-head' }, h('label', { class: 'field-label', for: 'post-slug' }, '檔名（網址）', isNew && slugReq)),
     slugInput,
-    h('p', { class: 'field-help', id: 'post-slug-help' }, isNew ? `網址會是 ${slugPath('檔名')}，建立後不能改` : '建立後不能改'),
+    slugHelp,
     slugErr,
   );
 
@@ -170,13 +174,13 @@ export async function postEditor(page, app, site, col, slugParam, alive, setTitl
   };
 
   const snapshot = () => ({ sha, slug: slugInput.value, data: values(), body: bodyInput.value });
-  const draft = draftStore(`${site.id}/${col.id}/${isNew ? 'new' : slugParam}`);
+  let draft = draftStore(`${site.id}/${col.id}/${isNew ? 'new' : postSlug}`);
   const bar = saveBar(app, site, {
     label: isNew ? '建立文章' : '儲存',
     draft,
     snapshot,
     reload: () => {
-      draft.clear();
+      if (!offering) draft.clear(); // 還沒回答要不要接回來的草稿不能刪，重新載入後再問一次
       app.setDirty(false);
       app.navigate(location.hash);
       return true;
@@ -193,19 +197,69 @@ export async function postEditor(page, app, site, col, slugParam, alive, setTitl
         app.toast('有欄位需要修正。', 'error');
         return null;
       }
+      slugInput.readOnly = true; // 建立途中不能改檔名，不然和 GitHub 上的檔案對不起來
+      const sent = { data: values(), body: bodyInput.value };
       try {
-        const res = await app.api('PUT', `${api}/entries/${encodeURIComponent(slug)}`, { sha, data: values(), body: bodyInput.value, message });
+        const res = await app.api('PUT', `${api}/entries/${encodeURIComponent(slug)}`, { sha, ...sent, message });
         sha = res.sha;
+        created = sent;
         return res;
       } catch (err) {
+        slugInput.readOnly = !isNew;
         failed(app, err, form);
         return null;
       }
     },
-    onSaved: () => {
-      if (isNew) app.navigate(`${BASE}/${site.id}/${col.id}/${encodeURIComponent(slugInput.value.trim())}`);
-    },
+    onSaved: () => isNew && becomeExisting(created),
   });
+  /** 建立文章時送出的內容 */
+  let created = null;
+  /** 正在問要不要接回同名文章以前的草稿（見 becomeExisting） */
+  let offering = false;
+
+  /**
+   * 新文章建立好了：同一個畫面接著編輯那篇文章，不重新載入。
+   * 重新載入會打斷正在打的字；存檔途中打的字也會被當成「還沒儲存就要離開」而丟掉
+   */
+  const becomeExisting = (sent) => {
+    draft.clear(); // 「新文章」的草稿用不到了
+    isNew = false;
+    postSlug = slugInput.value.trim();
+    slugInput.value = postSlug;
+    slugReq.remove();
+    slugHelp.textContent = '建立後不能改';
+    draft = draftStore(`${site.id}/${col.id}/${postSlug}`);
+    const keep = () => {
+      offering = false;
+      if (app.dirty) draft.write(snapshot);
+      else draft.clear();
+      bar.rebind({ label: '儲存', draft });
+    };
+    // 同名的文章以前留下來、還沒儲存的內容（例如檔案後來在別處刪掉了）：先問要不要接回來，選之前不寫也不刪
+    const left = draft.load();
+    const offer = left && (left.body !== sent.body || JSON.stringify(left.data) !== JSON.stringify(sent.data));
+    offering = Boolean(offer);
+    if (offer) bar.rebind({ label: '儲存', draft: null });
+    else keep();
+    app.replaceHash(`${BASE}/${site.id}/${col.id}/${encodeURIComponent(postSlug)}`);
+    headBox.querySelector('.page-title').textContent = 'Edit post';
+    existingHead();
+    if (offer) {
+      const notice = offerDraft(left, true, {
+        onRestore: () => {
+          offering = false;
+          bar.rebind({ label: '儲存', draft });
+          setAll(left);
+        },
+        onDrop: keep,
+      });
+      // 剛按完儲存，人可能在頁面下方：編輯區會變灰，要看得到為什麼。
+      // 焦點放在說明上、不能放在按鈕上：可能還在打字，下一個空白或 Enter 會直接按下去
+      notice.scrollIntoView({ block: 'center' });
+      notice.focus({ preventScroll: true });
+    }
+    syncTitle(values());
+  };
 
   const setForm = (d) => {
     edits = {};
@@ -234,11 +288,17 @@ export async function postEditor(page, app, site, col, slugParam, alive, setTitl
 
   const tools = markdownTools(bodyInput);
 
-  /** 在內文的游標處插入文字。焦點在內文時用 insertText 指令，Ctrl+Z 才能復原 */
+  /**
+   * 在內文的游標處插入文字。焦點在內文時用 insertText 指令，Ctrl+Z 才能復原。
+   * 有選取文字時插在選取範圍的後面，不能取代掉：圖片上傳要幾秒，使用者可能剛好選了一段要複製
+   */
   const insert = (text) => {
+    const at = bodyInput.selectionEnd;
+    const focused = document.activeElement === bodyInput;
+    if (focused) bodyInput.setSelectionRange(at, at);
     // insertText 會插在「目前焦點」的欄位，所以焦點一定要在內文才能用
-    if (document.activeElement !== bodyInput || !document.execCommand('insertText', false, text)) {
-      bodyInput.setRangeText(text, bodyInput.selectionStart, bodyInput.selectionEnd, 'end');
+    if (!focused || !document.execCommand('insertText', false, text)) {
+      bodyInput.setRangeText(text, at, at, 'end');
       bodyInput.dispatchEvent(new Event('input'));
     }
   };
@@ -310,14 +370,20 @@ export async function postEditor(page, app, site, col, slugParam, alive, setTitl
   };
 
   const del = async () => {
-    if (!(await app.confirm(`確定要刪除「${titleOf(data)}」？檔案會直接從 GitHub 刪除，之後只能從 git 紀錄找回。`, '刪除'))) return;
+    if (!(await app.confirm(`確定要刪除「${titleOf(values())}」？檔案會直接從 GitHub 刪除，之後只能從 git 紀錄找回。`, '刪除'))) return;
     try {
-      const { commit } = await app.api('DELETE', `${api}/entries/${encodeURIComponent(slugParam)}`, { sha, message: bar.message });
+      const { commit } = await app.api('DELETE', `${api}/entries/${encodeURIComponent(postSlug)}`, { sha, message: bar.message });
       draft.clear();
-      app.setDirty(false);
       app.toast('已刪除。', 'ok');
       startDeployWatch(app, site, commit);
-      app.navigate(`${BASE}/${site.id}/${col.id}`);
+      const list = `${BASE}/${site.id}/${col.id}`;
+      // 等待途中已經換到別頁：只告知結果，不要動到那一頁沒存的變更，也不要把人帶走
+      if (!page.isConnected) {
+        if (location.hash === list && !app.dirty) app.navigate(list); // 剛好在文章清單：重新整理，剛刪的那篇才會消失
+        return;
+      }
+      app.setDirty(false);
+      app.navigate(list);
     } catch (err) {
       failed(app, err);
     }
@@ -339,12 +405,14 @@ export async function postEditor(page, app, site, col, slugParam, alive, setTitl
   if (saved && !differs) draft.clear();
 
   const headBox = page.querySelector('.page-head');
-  if (!isNew) {
+  /** 已經存在的文章才有的：在網站上看、刪除、部署狀態、歷史版本 */
+  const existingHead = () => {
     headBox.querySelector('.actions').replaceChildren(
-      ...[col.publicUrl && data.draft !== true && ext(col.publicUrl.replace('{slug}', slugParam), '在網站上看', 'btn'), h('button', { class: 'btn is-danger', type: 'button', onclick: del }, icon('trash'), '刪除')].filter(Boolean),
+      ...[col.publicUrl && values().draft !== true && ext(col.publicUrl.replace('{slug}', postSlug), '在網站上看', 'btn'), h('button', { class: 'btn is-danger', type: 'button', onclick: del }, icon('trash'), '刪除')].filter(Boolean),
     );
-    headBox.append(...metaRow(app, site, { source: `${col.source}${slugParam}.md`, historyPath: `${api}/entries/${encodeURIComponent(slugParam)}/history`, onLoad: setAll }));
-  }
+    headBox.append(...metaRow(app, site, { source: `${col.source}${postSlug}.md`, historyPath: `${api}/entries/${encodeURIComponent(postSlug)}/history`, onLoad: setAll }));
+  };
+  if (!isNew) existingHead();
   const layout = h(
     'div',
     { class: 'post-layout' },
@@ -360,11 +428,14 @@ export async function postEditor(page, app, site, col, slugParam, alive, setTitl
     ),
   );
   page.replaceChildren(headBox, layout);
-  if (differs) {
-    const head = page.querySelector('.page-head');
-    const lock = [layout, head.querySelector('.page-meta')].filter(Boolean);
-    head.after(draftNotice(app, saved, saved.sha !== sha, { lock, onRestore: () => setAll(saved), onDrop: draft.clear }));
-  }
+  /** 問要不要接回沒存完的內容，選之前編輯區是鎖住的 */
+  const offerDraft = (saved, stale, actions) => {
+    const lock = [layout, headBox.querySelector('.page-meta')].filter(Boolean);
+    const notice = draftNotice(app, saved, stale, { lock, ...actions });
+    headBox.after(notice);
+    return notice;
+  };
+  if (differs) offerDraft(saved, saved.sha !== sha, { onRestore: () => setAll(saved), onDrop: draft.clear });
   syncStats();
   const mode = readMode();
   setMode(mode in modes && (mode !== 'split' || innerWidth > 900) ? mode : 'edit');

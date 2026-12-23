@@ -8,6 +8,7 @@ import type { Collection, MarkdownFolderCollection, SiteConfig } from './schema'
 import { SLUG, validateRecord, type FieldError } from './validate';
 import { readList, writeList, readObject, writeObject, readMarkdown, writeMarkdown, sortByDate } from './yamlio';
 import { MAX_UPLOAD_BODY, checkImage } from './uploads';
+import { brokenImages, type BrokenImage } from './images';
 
 const MAX_POSTS_FALLBACK = 40; // GraphQL 不能用時改成一篇一篇讀；免費方案每個請求最多 50 個子請求
 
@@ -41,11 +42,32 @@ const getCommit = (ctx: Ctx): string => {
 
 const HISTORY_LIMIT = 20;
 
-/** commit 訊息：一律以「admin:」開頭，使用者輸入的只取一行 */
+/** 訊息裡有這些字，GitHub 就不會執行 push 的 workflow（不分大小寫都換掉比較保險） */
+const SKIP_CI = /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/gi;
+
+/**
+ * commit 訊息：一律以「admin:」開頭，使用者輸入的只取一行。
+ * 文章標題或輸入的說明裡剛好有 [skip ci] 時換成全形括號，不然存檔後網站不會更新（只有上傳圖片是故意不部署的）
+ */
 const commitMessage = (given: unknown, fallback: string): string => {
   const s = typeof given === 'string' ? given.replace(/[\r\n]+/g, ' ').trim().slice(0, 120) : '';
-  return `admin: ${s || fallback}`;
+  return `admin: ${(s || fallback).replace(SKIP_CI, '［$1］')}`;
 };
+
+/** 自動更新 rating 的 commit 每 6 小時一筆，不是使用者改的，不列在「最近的修改」 */
+const recentEdits = async (gh: GitHub, site: SiteConfig) => {
+  const list = async (n: number) => (await gh.listCommits(site.repo, n)).filter((c) => !c.title.startsWith('chore: update ratings')).slice(0, 10);
+  const recent = await list(30);
+  // 一陣子沒改內容時，最近 30 筆可能都是自動更新，再往前多看一些
+  return recent.length > 0 ? recent : list(100);
+};
+
+const badImage = ({ url, reason }: BrokenImage, count: number) =>
+  `內文的圖片網址「${url.slice(0, 100)}」${count > 1 ? `等 ${count} 個` : ''}${
+    reason === 'percent'
+      ? '裡的 % 寫法不對，存檔後網站會無法更新。單獨的 % 要寫成 %25，或把圖片存下來再按「插入圖片」上傳。'
+      : '不能用，存檔後網站會無法更新。站內圖片要用 / 開頭的路徑（或按「插入圖片」上傳），其他網站的圖片要用完整網址。'
+  }`;
 
 const failIfErrors = (errors: FieldError[]) => {
   if (errors.length > 0) throw new HttpError(400, '有欄位需要修正。', errors);
@@ -194,11 +216,9 @@ export const siteContent: AdminModule = {
       const gh = GitHub.fromEnv(ctx.env);
       const [collections, commits] = await Promise.all([
         Promise.all(site.collections.map(async (c) => ({ id: c.id, ...(await summarize(gh, site, c)) }))),
-        gh.listCommits(site.repo, 30),
+        recentEdits(gh, site),
       ]);
-      // 自動更新 rating 的 commit 每 6 小時一筆，不是使用者改的，不列出來
-      const recent = commits.filter((c) => !c.title.startsWith('chore: update ratings')).slice(0, 10);
-      return json({ collections, commits: recent });
+      return json({ collections, commits });
     });
 
     // ---- 歷史版本：列出改過這個檔案的 commit、讀某一版的內容（只讀；復原＝載入舊內容後再正常存檔） ----
@@ -296,6 +316,8 @@ export const siteContent: AdminModule = {
       if (typeof req.body !== 'string' || req.body.length > 500_000) throw new HttpError(400, '內文格式錯誤或太長。');
       const r = validateRecord(col.fields, req.data, 'data', 'item');
       failIfErrors(r.errors);
+      const images = brokenImages(req.body);
+      if (images.length > 0) throw new HttpError(400, badImage(images[0], images.length));
       const sha = typeof req.sha === 'string' && /^[0-9a-f]{40}$/.test(req.sha) ? req.sha : undefined;
 
       const gh = GitHub.fromEnv(ctx.env);
@@ -304,7 +326,7 @@ export const siteContent: AdminModule = {
       if (sha && !current) throw new HttpError(404, '這篇文章已經被刪除了。');
       if (sha && current && current.sha !== sha) throw new HttpError(409, '這篇文章在你編輯時被別處改過了，請重新載入後再修改。');
 
-      const text = writeMarkdown(r.value, req.body);
+      const text = writeMarkdown(r.value, req.body, col.fields);
       if (current && current.text === text) return json({ sha: current.sha, unchanged: true });
       const title = String(r.value[col.titleField] ?? slug);
       const res = await gh.putFile(site.repo, path, text, commitMessage(req.message, `${sha ? '更新' : '新增'}文章「${title}」`), current?.sha);

@@ -24,7 +24,9 @@ export function postUrl(p: Post): string {
 /** Markdown → 純文字（搜尋用，不求完整）：拿掉程式碼區塊、連結網址、標記符號 */
 export function plainText(body: string | undefined): string {
   return (body ?? '')
-    .replace(/(```|~~~)[\s\S]*?\1/g, ' ')
+    // 註解不會出現在網頁上，也不能出現在 search.json。和程式碼一起由左到右找，才不會互相切斷；
+    // 行內程式碼留著（文章可能在介紹 `<!--`）；沒有結尾的註解只有寫在行首才算，會一直到文章結束
+    .replace(/(```|~~~)[\s\S]*?\1|(`+[^`\n]+`+)|<!--[\s\S]*?-->|(?<=^|\n) {0,3}<!--[\s\S]*$/g, (_, fence, code) => code ?? ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^[ \t]*(?:#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '')

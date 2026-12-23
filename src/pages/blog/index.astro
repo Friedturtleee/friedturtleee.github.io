@@ -61,6 +61,12 @@ const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
   const empty = document.querySelector<HTMLElement>('[data-filter-empty]');
   let active = '';
   let query = '';
+  const toQuery = () => {
+    const params = new URLSearchParams();
+    if (active) params.set('tag', active);
+    if (query) params.set('q', query);
+    return params.toString();
+  };
   // 標籤和搜尋同時成立才顯示
   const apply = () => {
     let shown = 0;
@@ -78,10 +84,8 @@ const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
     if (empty) empty.hidden = shown > 0;
     if (status) status.textContent = active || query ? `找到 ${shown} 篇` : '';
     // 篩選條件寫進網址（/blog/?tag=DSU&q=…）：可以分享，從文章返回時也還在
-    const params = new URLSearchParams();
-    if (active) params.set('tag', active);
-    if (query) params.set('q', query);
-    const url = `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`;
+    const params = toQuery();
+    const url = `${location.pathname}${params && `?${params}`}${location.hash}`;
     if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
   };
   for (const b of buttons) {
@@ -91,17 +95,29 @@ const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
       apply();
     });
   }
-  search?.addEventListener('input', () => {
-    query = search.value.trim();
+  const onSearch = () => {
+    query = search!.value.trim();
+    apply();
+  };
+  // 注音還在選字時先不搜尋，選好才搜
+  search?.addEventListener('input', (e) => (e as InputEvent).isComposing || onSearch());
+  search?.addEventListener('compositionend', onSearch);
+  // 從網址帶入篩選條件（文章頁的標籤會連到這裡）
+  const readUrl = () => {
+    const params = new URLSearchParams(location.search);
+    const tag = params.get('tag') ?? '';
+    active = buttons.some((b) => b.dataset.tag === tag) ? tag : '';
+    query = (params.get('q') ?? '').trim();
+    if (search) search.value = query;
+  };
+  readUrl();
+  if (active || query) apply();
+  // 「回到頂端」會多一筆瀏覽紀錄，之後按上一頁時網址裡的條件可能和畫面不同
+  window.addEventListener('popstate', () => {
+    if (new URLSearchParams(location.search).toString() === toQuery()) return;
+    readUrl();
     apply();
   });
-  // 從網址帶入篩選條件（文章頁的標籤會連到這裡）
-  const fromUrl = new URLSearchParams(location.search);
-  const urlTag = fromUrl.get('tag') ?? '';
-  if (buttons.some((b) => b.dataset.tag === urlTag)) active = urlTag;
-  query = (fromUrl.get('q') ?? '').trim();
-  if (search && query) search.value = query;
-  if (active || query) apply();
 </script>
 
 <style>

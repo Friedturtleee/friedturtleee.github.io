@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, parseDocument } from 'yaml';
 import { startMock, seedFromSite } from './mock-github.mjs';
 import { commands } from '../public/modules/site-content/markdown.js';
 
@@ -99,7 +99,7 @@ const MOCK = `http://127.0.0.1:${mock.port}`;
 const procs = [];
 const startWorker = (port, inspector, vars) =>
   new Promise((resolve, reject) => {
-    const args = [path.join(root, 'node_modules/wrangler/bin/wrangler.js'), 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(inspector), '--infer-origin-from-routes=false', '--show-interactive-dev-session=false'];
+    const args = [path.join(root, 'node_modules/wrangler/bin/wrangler.js'), 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(inspector), '--infer-origin-from-routes=false', '--show-interactive-dev-session=false', '--persist-to', path.join(root, '.wrangler/test', String(port))]; // 各用各的資料夾，同時啟動才不會搶同一個資料庫（SQLITE_BUSY）
     if (port === 8791) args.push('--define', '__DEV__:true');
     for (const [k, v] of Object.entries(vars)) args.push('--var', `${k}:${v}`);
     const p = spawn(process.execPath, args, { cwd: root, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1', NO_COLOR: '1', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -107,6 +107,7 @@ const startWorker = (port, inspector, vars) =>
     let out = '';
     p.stdout.on('data', (d) => (out += d));
     p.stderr.on('data', (d) => (out += d));
+    p.on('exit', (code) => reject(new Error(`wrangler dev 提早結束（${code}）：\n${out}`)));
     const started = Date.now();
     const poll = async () => {
       try {
@@ -227,6 +228,73 @@ try {
   r = await api('DELETE', `${SC}/blog/entries/test-post`, { sha: j2.sha });
   check('刪除文章', r.status === 200 && !mock.files.has('src/content/blog/test-post.md'));
 
+  // 標題剛好是一個日期：Astro 讀 frontmatter 時會把沒加引號的日期變成日期物件，網站就建置失敗
+  const asAstro = (slug) => parseDocument(mock.text(`src/content/blog/${slug}.md`).split('---\n')[1], { schema: 'core', customTags: ['timestamp'], merge: true }).toJS();
+  const dated = { title: '2026-12-21', date: '2026-12-21', summary: '2026-12-21 10:00:00', tags: ['2026-1-5', '2026', 'DSU'], draft: true };
+  r = await api('PUT', `${SC}/blog/entries/dated-post`, { ...newPost, data: dated });
+  let datedSha = (await r.json()).sha;
+  let fm = asAstro('dated-post');
+  check('標題、摘要、標籤是日期時，Astro 讀到的還是文字', r.status === 200 && fm.title === dated.title && fm.summary === dated.summary && fm.tags[0] === '2026-1-5', mock.text('src/content/blog/dated-post.md'));
+  check('日期欄位照舊不加引號', fm.date instanceof Date && mock.text('src/content/blog/dated-post.md').includes('\ndate: 2026-12-21\n'));
+  r = await api('PUT', `${SC}/blog/entries/dated-post`, { ...newPost, data: (await (await fetch(`${A}/api${SC}/blog/entries/dated-post`)).json()).data, sha: datedSha, body: '只改內文' });
+  datedSha = (await r.json()).sha;
+  fm = asAstro('dated-post');
+  check('只改內文再存一次，標題還是文字', r.status === 200 && fm.title === dated.title && fm.tags[0] === '2026-1-5');
+  // 日期後面接「: *文字*」：整段當成 YAML 解析會是一個不存在的參照，不能因此存不了
+  const log = '2026-12-21: 打了 ABC\n2026-12-22: *補題*';
+  r = await api('PUT', `${SC}/blog/entries/dated-post`, { ...newPost, data: { ...dated, title: '2026-12-21: *ABC* 賽後心得', summary: log }, sha: datedSha });
+  j = await r.json();
+  fm = r.status === 200 ? asAstro('dated-post') : {};
+  check('標題是「日期: *文字*」也存得了', fm.title === '2026-12-21: *ABC* 賽後心得' && fm.summary === log, JSON.stringify(j));
+  datedSha = j.sha ?? datedSha;
+  // 標題裡有 [skip ci]：GitHub 看到 commit 訊息裡有這個字就不會部署
+  r = await api('PUT', `${SC}/blog/entries/dated-post`, { ...newPost, data: { ...dated, title: 'Actions 的 [skip ci] 和 [CI Skip]' }, sha: datedSha, body: '只改內文' });
+  datedSha = (await r.json()).sha;
+  check('標題裡的 [skip ci] 不會讓網站不更新', mock.commits.at(-1).message === 'admin: 更新文章「Actions 的 ［skip ci］ 和 ［CI Skip］」', mock.commits.at(-1).message);
+
+  // 內文圖片用相對路徑：Astro 找不到檔案，整個網站會建置失敗
+  const withBody = (body) => api('PUT', `${SC}/blog/entries/dated-post`, { sha: datedSha, data: dated, body });
+  for (const [name, body, src] of [
+    ['相對路徑', '文字\n\n![圖](images/a.png)', 'images/a.png'],
+    ['有標題、在清單裡', '- 項目\n\n  ![圖 [1]](./a.png "標題")', './a.png'],
+    ['網址用 <> 包起來', '> ![圖](<my pic.png>)', 'my pic.png'],
+    ['接在程式碼區塊後面', '```\n![x](x.png)\n```\n![圖](b.png)', 'b.png'],
+    ['網址裡有單獨的 %', '![圖](https://example.com/100%.png)', 'https://example.com/100%.png'],
+    ['清單裡的程式碼有 > 開頭的行，圖片在後面', '- 編譯\n\n  ```\n  > node a.js\n  ```\n\n  ![結果](result.png)', 'result.png'],
+    ['表格裡有落單的 $', '| 價錢 | 圖 |\n|---|---|\n| $5 | ![A](a.png) |\n| $10 | 無 |', 'a.png'],
+    ['說明裡有兩層 []', '![nxt[nxt[i]] 的跳法](kmp.png)', 'kmp.png'],
+    ['註腳的第二段', '文字[^1]\n\n[^1]: 說明\n\n    ![圖](note.png)', 'note.png'],
+    ['清單裡的引用後面', '- 步驟\n  > 注意\n\n    ![圖](step.png)', 'step.png'],
+    ['前面是全形空格', '　　　　![圖](wide.png)', 'wide.png'],
+    ['在兩個價錢中間', '原價 $5，![圖](sale.png) 特價 $3', 'sale.png'],
+  ]) {
+    r = await withBody(body);
+    const { error } = await r.json();
+    check(`擋下會讓網站壞掉的圖片：${name}`, r.status === 400 && JSON.stringify(error).includes(`「${src}」`), JSON.stringify(error));
+  }
+  r = await withBody('![圖](https://example.com/100%.png)');
+  check('% 寫錯時說明怎麼改，不是叫人用完整網址', (await r.text()).includes('%25'));
+  r = await withBody('![圖](a.png) ![圖](b.png)');
+  check('有好幾張時說明共幾個', r.status === 400 && (await r.text()).includes('等 2 個'));
+  check('被擋下來的內容沒有寫進 repo', mock.text('src/content/blog/dated-post.md').includes('只改內文'));
+  const okBody = [
+    '![站內](/images/blog/a.webp) ![外部](https://example.com/a%20b.png "標題") ![空的]() [連結](notes.html) \\![不是圖片](a.png)',
+    '行內 `![x](a.png)` 和 `` ` ![x](a.png) ``，公式 $![x](a.png)$，註解 <!-- ![x](a.png) -->',
+    '```md\n![x](a.png)\n\n![x](a.png)\n```',
+    '    ![縮排的程式碼](a.png)',
+    '- 清單\n\n  ~~~\n  ![x](a.png)\n  ~~~',
+    '- 引用和圖片：\n\n  ```md\n  > 引用一段文字\n\n  ![說明](圖片網址)\n  ```',
+    '| 語法 | 說明 |\n|---|---|\n| $ | 公式，例如 `$n$` |\n| ! | 圖片，例如 `![說明](網址)` |',
+    '$$\n![x](a.png)\n$$',
+    '<div>\n![x](a.png)\n<img src="a.png">\n</div>',
+    '![沒有寫完](a.png',
+  ].join('\n\n');
+  r = await withBody(okBody);
+  j = await r.json();
+  check('正常的圖片和程式碼裡的範例不會被擋', r.status === 200 && mock.text('src/content/blog/dated-post.md').includes(okBody), JSON.stringify(j));
+  r = await api('DELETE', `${SC}/blog/entries/dated-post`, { sha: j.sha });
+  check('刪除測試用的文章', r.status === 200);
+
   // ---- 日期排序 ----
   console.log('\n[日期排序]');
   let projects = await (await fetch(`${A}/api${SC}/projects`)).json();
@@ -251,6 +319,11 @@ try {
   check('設定以外的欄位原樣保留（中文、底線開頭、含空白）', r.status === 200 && kept?.備註 === '中文欄位' && kept._private === 1 && kept['has space']?.[1]?.a === null && kept.star === 5, JSON.stringify(kept ?? j));
   r = await fetch(`${A}/api${SC}/projects`, { method: 'PUT', headers: { 'content-type': 'application/json', origin: A, 'x-csrf-token': session.csrf }, body: `{"sha":"${j.sha}","items":[{"name":"x","summary":"s","__proto__":{"polluted":1}}]}` });
   check('__proto__ 欄位 → 400', r.status === 400);
+  // 手寫的 tags: [2026, React]：2026 讀進來是數字，不能因此連別的專案都存不了
+  r = await api('PUT', `${SC}/projects`, { sha: j.sha, items: projects.items.map((p, i) => (i === 0 ? { ...p, tags: [2026, 'React'] } : p)) });
+  j = await r.json();
+  check('標籤是數字時當成文字存', r.status === 200 && parseYaml(mock.text('src/data/projects.yaml')).some((p) => p.tags?.[0] === '2026' && p.tags[1] === 'React'), JSON.stringify(j));
+  check('標籤是別的東西 → 400', (await api('PUT', `${SC}/projects`, { sha: j.sha, items: [{ name: 'x', summary: 's', tags: [{ a: 1 }] }] })).status === 400);
   r = await api('PUT', `${SC}/projects`, { sha: j.sha, items: projects.items });
   check('改回原本的專案', r.status === 200);
 
@@ -264,12 +337,17 @@ try {
 
   // ---- 總覽、歷史版本 ----
   console.log('\n[總覽與歷史版本]');
-  mock.record('chore: update ratings', ['src/data/ratings.json']);
+  // 一篇草稿、一篇格式有誤；最近 35 個 commit 都是自動更新 rating
+  mock.files.set('src/content/blog/zz-draft.md', Buffer.from('---\ntitle: 草稿\ndate: 2020-01-01\nsummary: s\ndraft: true\n---\n\n內文\n'));
+  mock.files.set('src/content/blog/zz-broken.md', Buffer.from('---\ntitle: "沒有關\n---\n\n內文\n'));
+  for (let i = 0; i < 35; i++) mock.record('chore: update ratings', ['src/data/ratings.json']);
   const ov = await (await fetch(`${A}/api/m/site-content/sites/personal/overview`)).json();
+  mock.files.delete('src/content/blog/zz-draft.md');
+  mock.files.delete('src/content/blog/zz-broken.md');
   check('總覽：筆數與最新一筆', ov.collections.find((c) => c.id === 'projects')?.count === 6 && ov.collections.find((c) => c.id === 'projects')?.latest === '同月 B', JSON.stringify(ov.collections));
   check('總覽：最近的修改不含自動更新 rating', ov.commits.length > 0 && ov.commits.length <= 10 && !ov.commits.some((c) => c.title.startsWith('chore: update ratings')));
   const blogSum = ov.collections.find((c) => c.id === 'blog');
-  check('總覽：草稿與格式有誤的篇數', Number.isInteger(blogSum?.drafts) && Number.isInteger(blogSum?.broken), JSON.stringify(blogSum));
+  check('總覽：草稿與格式有誤的篇數', blogSum?.drafts === 1 && blogSum?.broken === 1 && blogSum?.count === 4, JSON.stringify(blogSum));
 
   // ---- Deployments、System ----
   console.log('\n[Deployments 與 System]');
@@ -284,7 +362,7 @@ try {
   check('系統狀態：機密只說有沒有設定', Object.values(sys.secrets).every((v) => v === true) && ![TOKEN, SECRET, CLIENT_SECRET].some((x) => sysRes.includes(x)));
 
   const hist = await (await fetch(`${A}/api${SC}/projects/history`)).json();
-  check('歷史版本：只列改過這個檔案的 commit', hist.commits.length === 4 && hist.commits.every((c) => /^[0-9a-f]{40}$/.test(c.sha)), JSON.stringify(hist));
+  check('歷史版本：只列改過這個檔案的 commit', hist.commits.length === 5 && hist.commits.every((c) => /^[0-9a-f]{40}$/.test(c.sha)), JSON.stringify(hist));
   const old = await (await fetch(`${A}/api${SC}/projects/history/${hist.commits.at(-1).sha}`)).json();
   check('讀舊版本的內容', old.items?.length === 2 && old.items[0].name.startsWith('範例'));
   const phist = await (await fetch(`${A}/api${SC}/blog/entries/dsu-notes/history`)).json();
@@ -327,13 +405,15 @@ try {
 
   // 路徑與輸入檢查
   console.log('\n[輸入檢查]');
+  const asked = mock.log.length;
   for (const slug of ['..%2F..%2Fsecret', 'UPPER', 'a_b', '-x', 'x'.repeat(81)]) {
     r = await fetch(`${A}/api${SC}/blog/entries/${slug}`);
     check(`不合法的檔名 ${slug.slice(0, 20)} → 400`, r.status === 400);
   }
   r = await api('PUT', `${SC}/blog/entries/..%2Fevil`, newPost);
   check('寫入不合法檔名 → 400', r.status === 400);
-  check('假 GitHub 沒收到含 .. 的路徑', !mock.log.some((l) => l.path.includes('..') || l.path.includes('%2E%2E')));
+  // 路徑裡的 .. 在送出前就會被 fetch 化簡掉，看紀錄裡有沒有 .. 沒有用；不合法的檔名應該一個請求都不送
+  check('不合法的檔名不會向 GitHub 送出任何請求', mock.log.length === asked, JSON.stringify(mock.log.slice(asked)));
   check('不存在的類別 → 404', (await fetch(`${A}/api${SC}/nope`)).status === 404);
   check('不存在的網站 → 404', (await fetch(`${A}/api/m/site-content/sites/nope/collections/awards`)).status === 404);
   check('不存在的 API → 404', (await fetch(`${A}/api/nope`)).status === 404);

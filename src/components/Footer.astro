@@ -1,8 +1,12 @@
 ---
 import Icon from './Icon.astro';
-import { formatDate, profile, ratings } from '../lib/data';
+import { showDay, taipeiDay } from '../lib/activity';
+import { solves } from '../lib/contests';
+import { profile, ratings } from '../lib/data';
 
 const year = new Date().getFullYear();
+// 只有解題紀錄變了的時候 ratings.json 不會動，所以兩個取比較新的
+const updated = [ratings.updatedAt && taipeiDay(new Date(ratings.updatedAt)), ...solves.map((s) => s.day)].filter(Boolean).sort().at(-1);
 
 // Codeforces / AtCoder 的個人頁連結在 Rating 區塊右上角，頁尾只放 GitHub 與 Email
 type IconName = 'github' | 'email';
@@ -35,7 +39,7 @@ const links = [
     }
     <div class="footer-meta">
       <p>© {year} {profile.name}</p>
-      {ratings.updatedAt && <p>資料更新於 <time datetime={ratings.updatedAt}>{formatDate(ratings.updatedAt)}</time></p>}
+      {updated && <p>資料更新於 <time datetime={updated}>{showDay(updated)}</time></p>}
       <a class="to-top" href="#top">
         <Icon name="arrow-up" size={14} />
         回到頂端

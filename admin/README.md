@@ -216,11 +216,11 @@ npx.cmd wrangler deploy
 
 ### 步驟 7：確認
 
-1. 用無痕視窗打開 https://admin.friedturtleee.me ：會轉到 Google 選擇帳號，選 friedturtleee@gmail.com 後回到後台，頁面最下方顯示你的 email。Google 登入畫面上顯示的可能是網域而不是 App name，這是正常的（沒有送品牌審核）。
+1. 用無痕視窗打開 https://admin.friedturtleee.me ：會轉到 Google 選擇帳號，選 friedturtleee@gmail.com 後回到後台，側欄最下方顯示你的 email。Google 登入畫面上顯示的可能是網域而不是 App name，這是正常的（沒有送品牌審核）。
 2. **把所有無痕視窗都關掉**（同一個瀏覽器的無痕視窗會共用登入狀態），再開一個新的無痕視窗打開後台，這次用**別的 Google 帳號**登入：應該看到「Sign-in failed」頁面，寫著「（那個帳號）沒有權限使用這個後台。請改用允許的 Google 帳號登入。」。如果是 Google 直接顯示「Error 403: access_denied」，也代表被擋下了，同樣算通過。
 3. 側欄 Websites → friedturtleee.me 底下的 Awards、Projects、Blogs、Profile 都讀得到內容（Contents 權限正常），Deployments 有執行紀錄（Actions 權限正常）。
 4. **確認同一次登入可以連續存檔好幾次**：新增一篇勾選「草稿」的文章 → 建立 → 改一下內文再存一次 → 刪除。三次都要成功；GitHub 上會多三個 `admin:` 開頭的 commit，草稿不會出現在網站上。如果第二次以後出現「登入狀態已更新」，見第 7 節。
-5. 按頁面最下方的「登出」：應該看到「Signed out」頁面。再打開 https://admin.friedturtleee.me 會重新轉到 Google。登出只登出後台，不會登出 Google 帳號。
+5. 按側欄最下方的登出圖示：應該看到「Signed out」頁面。再打開 https://admin.friedturtleee.me 會重新轉到 Google。登出只登出後台，不會登出 Google 帳號。
 6. Cloudflare → **Workers & Pages** → `friedturtleee-admin` → **Settings** → **Domains & Routes**：應該只有 `admin.friedturtleee.me`，workers.dev 和 Preview URLs 都是關閉的。
 
 ### 步驟 8：commit 設定
@@ -245,7 +245,7 @@ npx.cmd wrangler deploy
 - **Awards（獎項）**、**Projects（專案）**：依日期由新到舊的表格，點一列就在原地展開編輯；項目多的時候上面可以篩選。改日期後會自動移到對的位置；**同日期有兩筆以上時，左邊會出現拖曳把手**，按住拖曳（或用鍵盤上下鍵、展開後的「上移／下移」）調整先後。日期寫 `YYYY-MM`，或只寫年份；`2026/5`、`2026年5月` 會自動整理成 `2026-05`。專案沒填日期的排在最後。
   - 「重點獎項」會在網站上突出顯示，建議只標 2–4 個。
   - 專案的 `GitHub` 和 `Link` 留空就不顯示那個按鈕。截圖可以直接選檔案或拖進來。
-- **Blogs（文章）**：「寫新文章」→ 左邊寫標題和內文，右邊是設定：檔名（就是網址 `/blog/檔名/`，只能小寫英文、數字和 `-`，建立後不能改）、日期、摘要、標籤、草稿。內文是 Markdown，支援數學公式：行內 `$O(n \log n)$`，自己一段的 `$$ … $$` 會置中；金額的錢字號寫成 `\$`。預覽和網站的排版一樣。勾選「草稿」就不會出現在網站上；「更新日期」是選填，有大幅修改再填。刪除文章會直接從 GitHub 刪掉檔案（還能從 git 紀錄找回）。
+- **Blogs（文章）**：「寫新文章」→ 左邊寫標題和內文，右邊是設定：檔名（就是網址 `/blog/檔名/`，只能小寫英文、數字和 `-`，建立後不能改）、日期、摘要、標籤、草稿。內文是 Markdown，支援數學公式：行內 `$O(n \log n)$`，自己一段的 `$$ … $$` 會置中；金額的錢字號寫成 `\$`。預覽和網站的排版一樣。按「建立文章」後會留在同一個畫面，可以接著寫。勾選「草稿」就不會出現在網站上；「更新日期」是選填，有大幅修改再填。刪除文章會直接從 GitHub 刪掉檔案（還能從 git 紀錄找回）。
 - **Profile（個人資料）**：只會改畫面上的欄位，`profile.yaml` 裡的其他設定和註解保持不動。改了 Codeforces／AtCoder 帳號後，rating 會在下次自動更新（每 6 小時）時重抓，也可以到 GitHub → **Actions** → **Update ratings** → **Run workflow** 手動跑。
 
 內文編輯區的快捷鍵（Mac 把 Ctrl 換成 ⌘），上方的工具列也有同樣的按鈕：
@@ -258,7 +258,7 @@ npx.cmd wrangler deploy
 | Enter | 在清單、引用裡自動接下一項，空的項目再按一次就結束；程式碼裡沿用上一行的縮排 |
 | Tab／Shift+Tab | 只在程式碼區塊、清單、選了好幾行時縮排；其他地方照常跳到下一個欄位。在程式碼裡想離開時先按 Esc 再按 Tab |
 
-圖片（專案截圖、文章插圖）：上傳前會在瀏覽器裡縮到最長邊 1600px、轉成 WebP，並去掉照片裡的拍攝地點等資訊。專案截圖放在 repo 的 `public/projects/`，文章圖片放在 `public/images/blog/`，檔名後面會加一段內容的雜湊，不會蓋掉別張。上傳本身不觸發部署，等內容存檔時一起上線。文章編輯區也可以直接貼上截圖（剪貼簿同時有文字時會當成一般貼上）。動態 GIF 會變成靜態圖，SVG 不能上傳（可以夾帶程式碼）。
+圖片（專案截圖、文章插圖）：上傳前會在瀏覽器裡縮到最長邊 1600px、轉成 WebP，並去掉照片裡的拍攝地點等資訊。專案截圖放在 repo 的 `public/projects/`，文章圖片放在 `public/images/blog/`，檔名後面會加一段內容的雜湊，不會蓋掉別張。上傳本身不觸發部署，等內容存檔時一起上線。文章編輯區也可以直接貼上截圖（剪貼簿同時有文字時會當成一般貼上），圖片會插在游標或選取範圍的後面。自己寫圖片網址時，站內圖片要用 `/` 開頭的路徑（`/images/blog/x.webp`），其他網站的要用完整網址；相對路徑（`images/x.png`）會讓網站無法更新，存檔時會被擋下來；網址裡單獨的 `%` 也一樣，要寫成 `%25`。動態 GIF 會變成靜態圖，SVG 不能上傳（可以夾帶程式碼）。
 
 存檔：
 
@@ -272,7 +272,7 @@ npx.cmd wrangler deploy
 
 注意：
 
-- 後台直接改 GitHub 上的 `master`，所以**本機的 repo 會落後**。在本機修改前先 `git pull`（`upload-to-github.cmd` 推送前也會自動 `git pull --rebase`）。不要同時在本機和後台改同一個檔案。
+- 後台直接改 GitHub 上的 `master`，所以**本機的 repo 會落後**。在本機修改前先 `git pull`（`upload-to-github.cmd` 推送前也會自動合併）。不要同時在本機和後台改同一個檔案；真的衝突時 `upload-to-github.cmd` 會停下來說明，不會上傳。
 - 文章 frontmatter 裡的註解、獎項／專案 YAML 項目之間的註解，經過後台存檔後會消失（檔案開頭的註解會保留）。
 - 文章清單用 GitHub GraphQL 一次讀完所有文章，篇數沒有限制；GraphQL 暫時不能用時會改成一篇一篇讀，只列出前 40 篇（免費方案每個請求的子請求數有限制），畫面上會註明。
 - 草稿和 commit 說明在公開 repo 上看得到。
@@ -290,7 +290,7 @@ npm.cmd run dev
 然後打開 **http://localhost:8787**。
 
 - `.dev.vars` 已在 `.gitignore`，不會被 commit。
-- 本機不經過 Google 登入，直接用 `DEV_AUTH_EMAIL` 登入，頁面最下方會顯示「（本機開發）」，也沒有「登出」按鈕。本機不用設定 Google 的 Client ID 和 secret。三個條件都要成立：用 `npm.cmd run dev` 啟動（它會打開建置時常數 `__DEV__`，部署的版本一律是關閉的）、`.dev.vars` 有 `DEV_AUTH_EMAIL`、網址是 `localhost` 或 `127.0.0.1`。用其他主機名稱連進來的請求一律拒絕，這是為了防 DNS rebinding（別的網站讓你的瀏覽器打到你電腦上的 dev 伺服器）。
+- 本機不經過 Google 登入，直接用 `DEV_AUTH_EMAIL` 登入，側欄最下方會顯示「（本機開發）」，也沒有登出按鈕。本機不用設定 Google 的 Client ID 和 secret。三個條件都要成立：用 `npm.cmd run dev` 啟動（它會打開建置時常數 `__DEV__`，部署的版本一律是關閉的）、`.dev.vars` 有 `DEV_AUTH_EMAIL`、網址是 `localhost` 或 `127.0.0.1`。用其他主機名稱連進來的請求一律拒絕，這是為了防 DNS rebinding（別的網站讓你的瀏覽器打到你電腦上的 dev 伺服器）。
 - **不要用 `--ip 0.0.0.0` 啟動 dev**：這會讓區網裡的其他裝置也連得到，而本機捷徑不需要登入。
 - `public/` 的檔案改了重新整理就好；`src/` 改了 wrangler 會自動重新載入。
 
@@ -311,11 +311,11 @@ npm.cmd run dev
 測試與型別檢查：
 
 ```powershell
-npm.cmd test         # 209 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
+npm.cmd test         # 246 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
 npm.cmd run typecheck
 ```
 
-測試會啟動假 GitHub＋假 Google，以及兩個本機 Worker：一個用本機開發登入，一個和正式版一樣（`__DEV__` 是 false）走完整的 Google 登入流程。`npm.cmd test` 結尾應該是 `209 通過，0 失敗`。測試會用到 8791、8792、9331、9332 埠，請先關掉佔用這些埠的程式（包括另一個 `npm.cmd test`）。
+測試會啟動假 GitHub＋假 Google，以及兩個本機 Worker：一個用本機開發登入，一個和正式版一樣（`__DEV__` 是 false）走完整的 Google 登入流程。`npm.cmd test` 結尾應該是 `246 通過，0 失敗`。兩個 Worker 的暫存資料分開放在 `.wrangler/test/`。電腦很忙、Worker 一分鐘內開不起來時會停在「48 通過，1 失敗」並印出原因，等電腦閒一點再跑。測試會用到 8791、8792、9331、9332 埠，請先關掉佔用這些埠的程式（包括另一個 `npm.cmd test`）。
 
 ## 6. 擴充：加網站、加功能
 
@@ -483,6 +483,8 @@ npm.cmd run typecheck
 | 「請求來源不正確。」（403） | 請求不是從後台頁面本身發出的。直接在網址列打開 `/api/...` 的網址也會這樣（正常現象）；也可能是瀏覽器擴充功能改了標頭 | 從 https://admin.friedturtleee.me 的介面操作；試試無痕視窗 |
 | 「這個檔案在你編輯時被別處改過了…」（409） | 你打開頁面之後，檔案在 GitHub 上被改過（本機 push、GitHub 網頁、另一個分頁的後台） | 按提示中的「重新載入」：會問要不要接著改你沒存完的內容。接回來再存會蓋掉別處的修改，不確定就先按「丟掉」再重新改 |
 | 「已經有一篇叫 … 的文章」（409） | 新文章的檔名已經存在 | 換一個檔名 |
+| 「內文的圖片網址「…」不能用，存檔後網站會無法更新。」（400） | 內文的圖片用了相對路徑，或網址裡有單獨的 `%` | 改成 `/` 開頭的路徑或完整網址，或按「插入圖片」上傳；`%` 要寫成 `%25` |
+| 「「…」載入失敗，請檢查網路後重試。」 | 那個功能的程式沒有下載成功（網路不穩，或後台剛好在更新），其他功能照常 | 按「重試」 |
 | 「…的 YAML 格式有錯，請先在 GitHub 上修正。」（422） | 有人手動改壞了 YAML 檔 | 在 GitHub 或本機修好語法再 push |
 | 「後台還沒設定 GITHUB_TOKEN。」（500） | 機密沒設定 | `npx.cmd wrangler secret put GITHUB_TOKEN` |
 | 「GITHUB_API_BASE 設定不正確。」（500） | 設了 `GITHUB_API_BASE`，但不是 `http://localhost`／`http://127.0.0.1` 開頭 | 刪掉這個設定（正式環境不需要它） |

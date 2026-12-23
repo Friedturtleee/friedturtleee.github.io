@@ -47,11 +47,16 @@ const row = (multi) => (r) => ({
 const isMulti = (runs) => new Set(runs.map((r) => r.repo)).size > 1;
 
 export async function mount(el, app, route, alive) {
-  if (route.length) return el.replaceChildren(app.notFound('找不到這個頁面。', ROOT, '回到 Deployments'));
+  if (route.length) {
+    app.setCrumbs([{ label: 'Deployments', href: ROOT }, { label: 'Not found' }]);
+    return el.replaceChildren(app.notFound('找不到這個頁面。', ROOT, '回到 Deployments'));
+  }
   app.setCrumbs([{ label: 'Deployments' }]);
   const box = h('div', {}, h('p', { class: 'loading' }, '載入中…'));
   const tools = h('div', { class: 'toolbar', hidden: true });
-  el.replaceChildren(h('div', { class: 'page' }, pageHead('Deployments'), tools, box));
+  /** 看不到紀錄的 repo；和表格分開放，換篩選或自動更新時才不會消失或重複 */
+  const note = h('p', { class: 'note', hidden: true });
+  el.replaceChildren(h('div', { class: 'page' }, pageHead('Deployments'), tools, box, note));
 
   let runs = [];
   let filter = 'all';
@@ -77,7 +82,8 @@ export async function mount(el, app, route, alive) {
       const focus = document.activeElement?.closest('.seg') && document.activeElement.textContent;
       draw();
       if (focus) [...tools.querySelectorAll('.seg-btn')].find((b) => b.textContent === focus)?.focus();
-      if (res.unavailable.length) box.append(h('p', { class: 'note' }, `看不到 ${res.unavailable.join('、')} 的紀錄：GITHUB_TOKEN 需要這個 repo 的 Actions 讀取權限。`));
+      note.hidden = res.unavailable.length === 0;
+      note.textContent = `看不到 ${res.unavailable.join('、')} 的紀錄：GITHUB_TOKEN 需要這個 repo 的 Actions 讀取權限。`;
       if (first) app.enter(box);
     } catch (err) {
       if (!alive()) return;

@@ -1,14 +1,16 @@
 /* admin.friedturtleee.me 的介面：管理後台（側欄＋頂列＋表格），不是另一個個人網站。
-   顏色和字型來自 /gen/tokens.css（部署時從網站的 src/styles/global.css 產生），這裡不寫死色碼；
+   顏色和字型來自 /gen/tokens.css（部署時從網站的 src/styles/global.css 產生）；
+   除了狀態色，其他顏色都用 color-mix 從那裡算出來，這裡不寫死色碼。
    字級和間距是後台自己的，比網站小而密。顏色只用在狀態（成功、失敗、進行中），其餘黑白灰。 */
 
 :root {
   --c-ok: #3fe060;
   --c-bad: #ff6b6b;
   --c-warn: #ffb547;
-  --c-field: #5c5c5c; /* 輸入欄外框：對背景約 3:1，看得出可以填 */
-  --c-hover: #0d0d0d;
-  --c-active: #1a1a1a;
+  --c-field: color-mix(in srgb, var(--c-text) 36%, var(--c-bg)); /* 輸入欄外框：對背景約 3:1，看得出可以填 */
+  --c-hover: color-mix(in srgb, var(--c-text) 5%, var(--c-bg));
+  --c-active: color-mix(in srgb, var(--c-text) 10.2%, var(--c-bg));
+  --c-scrim: color-mix(in srgb, var(--c-bg) 55%, transparent); /* 選單、對話框打開時蓋住後面的頁面 */
   --ease-soft: cubic-bezier(0.19, 1, 0.22, 1);
 
   --side-w: 236px;
@@ -23,9 +25,10 @@
   --c-ok: #158a2e;
   --c-bad: #c62828;
   --c-warn: #a15c00;
-  --c-field: #949494;
-  --c-hover: #f7f7f7;
-  --c-active: #ececec;
+  --c-field: color-mix(in srgb, var(--c-text) 45%, var(--c-bg));
+  --c-hover: color-mix(in srgb, var(--c-text) 3.4%, var(--c-bg));
+  --c-active: color-mix(in srgb, var(--c-text) 8%, var(--c-bg));
+  --c-scrim: color-mix(in srgb, var(--c-text) 55%, transparent);
 }
 
 *,
@@ -44,6 +47,12 @@ html {
 
 html::-webkit-scrollbar {
   display: none;
+}
+
+/* 選單、搜尋、確認框打開時，後面的頁面不要跟著捲 */
+html.nav-open,
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 html.has-dock {
@@ -222,6 +231,7 @@ button {
   min-height: 0;
   padding: 0 12px 12px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: none;
 }
 
@@ -484,7 +494,7 @@ html.theme-vt::view-transition-new(root) {
   position: fixed;
   inset: 0;
   z-index: 45;
-  background: rgb(0 0 0 / 0.55);
+  background: var(--c-scrim);
   opacity: 0;
   visibility: hidden;
   transition:
@@ -1347,7 +1357,7 @@ html.theme-vt::view-transition-new(root) {
 
 .input::placeholder {
   color: var(--c-text-3);
-  opacity: 0.75;
+  opacity: 1; /* Firefox 預設會調淡，對比會不夠 */
 }
 
 .input:hover:not(:focus, [readonly]) {
@@ -2017,7 +2027,7 @@ div.math {
 }
 
 :is(.dialog, .palette)::backdrop {
-  background: rgb(0 0 0 / 0.55);
+  background: var(--c-scrim);
 }
 
 .dialog-form {
@@ -2305,6 +2315,12 @@ div.math {
   /* 手機：只有工具留在上面，字數跟著內容捲走 */
   .md-bar {
     display: contents;
+  }
+
+  /* 窄的手機放不下全部按鈕時，按鈕一起變窄，不要撐寬整頁 */
+  .md-tools > .icon-btn {
+    flex: 0 1 40px;
+    min-width: 0;
   }
 
   .md-tools {

@@ -4,8 +4,8 @@
 // - 資料點與座標文字是 HTML，以百分比定位，縮放時不會變形，手機上字也不會縮小到看不見。
 import type { PlatformRating } from '../lib/types';
 import { AC_BANDS, CF_BANDS, acRank, cfRank, rankVars, type Band } from '../lib/ranks';
-import { PLATFORM_NAME, contestUrl, formatDelta } from '../lib/contests';
-import { formatDate } from '../lib/data';
+import { showDay, taipeiDay } from '../lib/activity';
+import { PLATFORM_NAME, contestUrl, contests as placed, formatDelta } from '../lib/contests';
 import type { Platform } from '../lib/types';
 
 interface Props {
@@ -100,13 +100,15 @@ const yearStride = Math.ceil(yearTicks.length / 7);
 const shownYears = yearTicks.filter((_, i) => i % yearStride === 0);
 
 // ---- 資料點 ----
+// 提示框的日期和 /activity/ 一樣是比賽當天；c.date 是 rating 更新的時間，常常已經是隔天
+const dayOf = new Map(placed.map((c) => [`${c.platform}/${c.id}`, c.day]));
 const points = contests.map((c, i) => {
   return {
     url: contestUrl(platform, c.id),
     x: pctX(times[i]),
     y: pctY(c.newRating),
     name: c.name,
-    date: formatDate(c.date),
+    date: showDay(dayOf.get(`${isCf ? 'codeforces' : 'atcoder'}/${c.id}`) ?? taipeiDay(new Date(c.date))),
     rating: c.newRating,
     delta: formatDelta(c.newRating - c.oldRating),
     place: c.place,
@@ -598,11 +600,12 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
       if (lastPointer === 'mouse' && isNear(e)) open();
     });
     plot.addEventListener('pointerleave', (e) => {
-      if (e.pointerType === 'mouse' && document.activeElement !== wrap) hide();
+      // 用鍵盤移過來的才留著；用滑鼠點過也會有焦點，但離開就該收起來
+      if (e.pointerType === 'mouse' && !wrap.matches(':focus-visible')) hide();
     });
 
     wrap.addEventListener('focus', () => {
-      if (active < 0) show(pts.length - 1, wrap.matches(':focus-visible') ? 'key' : 'touch');
+      if (active < 0 && wrap.matches(':focus-visible')) show(pts.length - 1, 'key');
     });
     wrap.addEventListener('blur', hide);
     wrap.addEventListener('keydown', (e) => {

@@ -3,7 +3,77 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
-最後更新：2026-12-23（Activity 熱力圖與動態頁）
+最後更新：2026-12-23 20:30（code review 找到的問題全部修完，還沒上傳）
+
+---
+
+## 0. 目前狀態（先看這裡）
+
+### 一句話
+
+個人網站和後台都已上線、正常運作。上一輪規劃的功能全部做完並已上傳，**沒有做到一半的程式**。2026-12-23 做了一次 code review，找到的 10 個中等問題和 47 個小問題都修好了（見變更紀錄），**已經 commit 在本機，還沒上傳**。
+
+### 線上狀況（2026-12-23 16:50 確認）
+
+| 項目 | 狀態 |
+|---|---|
+| friedturtleee.me | 正常。最新程式是 `913b3a1`（01:52 上傳），Deploy to GitHub Pages #45 成功 |
+| admin.friedturtleee.me | Deploy admin #3 成功（`913b3a1`，管理介面版）。登入後的畫面沒有由 Claude 在線上看過，只在本機用假資料測過 |
+| 自動更新 | 新的 `update-ratings.yml` 跑過兩次都成功（03:21、14:03）。03:21 那次 commit 了 `3b2c5e7`（CF rating 1802） |
+| 本機資料夾 | 只差自動更新的 `3b2c5e7`，以及 2026-12-23 修的 code review 問題和文件還沒上傳。`upload-to-github.cmd` 會先合併再 push |
+| 排程、背景工作 | Claude 這邊沒有留下任何排程 |
+
+### 已知問題（還沒修，依重要性）
+
+1. **`RatingChart.astro` 的 `data-points`**把比賽名稱用 `JSON.stringify` 直接寫進 `<script type="application/json">`，沒有跳脫 `<`。名稱來自 Codeforces／AtCoder，實際風險很低，但 `activity.astro` 和 `Layout.astro` 都有 `.replace(/</g, '\\u003c')`，這裡應該一致。
+2. 用不到的殘留：`admin/public/ui.js` 的 `back` 圖示；`deploy-admin.yml` 的觸發路徑還有 `FluidCursor.astro`（後台已經不用流體效果，改到它會多部署一次，無害）。
+3. **本機的 `node_modules` 是舊的**（2026-12-23）：少了 `katex`，`npm run build` 會停在 `Cannot find module 'katex'`。先執行一次 `npm.cmd install`。GitHub 上每次都重新安裝，不受影響。
+
+### 還沒驗證過的
+
+- **後台 System 頁的 token 到期日**：讀 GitHub 回應標頭 `github-authentication-token-expiration`，只用假 GitHub 測過。打開線上的 System 頁看有沒有日期就知道；沒有的話會顯示「沒有到期日，或 GitHub 沒有提供」。
+- **GitHub Actions 自動 commit `solves.json`**：新流程上線後還沒有新解的題目（2026-12-23 比對過 API，題數一致），所以還沒看過它真的寫入。下次解了新題目後，看「chore: update ratings」有沒有包含 `solves.json`。
+- **Codeforces 的 AC 被 hack 或重測沒過**：腳本會把那一題移除，只用假資料測過，真的 API 是否這樣改 `verdict` 還沒遇到。
+- **最後一輪修正的畫面**（2026-12-23）：動態頁即時更新時畫面不跳動（包括正在用滾輪捲動時），最後一版寫完後沒有在瀏覽器確認。這批網站修改之後，手機版、淺色、「減少動態效果」也還沒重看。
+- **`update-ratings.yml` 的重試和補部署**（2026-12-23 新增）：只用假的 `gh` 和本機的 git 測過，還沒在 GitHub 上跑過。上傳後手動跑一次 Update ratings，看「Check whether the last update was deployed」有沒有錯誤。
+- Firefox、真的 iPhone、真的注音輸入法、在線上後台上傳大圖。
+
+### 等使用者決定或提供
+
+- 換成自己的內容：`profile.yaml` 的 about 和 email（還是 TODO）、`projects.yaml` 的兩個範例專案、兩篇範例文章。
+- 要不要開 AtCoder Heuristic（`atcoderHeuristic`）。
+- 後台下一個要管理的網站或功能。
+- `Claude outputs/_to_delete/` 裡是已經不用的舊檔（`Practice.astro`、`practice.ts`、`contests.astro`、`admin-nav.js`），不在 git 裡，可以直接刪掉。
+
+### Code review 指引
+
+2026-12-23 已由多個獨立 agent 審過一次下面這些範圍（登入流程只有讀程式、沒有實際執行，沒有發現問題；畫面是用內建瀏覽器看的，沒有測真的手機），找到的 10 個中等問題和 47 個小問題都修了，修改的部分又各審過一次。之後要再審時：
+
+| 範圍 | 看差異 | 被審過嗎 |
+|---|---|---|
+| 後台改成管理介面（32 個檔案） | `git diff 004863c 913b3a1` | 審過一次（2026-12-23） |
+| 熱力圖、`/activity/`、快速搜尋、圖片放大、分享預覽圖、抓取腳本、後台寫作工具 | `git diff fb944c1 004863c -- . ":!src/data"` | 審過一次（熱力圖與 `/activity/` 是 2026-12-23） |
+| 後台的登入與安全（`admin/src/auth.ts`、`index.ts`、`http.ts`） | 直接讀檔 | 審過三次，2026-12-23 又讀過一次。第三次之後改過 `/api/session` 的 `expiresAt` 和 `/api/modules` 的內容 |
+
+建議的閱讀順序與重點：
+
+1. **`admin/public/app.js`**：開頭的註解是模組介面的完整說明，先讀這段。看路由、`dirty` 與離開確認、`replaceHash`、瀏覽紀錄的編號（`history.state.i`）。
+2. **`admin/public/modules/site-content/list.js`**（537 行，最複雜）：展開編輯、依日期重排、拖曳、篩選、草稿、從搜尋打開某一筆，都在同一個檔案。重點是**不會弄丟或寫錯使用者的內容**（規則見第 9 節「不能弄丟使用者內容的規則」）。也可以考慮拆檔。
+3. **`admin/public/modules/site-content/shared.js`**：部署狀態是模組層級的 `Map`＋計時器，換頁後會繼續輪詢。看計時器會不會重複、六分鐘上限對不對。
+4. **`admin/public/modules/site-content.js`**：15 秒的概況快取、60 秒的搜尋快取，存檔後用 `content-saved` 事件清掉。
+5. **`admin/src/lib/github.ts`** 的 `tokenInfo()`，以及 **`admin/src/modules/system/index.ts`**：確認沒有回傳任何機密。
+6. **`admin/src/modules/deployments/index.ts`**：直接 import `../site-content/sites` 的 `SITES`，兩個模組因此相依。之後模組變多，可以把網站清單移到共用位置。
+7. **`src/lib/live.ts`、`src/pages/activity.astro`**：訪客的瀏覽器直接向 codeforces.com、kenkoooo.com 抓資料，外部文字只能用 `textContent` 放進畫面。
+8. **`scripts/fetch-ratings.mjs`**：抓失敗、題數變少、換帳號時的保護（測試在 `tests/fetch-ratings.test.mjs`）。
+
+review 前先跑（PowerShell，專案資料夾）：
+
+```powershell
+git pull; npm.cmd install; npm.cmd test; npm.cmd run build
+cd admin; npm.cmd install; npm.cmd run typecheck; npm.cmd test
+```
+
+預期：根目錄 14 項通過、建置 6 頁；後台 246 項通過。本機看後台畫面的方法見 `admin/README.md` 第 5 節，用假 GitHub 才不會真的寫進 repo。
 
 ---
 
@@ -39,7 +109,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 | 套件 | `astro`、`yaml`；開發用 `subset-font`（建置時裁字型）、`katex`（建置時畫公式）、`@astrojs/markdown-satteri`（Astro 內建的 Markdown 處理器，明確列出來才能包一層）。**沒有其他 UI 套件**；動畫、平滑捲動、流體效果都是自己寫的。字型不用 @fontsource（見「字型」） |
 | 文章 | Astro content collections（`src/content.config.ts`），Markdown，Shiki 上色（深色 `github-dark-default`／淺色 `github-light-high-contrast`） |
 | 部署 | GitHub Actions → GitHub Pages（`withastro/action`） |
-| Rating 資料 | GitHub Actions 每 6 小時執行 `scripts/fetch-ratings.mjs`，有變動才 commit `src/data/ratings.json` 並重新部署 |
+| Rating 資料 | GitHub Actions 每 6 小時執行 `scripts/fetch-ratings.mjs`，有變動才 commit `src/data/` 的 `ratings.json`、`solves.json` 並重新部署 |
 
 ## 3. 檔案地圖
 
@@ -47,7 +117,8 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 .github/workflows/
   deploy.yml            push 到 master／被呼叫時建置並部署 Pages
   update-ratings.yml    cron 17 */6 * * *：抓 rating 與解題紀錄 → 有變動就 commit → 呼叫 deploy.yml；
-  deploy-admin.yml      admin/（或後台外觀的來源檔）有變動時：測試 → 部署後台到 Cloudflare（environment `admin` 的兩個 secret）
+                        推送前先接上別人的 commit（最多試 3 次）；沒有變動但上次部署失敗時補部署（只讀 deployments，不需要別的權限）
+  deploy-admin.yml      admin/（或後台共用的顏色、字型來源檔）有變動時：測試 → 部署後台到 Cloudflare（environment `admin` 的兩個 secret）
 scripts/fetch-ratings.mjs  抓 CF（官方 API）與 AtCoder（/users/X/history/json，Heuristic 用 ?contestType=heuristic）；
                         解題紀錄：CF user.status、AtCoder Problems（kenkoooo.com）的 v3/user/submissions 與 resources/problems.json（題名）
 integrations/           建置時的處理：font-subset（裁字）、image-size（圖片尺寸）、math（公式）、og-image（分享預覽圖）
@@ -100,7 +171,7 @@ src/
 public/  favicon.svg（黑底白烏龜）, apple-touch-icon.png（180×180）, og.png（分享圖的備用檔；正式的由 integrations/og-image.mjs 產生）, robots.txt
 start-dev.cmd           Windows 雙擊啟動 dev server（CRLF）
 upload-to-github.cmd    Windows 雙擊上傳：把「Claude outputs」裡的 workflow 移進 .github/workflows（只有第一次），
-                        git add -A → commit → pull --rebase → push origin master（CRLF、純 ASCII）
+                        git add -A → commit → fetch、需要時 rebase → push origin master（CRLF、純 ASCII）；衝突時的處理見第 5 節
 CNAME                   自訂網域 friedturtleee.me（使用者在 GitHub 上建立）
 README.md（一行簡介）/ GUIDE.md（使用說明）/ DESIGN.md / HANDOFF.md / CLAUDE.md
 admin/                  後台子專案（見第 9 節）；根目錄 tsconfig 已排除它，.gitignore 排除 admin/node_modules、.wrangler、.dev.vars
@@ -140,16 +211,20 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 ### 數學公式
 - `integrations/math.mjs`：`markdownWithMath()` 把 Astro 內建的 Markdown 處理器（Sätteri，`features.math`）包一層，輸出 HTML 後再把公式換成 KaTeX 的 HTML＋MathML。**要等標題 id 和目錄產生後才換**，不然目錄會變成一大串 HTML，所以不能寫成一般外掛。
 - 讀者端不跑 JS；`/katex/`（樣式＋woff2）由同一個 integration 產生，只有 `hasMath` 的文章會載入。
-- 規則：`$…$` 中間有中文（`\text{}` 以外）就當一般文字；整段只有 `$$…$$` 會置中。後台預覽 `admin/public/math.js`、`ui.js` 的 `isMath` 是同一套規則，改一邊要改另一邊。
+- 規則：`$…$` 中間有中文（`\text{}` 以外）就當一般文字：只有那兩個 `$` 是文字，中間的粗體、連結、別的公式照常處理（`math.mjs` 把那幾個 `$` 跳脫後重新轉一次）；整段只有 `$$…$$` 會置中。後台預覽 `admin/public/math.js`、`ui.js` 的 `isMath`、存檔檢查 `images.ts` 的 `isMath` 是同一套規則，改一個要改全部。
 
 ### 圖片
 - 放在 `public/` 底下，用 `/projects/x.webp`、`/images/blog/x.webp` 引用。`integrations/image-size.mjs` 在建置完成後替站內圖片補上 width／height、延後載入，避免版面跳動。
+- **文章內文的圖片不能用相對路徑**（`images/a.png`）：Astro 會當成 repo 裡的檔案，找不到就讓整個網站建置失敗，草稿也一樣。後台存檔時會擋（見第 9 節）；直接在 GitHub 上改檔案時要自己注意。
 
 ### 動態頁（/activity/）與熱力圖
-- 資料先內嵌在頁面裡（`solves.json`、`ratings.json`），`live.ts` 再補上最新的（暫存 5 分鐘在 sessionStorage）。抓不到就維持內嵌的資料，頁面照常。訪客的瀏覽器會直接連到 codeforces.com 和 kenkoooo.com。AtCoder 的 rating 和題名不開放跨網站讀取，所以新的 AtCoder 題目先只顯示題號，rating 等 GitHub Actions 更新。
+- 資料先內嵌在頁面裡（`solves.json`、`ratings.json`），`live.ts` 再補上最新的（暫存 5 分鐘在 sessionStorage）。抓不到就維持內嵌的資料，頁面照常；只抓到一部分時照用，但不暫存、也不顯示「已更新到最新」（`complete`）。Codeforces 每 2 秒只收一個請求，所以兩個請求錯開 2.1 秒。訪客的瀏覽器會直接連到 codeforces.com 和 kenkoooo.com。AtCoder 的 rating 和題名不開放跨網站讀取，所以新的 AtCoder 題目先只顯示題號，rating 等 GitHub Actions 更新。
 - CF 的比賽日期是 rating 更新的時間，常常已經是隔天；`placeContests()` 用「往前三天內第一次解出這場題目的那天」當比賽日。
 - 熱力圖的「今天」是訪客打開網頁那一刻的台北日期，不是建置日期。深淺門檻在 `heatLevel()`（1、3、5、7 題）。
-- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&p=平台&t=solve|contest&q=關鍵字`。
+- 熱力圖換資料時（選了一天、抓到最新紀錄、換篩選），用鍵盤移到的那一天要保留（`heatmap.ts` 的 `byKey`），不然再按 Enter 不能取消、方向鍵會跳回今天。滑鼠和觸控不保留，換資料就收起提示框。
+- 抓到新紀錄時用 `patchFeed()` 只換有變的那幾天，不要整個清單重畫：訪客可能已經往下看、或焦點在某個連結上。上面插入新的日期時會自己把畫面移回原本看的那一天；`SmoothScroll.astro` 捲到一半時發現頁面被別的程式移動過（`written`），要整段跟著平移。
+- 走勢圖提示框的日期和這裡一樣是比賽當天（`contests.ts` 的 `contests`）；橫軸的位置還是用 rating 更新的時間。
+- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&p=平台&t=solve|contest&q=關鍵字`；按上一頁時網址會變回舊的條件，要用 `popstate` 重新讀（`/blog/` 也是）。
 
 ### 分享預覽圖
 - `integrations/og-image.mjs`：建置完成後從每頁的 JSON-LD 讀標題、日期、標籤，用網站的字型轉成 SVG 路徑（`fontkitten`）再用 `sharp` 輸出 PNG。這兩個是 Astro 帶進來的套件，沒有另外列在 package.json；升級 Astro 後如果建置 log 出現「分享預覽圖產生失敗」，會自動改用 `public/og.png`，網站照常。
@@ -184,7 +259,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - 型別：`src/lib/types.ts` 的 `RatingsData`。CF unrated 帳號 rating＝0、沒有 rank，元件用 `contests.length === 0` 判斷。
 - 解題紀錄在 `src/data/solves.json`（型別 `SolvesData`）：`{ codeforces: { handle, days }, atcoder: { handle, days } }`，`days` 是「日期 → [[題目代號, 題名, 比賽代號?], …]」，一天一行。每題只算第一次 AC 的那一天（台北時間）。AtCoder 的比賽代號和題目代號推得出來的一樣時省略。
 - AtCoder Problems 題名清單裡的 `problem_index` 不可靠（abc288_a 標成 B），題號一律從題目代號最後一段取。題名清單 1 MB 以上，有新題目時才下載。
-- 解題紀錄抓失敗、題數比原本少時保留舊的（換帳號時不沿用），也不影響腳本的結束代碼。`update-ratings.yml` 會 commit `ratings.json` 和 `solves.json` 兩個檔案。
+- 解題紀錄抓失敗、資料不完整時保留舊的（換帳號時不沿用），也不影響腳本的結束代碼。怎麼判斷：AtCoder 看題數有沒有變少；Codeforces 逐題比對（`restore()`），原本記在那一天的題目，**那天的提交都有結果、而且沒有 AC**（被 hack、重測沒過）才移除，**查不到提交或還在重測**的保留，新解的照樣加進去。不要改回只比題數、也不要因為少了一題就整份不更新：被 hack 一題、或一場 gym 被設成不公開之後，新解的題目會一直存不進去。`update-ratings.yml` 會 commit `ratings.json` 和 `solves.json` 兩個檔案。
 - Claude 的沙盒連不到 codeforces.com／atcoder.jp；目前的 `ratings.json` 是用使用者電腦的內建瀏覽器抓真實資料後產生的（2026-12-21）。之後由 GitHub Actions 自動更新。
 
 ## 5. 怎麼跑、怎麼驗證
@@ -199,6 +274,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - 使用者會在後台改內容，所以**GitHub 上的內容可能比他電腦的資料夾新**。開工前先看遠端（repo 是公開的，可以 clone）再改，不要用舊的 `awards.yaml`／`ratings.json` 蓋回去。
 - 新增或改了 `content.config.ts`、`astro.config.mjs` 後要重開 dev server。
 - **上傳到 GitHub**：使用者雙擊 `upload-to-github.cmd`（或 PowerShell `.\upload-to-github.cmd "commit 訊息"`），用使用者自己電腦上的 git 帳號 push；push 到 master 會自動部署。
+  - 和 GitHub 上的修改衝突時，腳本會列出檔案、`git rebase --abort` 回到使用者自己的 commit、什麼都不上傳。開始前如果發現有做到一半的 rebase 或 merge、或 `git stash pop` 留下的衝突就停下來，因為 `git add -A` 會把衝突標記（`<<<<<<<`）一起 commit 上去。
+  - 改這個腳本時：rebase 那一段要留在**同一個括號區塊**裡（rebase 會換掉正在執行的檔案，cmd 是一段一段讀的）；已經合併過就不要再 rebase（會叫使用者把解過的衝突再解一次）；檔案被別的程式開著時 rebase 會失敗但沒有衝突，要另外說明。
 - 修改後至少：`npm run build` 成功；深色／淺色、桌機／手機（390、360px）看過；設定「減少動態效果」時內容要直接顯示；捲到底所有 `data-reveal` 都要出現。
 - 之前每次修改都用 axe-core 跑過所有頁面（兩種主題）＝ 0 個問題，維持這個標準。
 - 改了 `scripts/fetch-ratings.mjs` 要跑 `npm test`（假資料，不連網路）。
@@ -218,6 +295,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 ## 7. 待辦／還沒做的
 
+- [ ] 修「已知問題」1、2（第 0 節）：後台測試共用 `.wrangler` 造成的偶發失敗、`RatingChart.astro` 的 `<` 跳脫。等使用者 code review 後再一起處理。
 - [ ] 使用者要換成自己的內容：`profile.yaml`（about 還是「TODO」）、`projects.yaml`（還是「範例」）、兩篇範例文章。`awards.yaml` 已是真實獎項（2026-12-22 用後台填的）。
 - [x] 部署已正常：2026-12-21 使用者用 `upload-to-github.cmd` 上傳（commit 5a1d2c3「Update site」，含 workflows），friedturtleee.me 已是新網站（Pages Source = GitHub Actions）。
 - [x] **後台已上線**：使用者完成設定並部署，2026-12-22 已用它改過獎項。之後改 `admin/` 的程式，push 到 master 就會自動部署（見下一項）。
@@ -230,6 +308,9 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2026-12-23**｜修 code review 剩下的 47 個小問題，以及審查這兩批修正時找到的 17 個和 9 個。後台：離開確認不再弄亂上一頁／下一頁、確認框連問兩次時不會失效；載入舊版本、捨棄、圖片傳完、清單存檔這幾個「等待途中又改了東西」的情況不會弄錯；同名文章的舊草稿先問再處理；搜尋和部署狀態失敗後會再試；清單可以用畫面上的字篩選；手機選單的焦點、Esc、背景捲動，360px 不再左右捲；提示文字對比夠；標題有 `[skip ci]`、標籤是數字、圖片網址有 `%` 時存得進去或有說明；最近修改不會被自動更新擠掉。網站：滑鼠點過圖表後提示框會收起來；即時更新只換有變的那幾天、抓不完整不說是最新；篩選條件和上一頁一致；頁尾日期包含解題紀錄；走勢圖和動態頁的比賽日期一致；文章沒寫日期時建置失敗（之前變成 1970 年）；金額之間的粗體和連結正常顯示；標題的國旗、家庭 emoji 不會被拆開；註解不會出現在搜尋資料；站內連結跳過去後 Tab 從那裡接著走。流程：自動更新推送前先接上別人的 commit、部署失敗會補；上傳腳本多處理 stash 衝突、檔案被占用、執行中又存檔；後台測試不再搶資料庫｜`admin/public/`（`app`、`shell`、`ui`、`palette`、`app.css`、`modules/`）、`admin/src/modules/site-content/`、`admin/test/run.mjs`、`integrations/{math,og-image}.mjs`、`src/lib/{heatmap,live,words,blog}.ts`、`src/content.config.ts`、`src/pages/{activity.astro,sitemap.xml.ts,blog/}`、`src/components/{RatingChart,Footer,QuickSearch,SmoothScroll}.astro`、`scripts/fetch-ratings.mjs`、`tests/`、`update-ratings.yml`、`upload-to-github.cmd`、文件
+- **2026-12-23**｜修 code review 找到的 10 個中等問題。後台：建立新文章途中打的字不會不見（建立後在同一個畫面接著編輯）；上傳圖片不會取代選到的文字；刪除途中換頁不會被帶走或丟掉那一頁沒存的內容；標題、摘要、標籤是日期時加引號；內文圖片用相對路徑時存檔會擋下來並說明（預覽也標出來）；啟動失敗後「重試」是整頁重來；一個模組載入失敗不影響總覽、側欄、搜尋。網站：熱力圖用鍵盤選了一天後停在同一天，再按 Enter 可以取消。腳本：上傳時遇到衝突會還原並停下來，不會把衝突標記傳上去；Codeforces 的 AC 被 hack 後照新的移除，不會卡住之後的解題紀錄。測試多了 14 項｜`admin/public/app.js`、`admin/public/ui.js`、`admin/public/modules/site-content/posts.js`、`shared.js`、`admin/src/modules/site-content/images.ts`（新）、`yamlio.ts`、`index.ts`、`admin/test/run.mjs`、`src/lib/heatmap.ts`、`scripts/fetch-ratings.mjs`、`tests/fetch-ratings.test.mjs`、`upload-to-github.cmd`、`HANDOFF.md`、`admin/README.md`、`GUIDE.md`、`DESIGN.md`
+- **2026-12-23**｜交接文件加上第 0 節「目前狀態」：線上狀況、已知問題、還沒驗證的、code review 指引；更正過時的說明（沒有改程式）｜`HANDOFF.md`、`CLAUDE.md`、`admin/README.md`
 - **2026-12-23**｜後台改成真正的管理介面（使用者：「現在他不像管理介面，我的個人網站只是一個元件」），取代前一天和網站同一套視覺的版本：左側欄＋頂列、表格、較小的字級，拿掉大標題、逐字動畫、滑鼠流體；個人網站變成 Websites 底下的一個網站，有自己的概況頁。新功能：Overview 的「需要處理的事」、Deployments（所有自動工作的紀錄）、System（GitHub token 到期日、登入、草稿）、Ctrl+K 搜尋、清單篩選。模組介面改成 `nav`／`overview`／`attention`／`search`／`commands` 五個選用的匯出，伺服器端的 `description`、`summary` 換成 `icon`｜`admin/public/{index.html,app.js,shell.js,palette.js,ui.js,drafts.js,app.css}`、`admin/public/modules/**`、`admin/src/modules/**`、`admin/src/{index,auth}.ts`、`admin/src/lib/github.ts`、`admin/scripts/sync-site.mjs`、`admin/test/*`、文件
 - **2026-12-23**｜`README.md` 改成只有一行簡介，原本的使用說明搬到 `GUIDE.md`｜`README.md`、`GUIDE.md`、`CLAUDE.md`、`HANDOFF.md`
 - **2026-12-23**｜Rating 區新增 Activity（取代前一晚剛上線的圓點月曆 Practice、題目難度、`/contests/`；`ratings.json` 裡舊的 `activity` 欄位沒有用了，下次 rating 有變動時腳本會自動拿掉）：CF 和 AtCoder 合併的解題熱力圖（顏色＝目前段位色，深淺四級），三個數字用圖示；點某一天到新的動態頁 `/activity/`，看那天解了哪些題、打了哪場比賽（比賽當天解的題目收成 A、B、C 方格），可篩選平台／類型、搜尋、往前看半年，打開時直接向 Codeforces 與 AtCoder Problems 抓最新紀錄｜`scripts/fetch-ratings.mjs`、`tests/fetch-ratings.test.mjs`（`npm test`）、`src/data/solves.json`、`lib/{activity,heatmap,live,contests,data,types}.ts`、`components/{Activity,Heatmap,Stats,RatingStats,Icon,Nav,CompetitiveProgramming,RatingChart,QuickSearch}.astro`、`pages/activity.astro`、`search.json.ts`、`sitemap.xml.ts`、`global.css`（`.chart-tip`、`.tag-btn` 改成共用）、`.github/workflows/update-ratings.yml`
@@ -271,7 +352,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 **架構**
 - Cloudflare Worker（`admin/src/index.ts`），只掛在 custom domain admin.friedturtleee.me（`workers_dev`、`preview_urls` 都關掉）。介面是 `admin/public/` 的純 HTML／CSS／ES module，`assets.run_worker_first: true` 讓靜態檔也先經過登入檢查。
 - 依賴只有 `jose`（驗 Google ID token）和 `yaml`；開發用 `wrangler`、`typescript`、`@cloudflare/workers-types`。沒有用 Hono 等框架，路由是 `src/router.ts` 自己寫的。
-- **顏色與字型和網站共用**：`wrangler.jsonc` 的 `build.command` 在 dev／deploy 前執行 `admin/scripts/sync-site.mjs`，從網站原始碼產生 `public/gen/`（gitignore）：`tokens.css`（`global.css` 的 @font-face、:root、淺色主題、手機尺寸，加上目前段位色）、兩個字型（完整常用字，不裁字）、KaTeX。`app.css` 是後台自己的版面、字級與密度（`--side-w`、`--fs-ui`…），顏色與字型用網站的 token（`--c-*`、`--f-*`）；不用強調色（段位色），只有文章預覽例外。改了 `global.css` 的結構（例如 `:root` 的寫法）時，這個腳本找不到會直接讓部署失敗並說明。
+- **顏色與字型和網站共用**：`wrangler.jsonc` 的 `build.command` 在 dev／deploy 前執行 `admin/scripts/sync-site.mjs`，從網站原始碼產生 `public/gen/`（gitignore）：`tokens.css`（`global.css` 的 @font-face、:root、淺色主題、手機尺寸，加上目前段位色）、兩個字型（完整常用字，不裁字）、KaTeX。`app.css` 是後台自己的版面、字級與密度（`--side-w`、`--fs-ui`…），顏色與字型用網站的 token（`--c-*`、`--f-*`）；不用強調色（段位色），只有文章預覽例外；輸入框外框、滑過的底色這些中間的灰色用 `color-mix()` 從 token 算出來。改了 `global.css` 的結構（例如 `:root` 的寫法）時，這個腳本找不到會直接讓部署失敗並說明。
 
 **安全**（任何修改都不能弱化這些）
 1. Google 登入（`src/auth.ts`）：`/auth/login` 產生 state、nonce、PKCE（S256）放進簽章 cookie `__Host-admin_oauth`（10 分鐘）→ Google → `/auth/callback` 核對 state、用 code＋client secret＋verifier 換 ID token → jose 驗 ID token（Google JWKS、RS256、issuer accounts.google.com、audience＝GOOGLE_CLIENT_ID、必要 claims exp/iat/sub/email/nonce）、nonce、`email_verified === true`、email 白名單 ALLOWED_EMAILS → 發 session cookie `__Host-admin_session`（HMAC(SESSION_SECRET, "session|"+body) 簽章、12 小時、HttpOnly、Secure、SameSite=Lax）。沒有任何由使用者決定的轉址目標（登入後一律回 `/`）。
@@ -289,9 +370,12 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - 伺服器：`src/modules/<id>/` 實作 `AdminModule`（`src/modules/types.ts`：id、name（英文）、icon、`routes(router)`），在 `src/modules/index.ts` 註冊；API 自動掛在 `/api/m/<id>/…`。
 - 介面：`public/modules/<id>.js` export `mount(el, app, route, alive)`；選用 `nav`（側欄底下的項目）、`overview`、`attention`（需要處理的事）、`search`、`commands`。`app` 提供 `api()`（自動帶 CSRF）、`toast()`、`confirm()`、`setDirty()`、`navigate()`、`setCrumbs()`、`setNavInfo()`（側欄的筆數與狀態）、`onSave()`、`onLeave()`、`dock`…。網址 `#/m/<id>/…`。
 - 介面檔案：`app.js`（路由、API、總覽、離開提醒；開頭的註解是模組介面的完整說明）、`shell.js`（側欄、頂列、手機抽屜、深淺色；不知道有哪些功能，內容都由模組提供）、`palette.js`（Ctrl+K）、`ui.js`（元素、頁首、表格、圖示、toast、Markdown 預覽）、`drafts.js`（沒存的內容暫存在 localStorage，14 天）、`upload.js`（圖片在瀏覽器縮到 1600px、轉 WebP，順便去掉 EXIF）、`modules/site-content/{shared,form,list,posts,markdown}.js`（`markdown.js`＝內文工具列與快捷鍵，指令都是純函式，改規則時同步改 `test/run.mjs` 的「Markdown 工具」測試）。清單的 `<li>` 是固定的，重排時只搬動 DOM，焦點和表單內容不會掉。
-- **不能弄丟使用者內容的規則**（2026-12-22 審查後訂的，改介面時要守住）：表單只回報「有動過的那個欄位」，沒動過的照原樣送回；設定以外的 YAML 欄位原樣保留；有草稿時先選「接著改／丟掉」，選之前編輯區是 `inert`；草稿只在存檔成功、捨棄成功或確認離開後才刪，關分頁和登入過期時會重寫一份；載入歷史版本前若有未儲存的變更要先問；`await` 之後要確認畫面還在（`isConnected`）才動狀態；插入圖片只能插進內文。
+- **不能弄丟使用者內容的規則**（2026-12-22 審查後訂的，改介面時要守住）：表單只回報「有動過的那個欄位」，沒動過的照原樣送回；設定以外的 YAML 欄位原樣保留；有草稿時先選「接著改／丟掉」，選之前編輯區是 `inert`；草稿只在存檔成功、捨棄成功或確認離開後才刪，關分頁和登入過期時會重寫一份；載入歷史版本前若有未儲存的變更要先問（拿到內容**之後**才問，等待時也可能打字）；`await` 之後要確認畫面還在（`isConnected`）才動狀態；插入圖片只能插進內文，而且插在選取範圍後面、不能取代選到的字；新文章建立成功後在**同一個畫面**變成編輯那篇文章（`posts.js` 的 `becomeExisting()`），不要改回重新載入，存檔途中打的字會不見；那個檔名以前留下的草稿也要先問，不能直接蓋掉（焦點放在說明上、不放在按鈕上；換成舊草稿前若畫面上有新打的字要再問一次；沒回答之前按「捨棄」也不刪那份草稿）；清單存檔途中又改的那幾筆，「已修改」要留著；刪除之類的請求回來時如果已經換頁，只顯示結果，不要動到那一頁的狀態。
+- **存檔不能讓網站建置失敗**：內文圖片用相對路徑、網址裡有單獨的 `%` 會擋下來（`images.ts`；跳過程式碼、公式、HTML，2026-12-23 用 3 萬篇隨機文章和 Astro 的處理器比對過，改規則時要再比對）；標題、摘要、標籤剛好是日期（`2026-12-21`）時，`writeMarkdown()` 會加引號，不然 Astro 會讀成日期物件。日期欄位照舊不加引號。
+- **離開確認和瀏覽紀錄**：`app.js` 把每一頁是第幾筆記在 `history.state.i`。有沒存的變更時先 `history.go()` 退回原本那一頁再問，不要用 `replaceState` 改掉到達的那一筆（上一頁、下一頁的紀錄會被蓋掉）。`replaceHash()` 要保留 `history.state`。點目前這一頁的連結時瀏覽器會清掉 `history.state`，前後兩筆網址相同時不會有 `hashchange`，所以另外用 `popstate` 的 `samePage()` 把編號接回來；拿掉的話，離開確認會一直重複跳出來。`<dialog>` 的 `close` 事件會晚一點才到，所以 `confirmDialog()` 要認得是不是自己那一次。
+- **一個模組壞掉不能影響其他的**：`app.js` 的 `loadAll()` 每個模組各自載入，失敗的在 Overview 的 Attention 顯示。啟動時的兩個請求成功（`booted`）之前不畫任何頁面，這時的「重試」是整頁重新整理。之後載入成功的模組會自己補上側欄的項目。搜尋有一部分沒讀到時不能記起來（`incomplete`）。
 - Deployments（`deployments`）讀 `SITES` 裡每個 repo 的 Actions 紀錄；System（`system`）讀 `/rate_limit`（到期日在 `github-authentication-token-expiration` 標頭，GitHub 沒給就顯示沒有）。兩個都只讀；System 的機密只回報有沒有設定，不能回傳內容。token 沒有 Actions 寫入權限，所以後台不能重跑工作，不要為了這個加大權限。
 - Websites（`site-content`；id 不要改，草稿和書籤都用它）：`sites.ts` 設定每個網站的 repo 與可編輯的集合；集合類型 `yaml-list`（獎項、專案）、`yaml-object`（個人資料，只改列出的欄位、保留註解）、`markdown-folder`（文章，frontmatter＋內文）。欄位類型見 `schema.ts`，伺服器端驗證在 `validate.ts`，YAML 讀寫（保留開頭註解、同行註解）在 `yamlio.ts`。文章列表用 GitHub GraphQL 一次讀完（失敗時改成一篇一篇讀、最多 40 篇）。部署狀態只看 `sites.ts` 的 `deployWorkflow`。
 - **個人網站的資料格式改了（例如 awards.yaml 加欄位），要同步改 `sites.ts` 的欄位設定**，以及 `admin/test/fixtures/` 的範例檔。
 
-**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程；220 多項，包含日期排序、歷史版本、圖片上傳、偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本；第三次 2026-12-22：改版後，沒有安全漏洞，修正了 10 個會弄丟或寫錯內容的操作順序）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。
+**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程，暫存資料各放一個資料夾（`--persist-to`），不然同時啟動會搶同一個 SQLite 檔；246 項，包含日期排序、歷史版本、圖片上傳、偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本；第三次 2026-12-22：改版後，沒有安全漏洞，修正了 10 個會弄丟或寫錯內容的操作順序）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。

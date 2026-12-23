@@ -266,8 +266,12 @@ import Icon from './Icon.astro';
     openBtn.addEventListener('click', open);
     dialog.querySelector('[data-qs-close]')?.addEventListener('click', () => dialog.close());
     // 點內容以外的地方關閉
+    const outside = (t: EventTarget | null) => t === dialog || (t as Element).classList.contains('qs-inner');
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => (pressedOutside = outside(e.target)));
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog || (e.target as Element).classList.contains('qs-inner')) dialog.close();
+      // 在輸入框裡選文字、拖到外面才放開，也會在外層產生 click：按下去的地方也要在外面才算
+      if (pressedOutside && outside(e.target)) dialog.close();
     });
     // 點到清單的空白處時，焦點留在輸入框
     list.addEventListener('mousedown', (e) => {

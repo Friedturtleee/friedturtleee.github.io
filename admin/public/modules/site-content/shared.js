@@ -64,7 +64,8 @@ export async function refreshDeploys(app, site) {
     }
   } catch {
     if (!d.text) setDeploy(app, site, '', '無法取得部署狀態');
-    again = Boolean(d.watching);
+    // 剛才還在部署的話，這次連不到也要繼續問，不然會一直停在「部署中」
+    again = Boolean(d.watching) || d.cls === 'is-running';
   }
   if (!d.until) d.until = Date.now() + WATCH;
   if (again && Date.now() < d.until) d.timer = setTimeout(() => refreshDeploys(app, site), POLL);
@@ -147,11 +148,15 @@ export function metaRow(app, site, { source, historyPath, onLoad, extra = [] }) 
     }
   });
   const pick = async (commit, button) => {
-    if (app.dirty && !(await app.confirm('有還沒儲存的變更，載入舊版本會蓋掉它們。確定要載入？', '載入'))) return;
     button.disabled = true;
     try {
       const data = await app.api('GET', `${historyPath}/${commit.sha}`);
       if (!row.isConnected) return;
+      // 拿到內容才問：等待的時候也可能又打了字
+      const go = !app.dirty || (await app.confirm('有還沒儲存的變更，載入舊版本會蓋掉它們。確定要載入？', '載入'));
+      if (!row.isConnected) return;
+      button.disabled = false;
+      if (!go) return button.focus({ preventScroll: true });
       panel.hidden = true;
       btn.setAttribute('aria-expanded', 'false');
       btn.focus({ preventScroll: true });
@@ -196,7 +201,10 @@ export function draftNotice(app, draft, stale, { lock, onRestore, onDrop }) {
   const hold = (on) => {
     for (const x of lock) x.inert = on;
   };
-  const choose = (fn) => () => {
+  const choose = (fn, replaces) => async () => {
+    // 剛建立的文章：等待儲存時打的字還在畫面上，不能不問就換掉
+    if (replaces && app.dirty && !(await app.confirm('畫面上有剛才打的、還沒儲存的內容，接著改舊的會蓋掉它們。確定要換？', '換成舊的'))) return;
+    if (!el.isConnected) return;
     hold(false);
     el.remove();
     fn();
@@ -205,10 +213,10 @@ export function draftNotice(app, draft, stale, { lock, onRestore, onDrop }) {
   hold(true);
   const el = h(
     'div',
-    { class: 'notice', role: 'status' },
+    { class: 'notice', role: 'status', tabindex: '-1' },
     h('span', { class: 'dot is-accent', 'aria-hidden': 'true' }),
     h('p', {}, `上次有改到一半、還沒儲存的內容（${shortTime(new Date(draft.at).toISOString())}）。${stale ? '之後檔案在別處改過，接著改再儲存會蓋掉那些修改。' : ''}`),
-    h('button', { class: 'text-btn', type: 'button', onclick: choose(onRestore) }, '接著改'),
+    h('button', { class: 'text-btn', type: 'button', onclick: choose(onRestore, true) }, '接著改'),
     h('button', { class: 'text-btn is-quiet', type: 'button', onclick: choose(onDrop) }, '丟掉'),
   );
   return el;
@@ -292,7 +300,7 @@ export function saveBar(app, site, { label = '儲存', ready = false, draft, sna
   };
   btn.addEventListener('click', run);
   msg.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.isComposing) run();
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) run(); // 注音選字的 Enter 不算（Safari 只看得出 229）
   });
   app.onSave(run);
 
@@ -301,9 +309,10 @@ export function saveBar(app, site, { label = '儲存', ready = false, draft, sna
     if (!(await app.confirm('確定要捨棄還沒儲存的變更？', '捨棄'))) return;
     // 先確定拿得到原本的內容才收起來；失敗的話維持「未儲存」，不要讓舊的修改留在畫面上又看起來沒事
     if (!(await reload())) return;
+    if (!bar.isConnected) return; // 重新載入時已經換到別頁：草稿在離開時處理過了，不要動到那一頁的「未儲存」
     draft?.clear();
     app.setDirty(false);
-    if (bar.isConnected) set('idle');
+    set('idle');
   });
 
   const keep = () => {
@@ -318,6 +327,12 @@ export function saveBar(app, site, { label = '儲存', ready = false, draft, sna
   return {
     get message() {
       return msg.value.trim();
+    },
+    /** 新文章建立後在同一個畫面接著編輯：換掉按鈕文字，草稿也改存到那篇文章底下 */
+    rebind(next) {
+      label = next.label;
+      draft = next.draft;
+      if (phase === 'idle' || phase === 'ready') text.textContent = label;
     },
     markDirty() {
       if (!bar.isConnected) return; // 上傳之類的工作做完時已經換頁了

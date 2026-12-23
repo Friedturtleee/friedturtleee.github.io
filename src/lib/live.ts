@@ -6,11 +6,17 @@ import { taipeiDay, toSolve, type Contest, type Solve } from './activity';
 const CACHE_KEY = 'activity-live';
 const CACHE_MS = 5 * 60_000;
 const TIMEOUT_MS = 12_000;
+/** Codeforces 規定每 2 秒最多一個請求 */
+const CF_GAP_MS = 2_100;
 
 export interface Live {
   solves: Solve[];
   contests: Contest[];
+  /** 全部都抓到了；有一個失敗就是 false，抓到的照樣可以用 */
+  complete: boolean;
 }
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const get = async (url: string) => {
   const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), credentials: 'omit' });
@@ -72,18 +78,23 @@ async function atcoderSolves(handle: string, since: string): Promise<Solve[]> {
 export async function fetchLive(handles: { codeforces?: string; atcoder?: string }, since: string): Promise<Live | null> {
   try {
     const saved = JSON.parse(sessionStorage.getItem(CACHE_KEY) ?? 'null') as { at: number; live: Live } | null;
-    if (saved && Date.now() - saved.at < CACHE_MS) return saved.live;
+    if (saved?.live.complete && Date.now() - saved.at < CACHE_MS) return saved.live;
   } catch {
     // 沒有可用的暫存
   }
+  const { codeforces, atcoder } = handles;
   const [cf, rated, ac] = await Promise.allSettled([
-    handles.codeforces ? codeforcesSolves(handles.codeforces) : [],
-    handles.codeforces ? codeforcesContests(handles.codeforces) : [],
-    handles.atcoder ? atcoderSolves(handles.atcoder, since) : [],
+    codeforces ? codeforcesSolves(codeforces) : [],
+    // 同時送出的話，第二個常常會被 Codeforces 拒絕
+    codeforces ? wait(CF_GAP_MS).then(() => codeforcesContests(codeforces)) : [],
+    atcoder ? atcoderSolves(atcoder, since) : [],
   ]);
   const value = <T,>(r: PromiseSettledResult<T[]>) => (r.status === 'fulfilled' ? r.value : []);
-  if ([cf, rated, ac].every((r) => r.status === 'rejected')) return null;
-  const live = { solves: [...value(cf), ...value(ac)], contests: value(rated) };
+  const results = [cf, rated, ac];
+  if (results.every((r) => r.status === 'rejected')) return null;
+  const complete = results.every((r) => r.status === 'fulfilled');
+  const live: Live = { solves: [...value(cf), ...value(ac)], contests: value(rated), complete };
+  if (!complete) return live; // 只有一部分：不要記起來，下次打開再抓
   try {
     sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), live }));
   } catch {

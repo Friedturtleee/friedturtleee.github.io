@@ -8,11 +8,28 @@ const OPENING = /^[（「『《【〈]$/;
 
 export type Segment = { kind: 'space' } | { kind: 'word'; chars: string[]; keep: boolean };
 
+/** 看起來是一個字的才算一個字：國旗、家庭這類 emoji 是好幾個字元接起來的，拆開會變成別的圖 */
+const graphemes = new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' });
+const kindOf = (g: string) => (/^\s+$/.test(g) ? 'space' : /^[\x21-\x7e]$/.test(g) ? 'ascii' : 'other');
+
+/** 連續的空白、連續的英數各算一段，其他一個字一段 */
+function parts(text: string) {
+  const out: { kind: string; chars: string[] }[] = [];
+  for (const { segment } of graphemes.segment(text)) {
+    const kind = kindOf(segment);
+    const last = out[out.length - 1];
+    if (kind !== 'other' && kind === last?.kind) last.chars.push(segment);
+    else out.push({ kind, chars: [segment] });
+  }
+  return out;
+}
+
 export function splitWords(text: string): Segment[] {
   const out: Segment[] = [];
   let open = ''; // 還在等後面的字的開頭標點
-  for (const part of text.match(/\s+|[\x21-\x7e]+|[\s\S]/gu) ?? []) {
-    if (/^\s+$/.test(part)) {
+  for (const { kind, chars: own } of parts(text)) {
+    const part = own.join('');
+    if (kind === 'space') {
       out.push({ kind: 'space' });
       continue;
     }
@@ -25,7 +42,7 @@ export function splitWords(text: string): Segment[] {
       open += part;
       continue;
     }
-    const chars = [...open, ...part];
+    const chars = [...open, ...own];
     open = '';
     out.push({ kind: 'word', chars, keep: chars.length <= MAX_WORD });
   }

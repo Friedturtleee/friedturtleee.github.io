@@ -71,7 +71,7 @@ const sitesTable = (app, sites) =>
 const commitLog = (commits) =>
   commits.length
     ? h('ul', { class: 'log' }, commits.map((c) => h('li', {}, h('time', { datetime: c.date, title: fullTime(c.date) }, timeAgo(c.date)), h('span', { class: 'log-main' }, ext(c.url, commitTitle(c.title), 'row-link')))))
-    : h('p', { class: 'empty' }, '還沒有修改紀錄。');
+    : h('p', { class: 'empty' }, '最近沒有修改。');
 
 export function overview(app) {
   const table = h('div', {}, h('p', { class: 'loading' }, '載入中…'));
@@ -122,12 +122,13 @@ let searchCache = null;
 export async function search(app) {
   if (searchCache && Date.now() - searchCache.at < 60_000) return searchCache.items;
   const sites = await getSites(app);
+  let failed = false;
   const lists = await Promise.all(
     sites.flatMap((s) =>
       s.collections
         .filter((c) => c.type !== 'yaml-object')
         .map(async (c) => {
-          const res = await app.api('GET', collectionApi(s, c)).catch(() => null);
+          const res = await app.api('GET', collectionApi(s, c)).catch(() => void (failed = true));
           const rows = c.type === 'markdown-folder' ? (res?.entries ?? []).map((e) => ({ key: e.slug, data: e.data })) : (res?.items ?? []).map((data) => ({ key: itemKey(c, data), data }));
           return rows
             .filter((r) => r.key)
@@ -140,8 +141,11 @@ export async function search(app) {
         }),
     ),
   );
-  searchCache = { at: Date.now(), items: lists.flat() };
-  return searchCache.items;
+  const items = lists.flat();
+  // 有一部分沒讀到：先給讀到的，不要記起來，下次打開搜尋再試一次
+  if (failed) return Object.assign(items, { incomplete: true });
+  searchCache = { at: Date.now(), items };
+  return items;
 }
 
 // ---------------- 頁面 ----------------

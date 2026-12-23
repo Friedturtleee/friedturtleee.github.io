@@ -76,7 +76,8 @@ test('solves.json 的格式：一天一行，讀回來和原本一樣', async ()
   // 題名裡的引號、逗號、括號都不能弄壞內容
   data.codeforces.days['2026-03-03'] = [['3A', 'a","b],[c'], ['4A', '日本語', 'x-y']];
   assert.deepEqual(JSON.parse(formatSolves(data)), data);
-  const real = await readFile(SOLVES_PATH, 'utf8');
+  // Windows 上 git 取出的檔案可能是 CRLF，比較內容就好
+  const real = (await readFile(SOLVES_PATH, 'utf8')).replaceAll('\r\n', '\n');
   assert.equal(formatSolves(JSON.parse(real)), real);
 });
 
@@ -130,6 +131,58 @@ test('抓失敗、格式不對、題數變少時都保留舊的', async () => {
     assert.equal((await solves()).status, 'unchanged', JSON.stringify(broken).slice(0, 40));
     assert.equal(await readSolves(), before);
   }
+});
+
+test('Codeforces：AC 後來被 hack 的題目會移除，新解的題目照樣加入', async () => {
+  const { site, solves } = await setup();
+  await solves();
+  const hacked = cfSubmissions.map((s) => (s.problem.contestId === 1 && s.verdict === 'OK' ? { ...s, verdict: 'CHALLENGED' } : s));
+  site.cf = hacked;
+  let { status, data } = await solves();
+  assert.equal(status, 'written');
+  assert.deepEqual(data.codeforces.days, { '2026-03-02': [['2B1', 'Two "x","y"']] });
+  assert.ok(countSolves(data.atcoder.days) > 0);
+  site.cf = [{ verdict: 'OK', creationTimeSeconds: seconds('2026-03-05T04:00:00Z'), problem: { contestId: 9, index: 'C', name: 'Nine' } }, ...hacked];
+  ({ data } = await solves());
+  assert.deepEqual(data.codeforces.days['2026-03-05'], [['9C', 'Nine']]);
+});
+
+test('Codeforces：解過的題目查不到提交時保留，新解的題目照樣加入', async () => {
+  const { site, solves } = await setup();
+  await solves();
+  const solved = (contestId, iso) => ({ verdict: 'OK', creationTimeSeconds: seconds(iso), problem: { contestId, index: 'A', name: 'New' } });
+  // 例如 gym 被設成不公開：之後永遠查不到 1A 的提交，不能因此再也不更新
+  site.cf = [solved(50, '2026-03-05T04:00:00Z'), solved(51, '2026-02-28T17:00:00Z'), ...cfSubmissions.filter((s) => s.problem.contestId !== 1)];
+  const { status, data } = await solves();
+  assert.equal(status, 'written');
+  assert.deepEqual(Object.entries(data.codeforces.days), [
+    ['2026-03-01', [['1A', 'One'], ['51A', 'New']]],
+    ['2026-03-02', [['2B1', 'Two "x","y"']]],
+    ['2026-03-05', [['50A', 'New']]],
+  ]);
+  assert.equal((await solves()).status, 'unchanged');
+  // 又查得到時照解題時間排回去
+  site.cf = [...site.cf, ...cfSubmissions.filter((s) => s.problem.contestId === 1)];
+  assert.deepEqual((await solves()).data.codeforces.days['2026-03-01'], [['51A', 'New'], ['1A', 'One']]);
+});
+
+test('Codeforces：還在重測時保留舊的，就算同一題之前錯過', async () => {
+  const { site, solves, readSolves } = await setup();
+  const wrong = { verdict: 'WRONG_ANSWER', creationTimeSeconds: seconds('2026-02-28T17:00:00Z'), problem: { contestId: 1, index: 'A', name: 'One' } };
+  site.cf = [...cfSubmissions, wrong];
+  await solves();
+  const before = await readSolves();
+  for (const verdict of ['TESTING', 'SUBMITTED', 'FAILED', undefined]) {
+    site.cf = [...cfSubmissions.map((s) => (s.problem.contestId === 1 ? { ...s, verdict } : s)), wrong];
+    assert.equal((await solves()).status, 'unchanged', String(verdict));
+  }
+  // 別天錯過不代表 AC 那天的提交被改判
+  site.cf = [...cfSubmissions.filter((s) => s.problem.contestId !== 1), { ...wrong, creationTimeSeconds: seconds('2026-02-20T04:00:00Z') }];
+  assert.equal((await solves()).status, 'unchanged');
+  assert.equal(await readSolves(), before);
+  // 重測結果出來是錯的：移除
+  site.cf = cfSubmissions.map((s) => (s.problem.contestId === 1 ? { ...s, verdict: 'WRONG_ANSWER' } : s));
+  assert.equal((await solves()).data.codeforces.days['2026-03-01'], undefined);
 });
 
 test('換帳號後不沿用舊帳號的紀錄', async () => {

@@ -33,8 +33,10 @@ const checkField = (f: Field, raw: unknown): { value?: unknown; error?: string }
   if (f.type === 'tags') {
     if (raw === undefined || raw === null || raw === '') return { value: [] };
     if (!Array.isArray(raw)) return { error: '格式錯誤' };
-    const tags = raw.map((t) => (typeof t === 'string' ? t.trim() : '')).filter(Boolean);
-    if (tags.length !== raw.length && raw.some((t) => typeof t !== 'string')) return { error: '每個標籤都要是文字' };
+    // 手寫的 [2026, React] 裡，2026 讀進來會是數字，先轉成文字（和下面的文字欄位、網站的 src/lib/data.ts 一樣）
+    const texts = raw.map((t) => (typeof t === 'number' && Number.isFinite(t) ? String(t) : t));
+    if (texts.some((t) => typeof t !== 'string')) return { error: '每個標籤都要是文字' };
+    const tags = texts.map((t: string) => t.trim()).filter(Boolean);
     if (tags.length > 30) return { error: '最多 30 個' };
     if (tags.some((t) => t.length > 50)) return { error: '每個最多 50 個字' };
     if (f.required && tags.length === 0) return { error: '必填' };

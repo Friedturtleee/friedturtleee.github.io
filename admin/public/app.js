@@ -6,7 +6,7 @@
 //   nav(app)                       選用：側欄底下的項目 [{ label, href, children }]；筆數和狀態用 app.setNavInfo() 補
 //   overview(app)                  選用：總覽頁上的區塊（ui.js 的 section），回傳元素或元素陣列
 //   attention(app)                 選用：需要處理的事 [{ level: 'is-bad' | 'is-warn' | 'is-accent', text, href, label }]
-//   search(app)                    選用：搜尋得到的內容 [{ label, hint, href, keywords }]
+//   search(app)                    選用：搜尋得到的內容 [{ label, hint, href, keywords }]；有一部分沒讀到時，在陣列加上 incomplete: true
 //   commands(app)                  選用：搜尋面板的動作 [{ label, icon, href 或 run }]
 import { h, toast, confirmDialog, announce, pageHead, section, status, reducedMotion } from './ui.js';
 import { setTree, setNavInfo, setCrumbs, syncActive, flatTree, closeDrawer, toggleTheme } from './shell.js';
@@ -19,8 +19,14 @@ const dialog = document.getElementById('dialog');
 
 let session = null;
 let modules = [];
+/** 拿到登入資料和模組清單了 */
+let booted = false;
 let dirty = false;
-let lastHash = location.hash || '#/';
+/** 目前這一頁是瀏覽紀錄裡的第幾筆（記在 history.state），使用者取消離開時才知道要退幾步 */
+let pos = history.state?.i ?? 0;
+history.replaceState({ i: pos }, '');
+/** 畫面上這一頁的網址 */
+let here = location.hash;
 let saveHandler = null;
 let leaveHandler = null;
 let renderId = 0;
@@ -94,8 +100,8 @@ function navigate(hash) {
 
 /** 換掉網址但不重新載入（例如從搜尋打開某一筆之後，網址改回清單） */
 function replaceHash(hash) {
-  history.replaceState(null, '', hash);
-  lastHash = hash;
+  history.replaceState(history.state, '', hash);
+  here = location.hash;
 }
 
 /** 編輯頁註冊存檔動作，Ctrl/⌘+S 會呼叫它；換頁時自動清掉 */
@@ -152,11 +158,24 @@ app.enter = enter;
 // ---------- 頁面 ----------
 
 const loaded = new Map();
+/** 載入失敗過的模組 */
+const failed = new Set();
 const load = async (id) => {
-  if (!loaded.has(id)) loaded.set(id, await import(`/modules/${id}.js`));
+  if (!loaded.has(id)) {
+    try {
+      loaded.set(id, await import(`/modules/${id}.js`));
+    } catch (err) {
+      console.error(err);
+      failed.add(id);
+      // 有些瀏覽器會記住失敗的 import，再試一次也不會重新下載，所以「重試」要重新整理
+      throw Object.assign(new Error(`「${modules.find((m) => m.id === id)?.name ?? id}」載入失敗，請檢查網路後重試。`), { reload: true });
+    }
+    if (failed.delete(id) && loaded.get(id).nav) buildNav(); // 這次成功了：補上它在側欄底下的項目
+  }
   return loaded.get(id);
 };
-const loadAll = () => Promise.all(modules.map(async (m) => ({ m, impl: await load(m.id) })));
+/** 每個模組各自載入；載入失敗的是 { m, impl: {}, error }，不影響其他模組 */
+const loadAll = () => Promise.all(modules.map((m) => load(m.id).then((impl) => ({ m, impl }), (error) => ({ m, impl: {}, error }))));
 
 /** 總覽：需要處理的事＋每個模組自己的區塊 */
 async function renderHome(id) {
@@ -167,7 +186,16 @@ async function renderHome(id) {
   const mods = await loadAll();
   if (id !== renderId) return;
   for (const { impl } of mods) if (impl.overview) grid.append(...[impl.overview(app)].flat());
-  const lists = await Promise.all(mods.map(({ m, impl }) => (impl.attention ? impl.attention(app).catch((err) => [{ level: 'is-bad', text: `${m.name}：${err.message}`, href: `#/m/${m.id}`, label: '查看' }]) : [])));
+  const lists = await Promise.all(
+    mods.map(async ({ m, impl, error }) => {
+      try {
+        if (error) throw error;
+        return (await impl.attention?.(app)) ?? [];
+      } catch (err) {
+        return [{ level: 'is-bad', text: error ? err.message : `${m.name}：${err.message}`, href: `#/m/${m.id}`, label: '查看' }];
+      }
+    }),
+  );
   if (id !== renderId) return;
   const order = ['is-bad', 'is-warn', 'is-accent'];
   const all = lists.flat().sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
@@ -196,6 +224,7 @@ const decode = (s) => {
 };
 
 async function render() {
+  if (!booted) return; // 還不知道有哪些模組，畫出來會是「找不到頁面」或空的總覽
   const id = ++renderId;
   const route = (location.hash || '#/').slice(2).split('/').filter(Boolean).map(decode);
   setDirty(false);
@@ -226,29 +255,53 @@ app.notFound = notFound;
 function showError(err) {
   console.error(err);
   const expired = err?.status === 401;
+  // 啟動時就失敗：側欄、搜尋、登出都還沒建立，要整頁重來
+  const retry = () => (expired ? relogin() : !booted || err?.reload ? location.reload() : render());
   main.replaceChildren(
     h(
       'div',
       { class: 'page' },
       pageHead('Error'),
-      h('div', { class: 'empty', role: 'alert' }, h('p', {}, err?.message ?? '發生錯誤。'), h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => (expired ? relogin() : render()) }, expired ? '重新登入' : '重試'))),
+      h('div', { class: 'empty', role: 'alert' }, h('p', {}, err?.message ?? '發生錯誤。'), h('p', {}, h('button', { class: 'btn', type: 'button', onclick: retry }, expired ? '重新登入' : '重試'))),
     ),
   );
 }
 
+/**
+ * 網址還是畫面上這一頁：不用換頁，只要記住現在是第幾筆。會發生在點了目前這一頁的連結（瀏覽器會清掉 history.state）、
+ * 前後兩筆的網址相同（從搜尋打開某一筆之後），或取消離開後退回來的時候
+ */
+function samePage() {
+  if (location.hash !== here) return false;
+  pos = history.state?.i ?? pos;
+  history.replaceState({ i: pos }, '');
+  return true;
+}
+// 網址沒有變的時候沒有 hashchange，只有 popstate
+window.addEventListener('popstate', samePage);
+
 // 有未儲存的變更時，切換頁面前先確認
 window.addEventListener('hashchange', async () => {
+  if (samePage()) return;
+  const to = history.state?.i ?? pos + 1; // 還沒記過的，就是新的一筆
+  history.replaceState({ i: to }, '');
   // 確認框開著時按了上一頁：先取消，不要在新的一頁上繼續原本的動作
   if (dialog.open) dialog.close('cancel');
   if (dirty) {
-    const target = location.hash;
-    history.replaceState(null, '', lastHash);
-    if (!(await confirmDialog('有還沒儲存的變更，離開後會捨棄。確定要離開這一頁？', '捨棄並離開'))) return;
+    // 先退回原本這一頁再問；不能直接改掉網址，那會把上一頁或下一頁的紀錄蓋掉
+    const steps = to - pos || 1; // 不能是 0，history.go(0) 會重新整理
+    history.go(-steps);
+    if (!(await confirmDialog('有還沒儲存的變更，離開後會捨棄。確定要離開這一頁？', '捨棄並離開'))) {
+      if (document.activeElement === document.body) main.focus({ preventScroll: true }); // 從手機選單點的：選單已經收起來了
+      return;
+    }
     leaveHandler?.('discard');
     setDirty(false);
-    history.replaceState(null, '', target);
+    history.go(steps);
+    return;
   }
-  lastHash = location.hash || '#/';
+  pos = to;
+  here = location.hash;
   closeDrawer();
   render();
   main.focus({ preventScroll: true });
@@ -270,8 +323,7 @@ window.addEventListener('hashchange', async () => {
     const back = sessionStorage.getItem('after-login');
     sessionStorage.removeItem('after-login');
     if (back?.startsWith('#/') && !location.hash) {
-      history.replaceState(null, '', back);
-      lastHash = back;
+      replaceHash(back);
     }
   } catch {}
   const who = document.getElementById('who');
@@ -284,13 +336,14 @@ window.addEventListener('hashchange', async () => {
   }
   setTree([{ label: 'Overview', href: '#/', icon: 'overview' }, ...modules.map((m) => ({ label: m.name, href: `#/m/${m.id}`, icon: m.icon }))]);
   initPalette({ pages: palettePages, content: paletteContent });
+  booted = true;
   render();
   buildNav();
 })();
 
 /** 側欄：模組底下的項目（例如 Websites 底下的每個網站）各自載入，慢的或失敗的不影響其他的 */
 async function buildNav() {
-  const mods = await loadAll().catch(() => []);
+  const mods = await loadAll();
   const kids = await Promise.all(mods.map(({ impl }) => (impl.nav ? impl.nav(app).catch(() => []) : [])));
   setTree([{ label: 'Overview', href: '#/', icon: 'overview' }, ...mods.map(({ m }, i) => ({ label: m.name, href: `#/m/${m.id}`, icon: m.icon, children: kids[i] }))]);
 }
@@ -324,8 +377,9 @@ const palettePages = () => [
   ...(session.canLogout ? [{ group: '動作', label: '登出', icon: 'logout', keywords: 'logout sign out', run: logout }] : []),
 ];
 const paletteContent = async () => {
-  const all = await Promise.all((await loadAll()).map(({ impl }) => (impl.search ? impl.search(app).catch(() => []) : [])));
-  return all.flat().map((e) => ({ group: '內容', ...e }));
+  const none = () => Object.assign([], { incomplete: true });
+  const all = await Promise.all((await loadAll()).map(({ impl, error }) => (error ? none() : impl.search ? impl.search(app).catch(none) : [])));
+  return { items: all.flat().map((e) => ({ group: '內容', ...e })), failed: all.some((l) => l.incomplete) };
 };
 
 // 網址的 # 是路由用的，「跳到主要內容」不能真的改網址

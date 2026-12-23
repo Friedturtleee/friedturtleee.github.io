@@ -15,11 +15,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      deployments: read
     outputs:
-      changed: ${{ steps.commit.outputs.changed }}
+      deploy: ${{ steps.commit.outputs.changed == 'true' || steps.last.outputs.stale == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # 要有完整紀錄，才能接上抓資料途中別人推送的 commit，也才查得到資料是什麼時候改的
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -52,12 +56,43 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore: update ratings"
-          git push
-          echo "changed=true" >> "$GITHUB_OUTPUT"
+          # 抓資料要一兩分鐘，這段時間可能有人從後台或電腦推送了內容：先接上再推，被搶先就再試
+          for try in 1 2 3; do
+            if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((try * 5))
+          done
+          echo "::error title=Rating 更新沒有推送成功::試了 3 次，下次排程會再試。"
+          exit 1
+
+      - name: Check whether the last update was deployed
+        id: last
+        # 上次資料推送了、但部署失敗的話，資料沒有再變就永遠不會重新部署，所以在這裡補
+        if: steps.commit.outputs.changed == 'false'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          data=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd -- src/data/ratings.json src/data/solves.json)
+          api="repos/$GITHUB_REPOSITORY/deployments"
+          gh api "$api?environment=github-pages&per_page=10" --jq '.[] | "\(.id) \(.created_at)"' > "$RUNNER_TEMP/deployments.txt"
+          while read -r id at; do
+            state=$(gh api "$api/$id/statuses?per_page=1" --jq '.[0].state')
+            # 由新到舊找第一個成功的；成功過的被新的取代之後會變成 inactive
+            if [[ "$state" != success && "$state" != inactive ]]; then continue; fi
+            if [[ "$at" < "$data" ]]; then
+              echo "最後一次成功的部署是 $at，但資料在 $data 更新過，重新部署"
+              echo "stale=true" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          done < "$RUNNER_TEMP/deployments.txt"
 
   deploy:
     needs: fetch
-    if: needs.fetch.outputs.changed == 'true'
+    if: needs.fetch.outputs.deploy == 'true'
     # GITHUB_TOKEN 推送的 commit 不會觸發 push 事件，所以直接呼叫部署 workflow
     permissions:
       contents: read

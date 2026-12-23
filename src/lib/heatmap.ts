@@ -20,6 +20,8 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
   let start = '';
   let last = 0; // 最後一天是第幾格
   let active = -1;
+  /** 目前這一格是用鍵盤移過去的（不是滑鼠或觸控） */
+  let byKey = false;
   let picked: string | null = null;
   root.classList.add('can-pick');
 
@@ -31,6 +33,8 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
   };
 
   const update = (next: HeatData) => {
+    // 用鍵盤看到一半時（按 Enter 選了一天、抓到新資料），換完還是停在同一天，才能接著按
+    const day = byKey && active >= 0 ? dayAt(active) : null;
     data = next;
     start = gridStart(next.end);
     last = 0;
@@ -54,6 +58,7 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
     );
     hide();
     showPicked();
+    if (day) show(cells.findIndex((_, i) => dayAt(i) === day));
   };
 
   const show = (i: number) => {
@@ -69,8 +74,10 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
       date.textContent = showDay(day);
       const count = document.createElement('p');
       count.className = 'heat-count mono';
-      count.append(icons[0].cloneNode(true), String(data.solves[day] ?? 0));
-      if (data.contests[day]) count.append(icons[1].cloneNode(true), String(data.contests[day]));
+      // 圖示旁邊補上只給螢幕閱讀器的文字，才知道哪個數字是什麼
+      const label = (text: string) => Object.assign(document.createElement('span'), { className: 'visually-hidden', textContent: `${text} ` });
+      count.append(icons[0].cloneNode(true), label('解題'), String(data.solves[day] ?? 0));
+      if (data.contests[day]) count.append(icons[1].cloneNode(true), label('比賽'), String(data.contests[day]));
       tip.replaceChildren(date, count);
     }
     if (firstShow) tip.style.transition = 'none';
@@ -108,16 +115,21 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
     if (i >= 0 && (data.solves[day] || data.contests[day])) onPick(day);
   };
 
-  svg.addEventListener('pointermove', (e) => show(indexAt(e)));
+  svg.addEventListener('pointermove', (e) => {
+    byKey = false;
+    show(indexAt(e));
+  });
   let ready = true;
   svg.addEventListener('pointerdown', (e) => {
     const i = indexAt(e);
     ready = !tapTwice || e.pointerType === 'mouse' || i === active;
+    byKey = false;
     show(i);
   });
   svg.addEventListener('pointercancel', hide);
   svg.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'mouse' && document.activeElement !== focus) hide();
+    // 用鍵盤移過來的才留著；用滑鼠點過也會有焦點，但離開就該收起來
+    if (e.pointerType === 'mouse' && !byKey && !focus.matches(':focus-visible')) hide();
   });
   svg.addEventListener('click', (e) => {
     if (ready) pick(indexAt(e));
@@ -127,7 +139,10 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
   });
 
   focus.addEventListener('focus', () => {
-    if (active < 0 && focus.matches(':focus-visible')) show(last);
+    if (active < 0 && focus.matches(':focus-visible')) {
+      byKey = true;
+      show(last);
+    }
   });
   focus.addEventListener('blur', hide);
   focus.addEventListener('keydown', (e) => {
@@ -135,11 +150,14 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
     if (e.key === 'Escape') return hide();
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      if (e.repeat) return; // 按住不放會一直選了又取消
+      byKey = true; // 滑鼠移過去之後改按鍵盤：換資料時也要停在這一格
       return pick(active);
     }
     const to = { ArrowLeft: active - 7, ArrowRight: active + 7, ArrowUp: active - 1, ArrowDown: active + 1, Home: firstVisible(), End: last }[e.key];
     if (to === undefined) return;
     e.preventDefault();
+    byKey = true;
     // 收起來之後再按方向鍵：從最後一天開始
     if (active < 0 && e.key.startsWith('Arrow')) show(last);
     else if (to >= firstVisible()) show(to);

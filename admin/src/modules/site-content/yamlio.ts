@@ -1,6 +1,7 @@
 // 讀寫 YAML／Markdown，盡量保留原檔的註解與格式
-import { parseDocument, Document, isScalar, isSeq, type Scalar } from 'yaml';
+import { parseDocument, Document, isPair, isScalar, isSeq, visit, type Node, type Scalar } from 'yaml';
 import { HttpError } from '../../http';
+import type { Field } from './schema';
 
 const TO_STRING = { lineWidth: 0 } as const;
 
@@ -98,11 +99,27 @@ export const readMarkdown = (text: string, path: string): { data: Record<string,
   return { data, body: m[2].replace(/^\r?\n/, '') };
 };
 
-export const writeMarkdown = (data: Record<string, unknown>, body: string): string => {
+/** Astro 讀 frontmatter 時，沒加引號的 2026-12-21 會變成日期物件（這裡用的 yaml 預設不會） */
+const readsAsDate = (s: string) => {
+  // 只看整段文字是不是一個日期，不要 toJS()：「2026-12-21: *ABC*」會被當成參照（alias）而丟錯
+  const node = parseDocument(s, { schema: 'core', customTags: ['timestamp'] }).contents;
+  return isScalar(node) && node.value instanceof Date;
+};
+
+/** fields：欄位設定。標題、摘要、標籤剛好是一個日期時要加引號，不然網站會建置失敗；日期欄位照舊不加 */
+export const writeMarkdown = (data: Record<string, unknown>, body: string, fields: Field[]): string => {
   const doc = new Document(data);
+  const texts = new Set(fields.filter((f) => f.type !== 'date').map((f) => f.key));
   if (doc.contents && 'items' in doc.contents) {
-    for (const pair of (doc.contents as { items: { value: unknown }[] }).items) {
+    for (const pair of doc.contents.items) {
+      if (!isPair(pair)) continue;
       if (isSeq(pair.value) && pair.value.items.every((x) => isScalar(x))) pair.value.flow = true;
+      if (!isScalar(pair.key) || !texts.has(String(pair.key.value))) continue;
+      visit(pair.value as Node, {
+        Scalar(_, node) {
+          if (typeof node.value === 'string' && /^\d{4}-\d/.test(node.value) && readsAsDate(node.value)) node.type = 'QUOTE_DOUBLE';
+        },
+      });
     }
   }
   const fm = doc.toString(TO_STRING);

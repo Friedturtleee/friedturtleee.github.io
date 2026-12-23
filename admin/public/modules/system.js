@@ -20,7 +20,10 @@ const expiry = (iso) => {
 };
 
 export async function mount(el, app, route) {
-  if (route.length) return el.replaceChildren(app.notFound('找不到這個頁面。', ROOT, '回到 System'));
+  if (route.length) {
+    app.setCrumbs([{ label: 'System', href: ROOT }, { label: 'Not found' }]);
+    return el.replaceChildren(app.notFound('找不到這個頁面。', ROOT, '回到 System'));
+  }
   app.setCrumbs([{ label: 'System' }]);
   const box = h('div', {}, h('p', { class: 'loading' }, '檢查中…'));
   el.replaceChildren(h('div', { class: 'page' }, pageHead('System'), box));

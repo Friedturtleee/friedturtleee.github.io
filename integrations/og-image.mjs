@@ -117,7 +117,7 @@ export default function ogImage() {
             const tags = [ld.keywords ?? []].flat().map((t) => `#${t}`);
             // 字型裡沒有 emoji，先拿掉
             const title = String(ld.headline)
-              .replace(/\p{Extended_Pictographic}|[\u200d\ufe0f\u{1f3fb}-\u{1f3ff}]/gu, '')
+              .replace(/\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u200d\u20e3\ufe0f\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]/gu, '')
               .replace(/\s+/g, ' ')
               .trim();
             jobs.push({ file, title, meta: [String(ld.datePublished).replaceAll('-', '/'), ...tags] });

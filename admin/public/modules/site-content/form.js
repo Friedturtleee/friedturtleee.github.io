@@ -160,6 +160,7 @@ export function fieldsForm(ctx, fields, values, onChange) {
       });
     }
     let last = JSON.stringify(valueOf(f, control));
+    control.addEventListener('sync', () => (last = JSON.stringify(valueOf(f, control)))); // 從外面更新的值（set）也算，之後改回原樣才看得出有改
     const notify = (committed) => {
       const value = valueOf(f, control);
       const now = JSON.stringify(value);
