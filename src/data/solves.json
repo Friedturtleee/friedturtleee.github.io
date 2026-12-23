@@ -148,7 +148,8 @@
       "2026-12-13": [["2296D", "DevOps Best Practices 2"], ["2296E", "Enchanted Typewriter"], ["2296A", "Arcade Lights"], ["2296F", "Final Answer"], ["2296G", "Garland Giveaway"]],
       "2026-12-14": [["106892E", "奶蛋囤積者的神聖毒洞"], ["106892A", "奶屎大俠"], ["106892D", "奶龍一番賞"], ["2293A", "Sticky Key"], ["2293B", "Divisibility and XOR"], ["2293C", "Suitable Pairs"]],
       "2026-12-15": [["2297C", "MEX and XOR"], ["2297B", "Cut by GCD"], ["2297D1", "Add and Protect (easy version)"], ["2297A", "Insert a Number"]],
-      "2026-12-22": [["2303A", "The Last Piece"], ["2303D2", "Monkey on Trees (Hard Version)"], ["2303D1", "Monkey on Trees (Easy Version)"], ["2303C", "One-Step Shuffle"], ["2303B", "Ooowl"]]
+      "2026-12-22": [["2303A", "The Last Piece"], ["2303D2", "Monkey on Trees (Hard Version)"], ["2303D1", "Monkey on Trees (Easy Version)"], ["2303C", "One-Step Shuffle"], ["2303B", "Ooowl"]],
+      "2026-12-23": [["2303G", "Acyclic to Acyclic"]]
     }
   },
   "atcoder": {
