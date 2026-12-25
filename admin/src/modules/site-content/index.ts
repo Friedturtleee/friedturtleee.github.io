@@ -5,7 +5,7 @@ import { HttpError, json, readJson } from '../../http';
 import { FileExistsError, GitHub } from '../../lib/github';
 import { SITES, findSite } from './sites';
 import type { Collection, MarkdownFolderCollection, SiteConfig } from './schema';
-import { SLUG, validateRecord, type FieldError } from './validate';
+import { SLUG, checkUnique, validateRecord, type FieldError } from './validate';
 import { readList, writeList, readObject, writeObject, readMarkdown, writeMarkdown, sortByDate } from './yamlio';
 import { MAX_UPLOAD_BODY, checkImage } from './uploads';
 import { brokenImages, type BrokenImage } from './images';
@@ -287,6 +287,7 @@ export const siteContent: AdminModule = {
           errors.push(...r.errors.map((e) => ({ ...e, message: `第 ${i + 1} 筆的${e.message}` })));
           return r.value;
         });
+        errors.push(...checkUnique(col.fields, items));
         failIfErrors(errors);
         text = writeList(current?.text ?? '', col.sortField ? sortByDate(items, col.sortField) : items, col.path);
       } else {

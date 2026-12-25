@@ -40,6 +40,27 @@ if exist "Claude outputs\deploy-admin.yml" (
 set "MSG=%~1"
 if "%MSG%"=="" set "MSG=Update site"
 
+rem GitHub refuses files over 100 MB. Once such a file is in a commit, no later upload works either,
+rem so stop before the commit. Downloads for the project pages live under public\projects.
+set "BIG="
+for /r "public" %%F in (*) do if %%~zF GTR 104857600 (
+  echo [!] Over 100 MB: %%F
+  set "BIG=1"
+)
+if defined BIG goto toobig
+
+rem An index.html next to the project's own files would replace the project page
+set "PAGE="
+for /d %%D in ("public\projects\*") do if exist "%%D\index.html" (
+  echo [!] Move this into a "demo" folder: %%D\index.html
+  set "PAGE=1"
+)
+if defined PAGE goto badpage
+
+rem Some build tools put a .gitignore next to their output. Git then leaves those files out without
+rem a word, and the page works here but not online. Say so, and go on.
+for /f "delims=" %%F in ('git -c core.quotepath^=off ls-files --others --ignored --exclude-standard -- public/projects') do echo [!] Not uploaded, because a .gitignore skips it: %%F
+
 git add -A
 git diff --cached --quiet
 if errorlevel 1 (
@@ -90,6 +111,21 @@ echo (and the admin site too, when files under admin\ changed):
 echo https://github.com/Friedturtleee/friedturtleee.github.io/actions
 pause
 exit /b 0
+
+:badpage
+echo.
+echo     A web page you made goes in public\projects\NAME\demo\ with all of its files.
+echo     Nothing was committed or uploaded. Move the files, then run this again.
+pause
+exit /b 1
+
+:toobig
+echo.
+echo     GitHub does not accept files over 100 MB. Nothing was committed or uploaded.
+echo     Move the file out of this folder and put it on GitHub Releases or a cloud drive.
+echo     Then put that address in the "link" field of the project, and run this again.
+pause
+exit /b 1
 
 :offline
 echo.

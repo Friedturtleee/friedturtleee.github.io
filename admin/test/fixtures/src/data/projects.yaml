@@ -1,24 +1,40 @@
 # 專案清單：網站依 date 由新到舊排序；日期相同的照這裡的先後順序，沒填日期的排在最後
-# date：YYYY-MM，或只寫年份 YYYY
-# summary 一句話介紹（白字），description 詳細說明（灰字，可多行，空行分段）
-# github：專案原始碼；link：其他連結（網站、Demo、影片…）；留空就不顯示該按鈕
-# image 放在 public/projects/ 底下，寫成 /projects/xxx.png；沒有就留空
-# 以下為範例資料，請換成你的專案
+#
+# slug：資料夾名稱，也是網址。檔案直接放進 public/projects/<slug>/ 就會出現在網站上：
+#   cover.png（或 .jpg、.webp、.gif）  首頁的縮圖
+#   其他圖片、.mp4、.webm              成果展示，照檔名順序；檔名有中文會變成說明（01-主畫面.png → 主畫面）
+#   demo/index.html                    可以直接玩的網頁作品，會多一個 Demo 按鈕
+#   其他檔案（.zip、.pdf、.exe…）      給人下載，單一檔案不能超過 100 MB
+# summary：一句話說明在做什麼，首頁只顯示這句
+# description：專案頁的說明，可以用 Markdown；資料夾裡的圖直接寫檔名 ![](01-主畫面.png)
+# github：原始碼；link：其他連結（網站、影片…）；date：YYYY-MM 或 YYYY；image：不用 cover 檔時的縮圖。都可以留空
+#
+# 以下是範例，換成你的專案後，把範例的資料夾也刪掉
 - name: 範例：演算法視覺化
+  slug: example-visualizer
   date: 2026-12
-  summary: 把 DSU、BIT、最短路的運作過程做成可以一步步播放的動畫。
+  summary: 把線段樹、並查集和最短路的每一步畫出來，可以暫停、倒退，看懂演算法怎麼跑。
   description: |
-    TODO：寫這個專案在做什麼、為什麼做、用了什麼技術、遇到的困難。
+    這一段會出現在專案頁。先用兩三句話說清楚：誰會用到它、解決了什麼問題。
+
+    ## 功能
+
+    - 三種資料結構，一步一步播放
+    - 自己輸入測資，看每一步的變化
+
+    ## 怎麼做的
+
+    寫用了什麼技術、為什麼這樣選。
+
+    ## 遇到的困難
+
+    寫一個真正卡住的地方，和最後怎麼解決。
   tags: [React, TypeScript]
   github: https://github.com/Friedturtleee
-  link: https://friedturtleee.me
-  image: ""
-- name: 範例：Discord 比賽提醒機器人
+- name: 範例：比賽提醒機器人
+  slug: example-contest-bot
   date: 2026-11
-  summary: 每天整理 Codeforces 和 AtCoder 的比賽時間，開賽前自動提醒。
+  summary: 每天整理 Codeforces 和 AtCoder 的比賽，開賽前自動在 Discord 提醒。
   description: |
-    TODO：詳細說明。
+    只有縮圖、沒有其他檔案的專案會長這樣。
   tags: [Python, Discord API]
-  github: ""
-  link: ""
-  image: ""

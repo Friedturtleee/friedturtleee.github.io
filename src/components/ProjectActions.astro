@@ -1,0 +1,76 @@
+---
+// 專案的按鈕：Demo（可以直接玩）、Link、GitHub、Download。首頁和專案頁共用；沒有的就不顯示
+import Icon from './Icon.astro';
+import { formatSize, type ProjectInfo } from '../lib/projects';
+
+interface Props {
+  project: ProjectInfo;
+}
+const { project: p } = Astro.props;
+const link = p.link || p.demo;
+const [first, ...rest] = p.downloads;
+const total = formatSize(p.downloads.reduce((n, f) => n + f.size, 0));
+// 只有一個檔案就直接下載；好幾個就到專案頁的清單選
+const download = first && (rest.length === 0 ? { href: first.url, file: first.name } : { href: `${p.url}#files`, file: undefined });
+---
+
+{
+  (p.play || link || p.github || download) && (
+    <div class="project-actions">
+      {/* 作品和檔案可能很大：滑鼠移上去時不要先下載（data-astro-prefetch） */}
+      {p.play && (
+        <a class="pill-btn" data-astro-prefetch="false" href={p.play} target="_blank" rel="noopener" aria-label={`Demo：${p.name}（開新分頁）`}>
+          <Icon name="play" size={13} />
+          Demo
+        </a>
+      )}
+      {link && (
+        <a class="pill-btn" data-astro-prefetch="false" href={link} target="_blank" rel="noopener" aria-label={`Link：${p.name}（開新分頁）`}>
+          Link
+          <Icon name="external" size={13} class="icon-external" />
+        </a>
+      )}
+      {p.github && (
+        <a class="pill-btn" href={p.github} target="_blank" rel="noopener" aria-label={`GitHub：${p.name}（開新分頁）`}>
+          <Icon name="github" size={14} />
+          GitHub
+        </a>
+      )}
+      {download && (
+        <a
+          class="pill-btn"
+          data-astro-prefetch="false"
+          href={download.href}
+          download={download.file}
+          aria-label={`Download ${total}：${download.file ?? `${p.name} 的 ${p.downloads.length} 個檔案`}`}
+        >
+          <Icon name="download" size={14} />
+          Download
+          <span class="size mono">{total}</span>
+        </a>
+      )}
+    </div>
+  )
+}
+
+<style>
+  .project-actions {
+    /* 首頁整列都可以點進專案頁，按鈕要在那個連結的上面 */
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    /* 只有按鈕本身接得到點擊，旁邊的空白還是點得到整列的連結 */
+    pointer-events: none;
+  }
+
+  .project-actions a {
+    pointer-events: auto;
+  }
+
+  .size {
+    color: var(--c-text-3);
+    font-size: 0.75rem;
+  }
+</style>

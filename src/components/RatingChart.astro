@@ -221,7 +221,7 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     </div>
   </div>
   <figcaption class="visually-hidden">{label}</figcaption>
-  <script type="application/json" data-points set:html={JSON.stringify(clientPoints)} />
+  <script type="application/json" data-points set:html={JSON.stringify(clientPoints).replace(/</g, '\\u003c')} />
 </figure>
 
 <style>
@@ -332,15 +332,6 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     transition-delay: 300ms;
   }
 
-  .rating-chart.will-draw .pt.latest {
-    transform: scale(0);
-  }
-
-  .rating-chart.will-draw.is-drawn .pt.latest {
-    transform: scale(1);
-    transition: transform 320ms var(--ease-out) 1.1s;
-  }
-
   /* 段位名稱壓在折線上方、資料點下方，避免被線蓋住 */
   .band-labels,
   .points {
@@ -435,10 +426,6 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     .rating-chart.will-draw .y-labels,
     .rating-chart.will-draw .x-labels {
       opacity: 1 !important;
-    }
-
-    .rating-chart.will-draw .pt.latest {
-      transform: none !important;
     }
   }
 

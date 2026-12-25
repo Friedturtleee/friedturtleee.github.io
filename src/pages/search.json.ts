@@ -8,7 +8,7 @@ import { getPosts, plainText, postUrl } from '../lib/blog';
 export interface SearchItem {
   group: 'Blogs' | 'Projects' | 'Awards' | 'Contests' | 'Links';
   title: string;
-  /** 站內區塊寫成 "/#projects"；站外連結是完整網址 */
+  /** 站內區塊寫成 "/#awards"；站外連結是完整網址 */
   url: string;
   /** 標題右邊的小字 */
   meta?: string;
@@ -34,10 +34,10 @@ export const GET: APIRoute = async () => {
     ...projects.map((p) => ({
       group: 'Projects' as const,
       title: p.name,
-      url: '/#projects',
+      url: `/projects/${p.slug}/`,
       meta: p.date ? formatYearMonth(p.date) : undefined,
       text: p.summary,
-      body: p.tags?.join(' '),
+      body: [p.tags?.join(' '), plainText(p.description)].join(' ').slice(0, MAX_BODY),
     })),
     ...awards.map((a) => ({
       group: 'Awards' as const,

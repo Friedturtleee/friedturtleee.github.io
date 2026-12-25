@@ -35,7 +35,7 @@ const columns = Array.from({ length: WEEKS }, (_, c) =>
         <svg data-heat-cells viewBox={`0 0 ${WEEKS * PITCH - (PITCH - SIZE)} ${7 * PITCH - (PITCH - SIZE)}`} aria-hidden="true" focusable="false">
           {
             columns.map((rows, c) => (
-              <g style={`--c:${c}`}>
+              <g>
                 {rows.map((level, r) => (
                   <rect x={c * PITCH} y={r * PITCH} width={SIZE} height={SIZE} rx="3.5" data-l={level} />
                 ))}
@@ -188,20 +188,6 @@ const columns = Array.from({ length: WEEKS }, (_, c) =>
     margin-left: var(--s-2);
   }
 
-  /* 進入畫面時一排一排由左往右出現 */
-  .heat:global(.will-draw) g {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
-  .heat:global(.will-draw.is-drawn) g {
-    opacity: 1;
-    transform: none;
-    transition:
-      opacity 420ms ease calc(var(--c) * 12ms),
-      transform 520ms cubic-bezier(0.19, 1, 0.22, 1) calc(var(--c) * 12ms);
-  }
-
   /* 手機放不下一整年：只露出最近半年，格子才看得清楚 */
   @media (max-width: 720px) {
     .heat-clip {
@@ -223,12 +209,5 @@ const columns = Array.from({ length: WEEKS }, (_, c) =>
     forced-color-adjust: none;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
-  }
-
-  @media print {
-    .heat:global(.will-draw) g {
-      opacity: 1 !important;
-      transform: none !important;
-    }
   }
 </style>

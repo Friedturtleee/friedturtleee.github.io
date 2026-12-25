@@ -1,12 +1,13 @@
 // 建置時產生分享預覽圖（1200×630）：貼連結到 Discord、LINE、X 時顯示的那張圖。
 //
-// - 首頁和一般頁面用 /og.png；每篇文章有自己的 /og/<檔名>.png，上面是文章標題、日期、標籤
+// - 首頁和一般頁面用 /og.png；每篇文章有自己的 /og/<檔名>.png，每個專案有 /og/projects/<slug>.png，上面是標題、日期、標籤
 // - 內容從建置好的 HTML 裡的 JSON-LD 讀，不用另外維護
 // - 文字用網站自己的字型轉成 SVG 路徑再輸出 PNG，不受電腦上裝了什麼字型影響
 // - sharp、fontkitten 是 Astro 帶進來的套件；萬一不能用，文章會改用 public/og.png，不會讓部署失敗
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isOwnFile } from './own-files.mjs';
 
 const W = 1200;
 const H = 630;
@@ -103,7 +104,7 @@ export default function ogImage() {
 
       'astro:build:done': async ({ dir, logger }) => {
         const out = fileURLToPath(dir);
-        const htmls = (await fs.readdir(out, { recursive: true })).filter((f) => f.endsWith('.html'));
+        const htmls = (await fs.readdir(out, { recursive: true })).filter((f) => f.endsWith('.html') && isOwnFile(f));
         /** @type {{ file: string, title?: string, lines?: string[], meta: string[] }[]} */
         const jobs = [];
         for (const f of htmls) {
@@ -113,14 +114,16 @@ export default function ogImage() {
           if (!image || !ld) continue;
           const file = decodeURIComponent(new URL(image).pathname);
           if (ld['@type'] === 'Person') jobs.push({ file, lines: ["Hello, I'm", String(ld.name)], meta: [] });
-          else if (ld['@type'] === 'BlogPosting') {
-            const tags = [ld.keywords ?? []].flat().map((t) => `#${t}`);
+          else if (ld['@type'] === 'BlogPosting' || ld['@type'] === 'CreativeWork') {
+            const isPost = ld['@type'] === 'BlogPosting';
+            const tags = [ld.keywords ?? []].flat().map((t) => (isPost ? `#${t}` : String(t)));
+            const date = isPost ? ld.datePublished : ld.dateCreated;
             // 字型裡沒有 emoji，先拿掉
-            const title = String(ld.headline)
+            const title = String(isPost ? ld.headline : ld.name)
               .replace(/\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u200d\u20e3\ufe0f\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]/gu, '')
               .replace(/\s+/g, ' ')
               .trim();
-            jobs.push({ file, title, meta: [String(ld.datePublished).replaceAll('-', '/'), ...tags] });
+            jobs.push({ file, title, meta: [...(date ? [String(date).replaceAll('-', '/')] : []), ...tags] });
           }
         }
         if (jobs.length === 0) return;

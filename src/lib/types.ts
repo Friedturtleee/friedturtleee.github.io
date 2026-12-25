@@ -23,9 +23,12 @@ export interface Award {
 
 export interface Project {
   name: string;
+  /** 網址和資料夾的名稱：/projects/<slug>/、public/projects/<slug>/（檔案的規則見 lib/projects.ts） */
+  slug: string;
   summary: string;
   /** "YYYY-MM" 或 "YYYY"；依它由新到舊排序，同日期照檔案裡的順序，沒填的排在最後。讀進來後一定是字串（沒填是空字串） */
   date: string;
+  /** Markdown，顯示在專案頁 */
   description?: string;
   tags?: string[];
   github?: string;
@@ -33,6 +36,7 @@ export interface Project {
   link?: string;
   /** 舊欄位名稱，等同 link */
   demo?: string;
+  /** 縮圖；沒填就用資料夾裡的 cover.* 或第一張圖 */
   image?: string;
 }
 

@@ -1,8 +1,11 @@
 node_modules/
-dist/
+# 只有網站自己的 dist；網頁作品的 public/projects/*/demo/dist/ 要上傳
+/dist/
 .astro/
 .DS_Store
 *.log
+# 專案裡給人下載的 .log 要上傳
+!public/projects/**/*.log
 .env
 .env*
 !.env.example

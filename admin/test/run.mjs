@@ -299,7 +299,8 @@ try {
   console.log('\n[日期排序]');
   let projects = await (await fetch(`${A}/api${SC}/projects`)).json();
   check('專案有日期欄位、讀進來是新到舊', projects.items.length === 2 && projects.items[0].date >= projects.items[1].date);
-  const P = (name, date) => ({ name, summary: 's', ...(date === undefined ? {} : { date }) });
+  let n = 0;
+  const P = (name, date) => ({ name, slug: `p-${++n}`, summary: 's', ...(date === undefined ? {} : { date }) });
   r = await api('PUT', `${SC}/projects`, { sha: projects.sha, items: [P('沒日期'), P('舊', '2024-03'), P('同月 B', '2026-12'), P('只有年份', '2026'), P('同月 A', '2026-12'), P('手寫數字', 2025)] });
   j = await r.json();
   check('儲存專案', r.status === 200, JSON.stringify(j));
@@ -310,6 +311,15 @@ try {
   r = await api('PUT', `${SC}/projects`, { sha: j.sha, items: [P('x', '2026-13')] });
   check('不合法的月份 → 400', r.status === 400);
 
+  // 資料夾名稱就是網址：寫錯或重複都會讓網站建置失敗，要在存檔時擋下來
+  const slugOf = async (...slugs) => {
+    const res = await api('PUT', `${SC}/projects`, { sha: j.sha, items: slugs.map((slug, i) => ({ ...P(`s${i}`), slug })) });
+    return { status: res.status, details: (await res.json()).details ?? [] };
+  };
+  for (const bad of [undefined, '', 'My App', '中文', '../etc', 'a--b', '-a', 'a'.repeat(61)]) check(`資料夾名稱不合法 → 400：${String(bad).slice(0, 12)}`, (await slugOf(bad)).status === 400);
+  const dup = await slugOf('same', 'other', 'same');
+  check('資料夾名稱重複 → 400，指出是哪一筆', dup.status === 400 && dup.details.length === 1 && dup.details[0].path === 'items[2].slug' && dup.details[0].message === '第 3 筆的資料夾名稱：和第 1 筆重複', JSON.stringify(dup));
+
   // 設定以外的欄位（手動加在 YAML 裡的）要原樣保留
   projects = await (await fetch(`${A}/api${SC}/projects`)).json();
   const extra = { ...P('有額外欄位', '2023-01'), 備註: '中文欄位', _private: 1, 'has space': [1, { a: null }], star: 5 };
@@ -317,13 +327,13 @@ try {
   j = await r.json();
   const kept = parseYaml(mock.text('src/data/projects.yaml')).find((x) => x.name === '有額外欄位');
   check('設定以外的欄位原樣保留（中文、底線開頭、含空白）', r.status === 200 && kept?.備註 === '中文欄位' && kept._private === 1 && kept['has space']?.[1]?.a === null && kept.star === 5, JSON.stringify(kept ?? j));
-  r = await fetch(`${A}/api${SC}/projects`, { method: 'PUT', headers: { 'content-type': 'application/json', origin: A, 'x-csrf-token': session.csrf }, body: `{"sha":"${j.sha}","items":[{"name":"x","summary":"s","__proto__":{"polluted":1}}]}` });
+  r = await fetch(`${A}/api${SC}/projects`, { method: 'PUT', headers: { 'content-type': 'application/json', origin: A, 'x-csrf-token': session.csrf }, body: `{"sha":"${j.sha}","items":[{"name":"x","slug":"x","summary":"s","__proto__":{"polluted":1}}]}` });
   check('__proto__ 欄位 → 400', r.status === 400);
   // 手寫的 tags: [2026, React]：2026 讀進來是數字，不能因此連別的專案都存不了
   r = await api('PUT', `${SC}/projects`, { sha: j.sha, items: projects.items.map((p, i) => (i === 0 ? { ...p, tags: [2026, 'React'] } : p)) });
   j = await r.json();
   check('標籤是數字時當成文字存', r.status === 200 && parseYaml(mock.text('src/data/projects.yaml')).some((p) => p.tags?.[0] === '2026' && p.tags[1] === 'React'), JSON.stringify(j));
-  check('標籤是別的東西 → 400', (await api('PUT', `${SC}/projects`, { sha: j.sha, items: [{ name: 'x', summary: 's', tags: [{ a: 1 }] }] })).status === 400);
+  check('標籤是別的東西 → 400', (await api('PUT', `${SC}/projects`, { sha: j.sha, items: [{ name: 'x', slug: 'x', summary: 's', tags: [{ a: 1 }] }] })).status === 400);
   r = await api('PUT', `${SC}/projects`, { sha: j.sha, items: projects.items });
   check('改回原本的專案', r.status === 200);
 

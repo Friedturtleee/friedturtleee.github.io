@@ -11,6 +11,7 @@ export type FieldType =
   | 'date' // YYYY-MM-DD
   | 'select' // 下拉選單（options）
   | 'boolean'
+  | 'slug' // 網址與資料夾用的名稱：小寫英文、數字、-；同一份清單裡不能重複
   | 'tags'; // 字串陣列
 
 export interface Field {

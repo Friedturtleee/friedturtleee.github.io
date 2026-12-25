@@ -20,6 +20,8 @@ const isUrl = (v: string): boolean => {
   }
 };
 
+export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
 /** 檢查單一欄位；回傳整理後的值，或錯誤訊息 */
@@ -59,6 +61,8 @@ const checkField = (f: Field, raw: unknown): { value?: unknown; error?: string }
       return { value: v };
     case 'textarea':
       return { value: v };
+    case 'slug':
+      return SLUG.test(v) && v.length <= 60 ? { value: v } : { error: '只能用小寫英文、數字和 -，最多 60 個字' };
     case 'url':
     case 'image':
       return isUrl(v) ? { value: v } : { error: '要是 http(s):// 開頭的網址，或 / 開頭的站內路徑' };
@@ -124,4 +128,20 @@ export const validateRecord = (
   return { value: out, errors };
 };
 
-export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** 清單裡的 slug 欄位不能重複：網站會用它當網址，重複時整個網站建置失敗 */
+export const checkUnique = (fields: Field[], items: Record<string, unknown>[]): FieldError[] =>
+  fields
+    .filter((f) => f.type === 'slug')
+    .flatMap((f) => {
+      const seen = new Map<unknown, number>();
+      return items.flatMap((it, i) => {
+        const v = it[f.key];
+        if (v === undefined) return [];
+        const first = seen.get(v);
+        if (first === undefined) {
+          seen.set(v, i);
+          return [];
+        }
+        return [{ path: `items[${i}].${f.key}`, message: `第 ${i + 1} 筆的${f.label}：和第 ${first + 1} 筆重複` }];
+      });
+    });

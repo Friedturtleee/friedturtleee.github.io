@@ -47,7 +47,7 @@ friedturtleee 的管理後台，跑在 Cloudflare Worker 上。它由一個個�
 | `src/auth.ts` | Google 登入（OpenID Connect）、session cookie、本機開發登入、CSRF token |
 | `src/lib/github.ts` | GitHub API（讀檔、寫檔、刪檔、修改紀錄、部署紀錄） |
 | `src/modules/` | 功能模組。`site-content/`（Websites，網站清單在 `site-content/sites.ts`）、`deployments/`、`system/` |
-| `public/` | 介面（純 HTML/CSS/JS，不用建置）。`app.js` 路由、API、總覽；`shell.js` 側欄、頂列、深淺色；`palette.js` 搜尋面板；`ui.js` 元件；`drafts.js` 草稿、`upload.js` 圖片壓縮；模組介面在 `public/modules/<id>.js`；`auth.css` 是登入相關小頁面的樣式 |
+| `public/` | 介面（純 HTML/CSS/JS，不用建置）。`app.js` 路由、API、總覽；`shell.js` 側欄、頂列；`theme.js` 深淺色；`palette.js` 搜尋面板；`ui.js` 元件；`drafts.js` 草稿、`upload.js` 圖片壓縮；模組介面在 `public/modules/<id>.js`；`auth.css` 是登入相關小頁面的樣式 |
 | `scripts/sync-site.mjs` | 從個人網站的原始碼產生 `public/gen/`（字型、顏色、公式樣式），兩邊共用同一份。`wrangler dev`／`deploy` 之前會自動執行（`wrangler.jsonc` 的 `build`），`public/gen/` 不進 git |
 | `test/` | 整合測試（假 GitHub＋假 Google，不會碰到真的 repo 或 Google 帳號） |
 
@@ -233,7 +233,7 @@ npx.cmd wrangler deploy
 
 打開 https://admin.friedturtleee.me （主網站上沒有連結，自己加書籤）。登入一次可以用 12 小時，時間到要重新登入（不會自動延長）；寫到一半到期也沒關係，沒存的內容會留在這台電腦的瀏覽器裡，登入回來可以接著改。側欄最下方是目前的帳號和登出按鈕。
 
-左邊的側欄是所有功能，`Ctrl+K`（Mac 是 `⌘K`）可以搜尋任何頁面、獎項、專案、文章和動作（寫新文章、打開網站、切換深淺色、登出）。手機上側欄收在左上角的選單裡。
+左邊的側欄是所有功能，`Ctrl+K`（Mac 是 `⌘K`）可以搜尋任何頁面、獎項、專案、文章和動作（寫新文章、打開網站、切換深淺色、登出）。手機上側欄收在左上角的選單裡；電腦上按側欄右下角的圖示可以收合成一排圖示。介面預設是深色，不跟著系統；右上角可以換成淺色，這台電腦會記住。
 
 - **Overview**：需要處理的事（部署失敗、草稿還沒發布、有改到一半的內容、GitHub token 快到期）、每個網站的狀態、最近的修改和執行紀錄。
 - **Websites**：管理的網站清單。點一個網站看它的部署狀態、每種內容的筆數、最近的修改；側欄也會直接列出它的內容。
@@ -244,7 +244,9 @@ npx.cmd wrangler deploy
 
 - **Awards（獎項）**、**Projects（專案）**：依日期由新到舊的表格，點一列就在原地展開編輯；項目多的時候上面可以篩選。改日期後會自動移到對的位置；**同日期有兩筆以上時，左邊會出現拖曳把手**，按住拖曳（或用鍵盤上下鍵、展開後的「上移／下移」）調整先後。日期寫 `YYYY-MM`，或只寫年份；`2026/5`、`2026年5月` 會自動整理成 `2026-05`。專案沒填日期的排在最後。
   - 「重點獎項」會在網站上突出顯示，建議只標 2–4 個。
-  - 專案的 `GitHub` 和 `Link` 留空就不顯示那個按鈕。截圖可以直接選檔案或拖進來。
+  - 專案的「資料夾名稱」是必填，也是網址 `/projects/名稱/`，對應 repo 的 `public/projects/名稱/`。存過之後再改名會先問你：後台不會搬 repo 裡的資料夾，要自己一起改名，舊網址也會失效。
+  - 後台改的是文字和縮圖。其他截圖、影片、Demo、給人下載的檔案直接放進 repo 的 `public/projects/名稱/`（見 `GUIDE.md` 的「放專案」），放進去就會出現在專案頁。
+  - 專案的 `GitHub` 和 `Link` 留空就不顯示那個按鈕。
 - **Blogs（文章）**：「寫新文章」→ 左邊寫標題和內文，右邊是設定：檔名（就是網址 `/blog/檔名/`，只能小寫英文、數字和 `-`，建立後不能改）、日期、摘要、標籤、草稿。內文是 Markdown，支援數學公式：行內 `$O(n \log n)$`，自己一段的 `$$ … $$` 會置中；金額的錢字號寫成 `\$`。預覽和網站的排版一樣。按「建立文章」後會留在同一個畫面，可以接著寫。勾選「草稿」就不會出現在網站上；「更新日期」是選填，有大幅修改再填。刪除文章會直接從 GitHub 刪掉檔案（還能從 git 紀錄找回）。
 - **Profile（個人資料）**：只會改畫面上的欄位，`profile.yaml` 裡的其他設定和註解保持不動。改了 Codeforces／AtCoder 帳號後，rating 會在下次自動更新（每 6 小時）時重抓，也可以到 GitHub → **Actions** → **Update ratings** → **Run workflow** 手動跑。
 
@@ -258,7 +260,7 @@ npx.cmd wrangler deploy
 | Enter | 在清單、引用裡自動接下一項，空的項目再按一次就結束；程式碼裡沿用上一行的縮排 |
 | Tab／Shift+Tab | 只在程式碼區塊、清單、選了好幾行時縮排；其他地方照常跳到下一個欄位。在程式碼裡想離開時先按 Esc 再按 Tab |
 
-圖片（專案截圖、文章插圖）：上傳前會在瀏覽器裡縮到最長邊 1600px、轉成 WebP，並去掉照片裡的拍攝地點等資訊。專案截圖放在 repo 的 `public/projects/`，文章圖片放在 `public/images/blog/`，檔名後面會加一段內容的雜湊，不會蓋掉別張。上傳本身不觸發部署，等內容存檔時一起上線。文章編輯區也可以直接貼上截圖（剪貼簿同時有文字時會當成一般貼上），圖片會插在游標或選取範圍的後面。自己寫圖片網址時，站內圖片要用 `/` 開頭的路徑（`/images/blog/x.webp`），其他網站的要用完整網址；相對路徑（`images/x.png`）會讓網站無法更新，存檔時會被擋下來；網址裡單獨的 `%` 也一樣，要寫成 `%25`。動態 GIF 會變成靜態圖，SVG 不能上傳（可以夾帶程式碼）。
+圖片（專案縮圖、文章插圖）：上傳前會在瀏覽器裡縮到最長邊 1600px、轉成 WebP，並去掉照片裡的拍攝地點等資訊。專案縮圖放在 repo 的 `public/projects/`，文章圖片放在 `public/images/blog/`，檔名後面會加一段內容的雜湊，不會蓋掉別張。上傳本身不觸發部署，等內容存檔時一起上線。文章編輯區也可以直接貼上截圖（剪貼簿同時有文字時會當成一般貼上），圖片會插在游標或選取範圍的後面。自己寫圖片網址時，站內圖片要用 `/` 開頭的路徑（`/images/blog/x.webp`），其他網站的要用完整網址；相對路徑（`images/x.png`）會讓網站無法更新，存檔時會被擋下來；網址裡單獨的 `%` 也一樣，要寫成 `%25`。動態 GIF 會變成靜態圖，SVG 不能上傳（可以夾帶程式碼）。
 
 存檔：
 
@@ -311,11 +313,11 @@ npm.cmd run dev
 測試與型別檢查：
 
 ```powershell
-npm.cmd test         # 246 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
+npm.cmd test         # 255 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
 npm.cmd run typecheck
 ```
 
-測試會啟動假 GitHub＋假 Google，以及兩個本機 Worker：一個用本機開發登入，一個和正式版一樣（`__DEV__` 是 false）走完整的 Google 登入流程。`npm.cmd test` 結尾應該是 `246 通過，0 失敗`。兩個 Worker 的暫存資料分開放在 `.wrangler/test/`。電腦很忙、Worker 一分鐘內開不起來時會停在「48 通過，1 失敗」並印出原因，等電腦閒一點再跑。測試會用到 8791、8792、9331、9332 埠，請先關掉佔用這些埠的程式（包括另一個 `npm.cmd test`）。
+測試會啟動假 GitHub＋假 Google，以及兩個本機 Worker：一個用本機開發登入，一個和正式版一樣（`__DEV__` 是 false）走完整的 Google 登入流程。`npm.cmd test` 結尾應該是 `255 通過，0 失敗`。兩個 Worker 的暫存資料分開放在 `.wrangler/test/`。電腦很忙、Worker 一分鐘內開不起來時會停在「48 通過，1 失敗」並印出原因，等電腦閒一點再跑。測試會用到 8791、8792、9331、9332 埠，請先關掉佔用這些埠的程式（包括另一個 `npm.cmd test`）。
 
 ## 6. 擴充：加網站、加功能
 

@@ -9,6 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { isOwnFile } from './own-files.mjs';
 
 export const FONTS = [
   { url: '/fonts/noto-sans-tc.woff2', source: 'fonts/noto-sans-tc-common.woff2' },
@@ -46,7 +47,7 @@ export default function fontSubset() {
 
       'astro:build:done': async ({ dir, logger }) => {
         const out = fileURLToPath(dir);
-        const files = (await walk(out)).filter((f) => /\.(html|js|css|xml)$/.test(f));
+        const files = (await walk(out)).filter((f) => /\.(html|js|css|xml)$/.test(f) && isOwnFile(path.relative(out, f)));
         let text = ' ';
         for (const f of files) text += await fs.readFile(f, 'utf8');
         const chars = [...new Set(text)].join('');

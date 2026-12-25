@@ -8,6 +8,7 @@ const valueOf = (f, control) => {
   if (f.type === 'boolean') return control.checked;
   if (f.type === 'tags') return control.value.split(/[,，、]/).map((s) => s.trim()).filter(Boolean);
   if (f.type === 'month') return tidyMonth(control.value);
+  if (f.type === 'slug') return tidySlug(control.value);
   return control.value;
 };
 
@@ -39,6 +40,9 @@ export function tidyMonth(v) {
   if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return `${m[1]}-${m[2].padStart(2, '0')}`;
   return s.replace(/\s*年$/, '');
 }
+
+/** My App、my_app → my-app；中文之類不能用的字留著，存檔時會說明 */
+export const tidySlug = (v) => v.trim().toLowerCase().replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
 
 /** 圖片欄位：縮圖、選檔案上傳（也可以直接拖進來）、路徑 */
 function imageField(app, site, col, f, id, value) {
@@ -108,6 +112,7 @@ function imageField(app, site, col, f, id, value) {
  */
 export function fieldsForm(ctx, fields, values, onChange) {
   const controls = new Map();
+  const fits = [];
   const errorEls = new Map();
 
   const nodes = fields.map((f) => {
@@ -144,18 +149,20 @@ export function fieldsForm(ctx, fields, values, onChange) {
         break;
       default:
         control = h('input', {
-          class: `input${f.type === 'month' ? ' mono' : ''}`,
+          class: `input${f.type === 'month' || f.type === 'slug' ? ' mono' : ''}`,
           id,
           type: f.type === 'url' ? 'url' : f.type === 'email' ? 'email' : 'text',
           value: v ?? '',
           placeholder: f.placeholder ?? (f.type === 'month' ? 'YYYY-MM' : f.type === 'url' ? 'https://…' : ''),
           inputmode: f.type === 'month' ? 'numeric' : undefined,
-          spellcheck: f.type === 'url' || f.type === 'email' ? 'false' : undefined,
+          spellcheck: f.type === 'url' || f.type === 'email' || f.type === 'slug' ? 'false' : undefined,
+          autocapitalize: f.type === 'slug' ? 'off' : undefined,
         });
     }
-    if (f.type === 'month') {
+    const tidyOf = { month: tidyMonth, slug: tidySlug }[f.type];
+    if (tidyOf) {
       control.addEventListener('change', () => {
-        const tidy = tidyMonth(control.value);
+        const tidy = tidyOf(control.value);
         if (tidy !== control.value) control.value = tidy;
       });
     }
@@ -170,7 +177,7 @@ export function fieldsForm(ctx, fields, values, onChange) {
     };
     control.addEventListener('input', () => notify(false));
     control.addEventListener('change', () => notify(true));
-    if (control.tagName === 'TEXTAREA') autoGrow(control);
+    if (control.tagName === 'TEXTAREA') fits.push(autoGrow(control));
     controls.set(f.key, { f, control });
     const err = h('p', { class: 'field-error', id: `${id}-err` });
     errorEls.set(f.key, { err, control, label: f.label });
@@ -206,6 +213,8 @@ export function fieldsForm(ctx, fields, values, onChange) {
   return {
     el: h('div', { class: 'fields' }, nodes),
     control: (key) => controls.get(key)?.control,
+    /** 馬上把文字框調到內容的高度（要先放進畫面） */
+    fit: () => fits.forEach((fn) => fn()),
     /** 整個欄位（標籤、輸入框、錯誤訊息），要另外擺位置時用 */
     field: (key) => nodes[fields.findIndex((f) => f.key === key)],
     get() {

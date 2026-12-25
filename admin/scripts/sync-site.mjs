@@ -89,11 +89,6 @@ ${faces.join('\n\n')}
 
 :root[data-theme='light'] ${light}
 
-/* 沒有 JS 的登入頁：直接跟系統 */
-@media (prefers-color-scheme: light) {
-:root:not([data-theme]) ${light}
-}
-
 @media (max-width: 720px) ${mobile}
 `,
 );

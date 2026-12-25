@@ -15,10 +15,10 @@ friedturtleee 的個人網站：一頁式、深色、黑白配色。用 [Astro](
 - **Activity**：CF 和 AtCoder 合併的解題熱力圖；點某一天到 `/activity/`，看那天解了哪些題、打了哪場比賽，也可以依平台、類型、關鍵字篩選。打開動態頁時會直接抓最新的紀錄
 - **快速搜尋**：按 `Ctrl+K` 或 `/`（或導覽列的放大鏡），搜尋文章內文、專案、獎項，也能跳到區塊、切換主題
 - **深色／淺色主題**：導覽列右上角切換，會記住選擇
-- **滑鼠流體效果**：移動或捲動時內容後方出現淡淡的白色煙霧（淺色主題為深灰），停下後淡去（參數在 `src/components/FluidCursor.astro` 的 `CONFIG`）
-- **平滑捲動與動態**：滾輪慣性捲動、標題逐字進場、內容淡入、磁吸按鈕等，全部細節見 `DESIGN.md`；系統設定「減少動態效果」時全部關閉
+- **滑鼠流體效果**：移動滑鼠時內容後方出現淡淡的白色煙霧（淺色主題為深灰），停下後淡去（參數在 `src/components/FluidCursor.astro` 的 `CONFIG`）
+- **平滑捲動與動態**：滾輪慣性捲動、首頁大標題逐字進場、內容淡入，其他地方盡量不動；全部細節見 `DESIGN.md`；系統設定「減少動態效果」時全部關閉
 - **獎項**：依年份排列的時間軸
-- **專案**：依日期由新到舊；名稱、介紹、說明、日期、技術標籤，右上角 GitHub／Link 按鈕
+- **專案**：依日期由新到舊，每個專案一張縮圖和一句話，加上 Demo／Link／GitHub／Download 按鈕；點進去是專案頁（`/projects/資料夾名稱/`），有說明、成果圖片和影片、檔案下載
 - **關於**：自我介紹
 - **Blogs**：最新三篇文章，點「所有文章」進入 `/blog/` 文章列表（可搜尋、依標籤篩選）；每篇文章有自己的頁面（`/blog/檔名/`），附目錄、程式碼複製按鈕、圖片點擊放大、相關文章、上一篇／下一篇，貼連結時有自己的預覽圖；RSS 在 `/rss.xml`
 
@@ -39,18 +39,21 @@ src/
   lib/               型別、資料讀取、段位色
   pages/index.astro  首頁
   pages/blog/        文章列表（index.astro）與文章頁（[...slug].astro）
+  pages/projects/    專案頁（[slug].astro）
   pages/activity.astro  動態頁（每天的解題與比賽）
   pages/404.astro    找不到頁面
   styles/global.css  全站樣式變數
-public/              靜態檔案（favicon、專案截圖放 public/projects/）
+public/              靜態檔案（favicon…）
+  projects/<專案>/   每個專案的縮圖、成果圖片和影片、給人下載的檔案
 scripts/
   fetch-ratings.mjs  抓取 Codeforces / AtCoder 的 rating 與解題紀錄
-integrations/        建置時的處理：字型裁字、圖片尺寸、數學公式、分享預覽圖
+integrations/        建置時的處理：字型裁字、專案縮圖、圖片尺寸、數學公式、分享預覽圖
 .github/workflows/
   deploy.yml         推送到 master 時自動部署
   update-ratings.yml 每 6 小時自動更新 rating
 DESIGN.md            設計規範（配色、字體、間距、元件）
 HANDOFF.md           交接文件（現況、檔案地圖、重要機制、待辦、變更紀錄）
+PROJECT-PACK.md      提示詞：貼給其他專案的 AI，讓它把專案整理成一份 zip（見「放專案」）
 CLAUDE.md            給 Claude 的工作規則（每次修改都要更新 HANDOFF.md）
 ```
 
@@ -76,8 +79,57 @@ Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `np
 
 - **個人資料**：`profile.yaml`。改 `handles` 會影響自動抓取的帳號；`atcoderHeuristic: true` 會一併抓 AtCoder Heuristic rating。
 - **新增獎項**：在 `awards.yaml` 照現有格式加一筆。`level` 可填 `international`、`national`、`regional`、`school`；`highlight: true` 會變成重點獎項（標題放大、結果用強調色、左側亮線、進場時一道光掃過），建議只標 2–4 個最重要的。網站會依日期自動排序。
-- **新增專案**：在 `projects.yaml` 加一筆。`github` 是原始碼連結、`link` 是其他連結（網站、Demo、影片…），留空就不顯示該按鈕。截圖放到 `public/projects/`，`image` 寫成 `/projects/檔名.png`（用後台可以直接上傳）。`date` 寫 `YYYY-MM` 或年份：網站依日期由新到舊排序，日期相同的照檔案裡的先後順序，沒寫日期的排在最後。
+- **新增專案**：看下面的「放專案」。
 - 欄位漏寫或格式錯誤（例如獎項沒有日期）時，建置會失敗並說明是哪一筆，網站維持上一版。
+
+### 放專案
+
+一個專案＝`projects.yaml` 的一筆文字＋`public/projects/` 底下的一個資料夾。**檔案丟進資料夾就會出現在網站上**，不用登記，也不需要資料庫。
+
+1. 取一個資料夾名稱，只能用小寫英文、數字和 `-`，例如 `my-app`。它也是網址：`/projects/my-app/`。
+2. 建立 `public/projects/my-app/`，把檔案放進去：
+
+   | 放什麼 | 網站上會變成 |
+   |---|---|
+   | `cover.png`（或 `.jpg`、`.webp`、`.gif`） | 首頁的縮圖。沒有就用第一張圖 |
+   | 其他圖片 | 成果展示，照檔名排序。檔名有中文就會變成圖片下面的說明，例如 `01-主畫面.png` → 「主畫面」 |
+   | `.mp4`、`.webm` | 可以播放的影片。第一支放在專案頁最上面，縮圖當封面。有兩支以上時檔名加編號（`01-操作示範.mp4`），沒有編號的中文檔名會照筆畫排 |
+   | `demo/index.html` | 可以直接玩的網頁作品，多一個 Demo 按鈕。整個 `demo` 資料夾原樣放上網 |
+   | `.zip`、`.pdf`、`.exe`… | 給人下載，會顯示檔名和大小 |
+
+3. 在 `projects.yaml` 加一筆（或用後台的 Projects），`slug` 填資料夾名稱：
+
+   ```yaml
+   - name: 專案名稱
+     slug: my-app
+     date: 2026-12
+     summary: 一句話說明在做什麼（首頁只顯示這句）
+     description: |
+       專案頁的說明，可以用 Markdown。
+       資料夾裡的圖直接寫檔名：![主畫面](01-主畫面.png)
+     tags: [Python, Discord API]
+     github: https://github.com/…
+     link: https://…
+   ```
+
+4. 雙擊 `upload-to-github.cmd` 上傳。
+
+**讓 AI 幫忙整理**：在你的其他專案裡打開 AI（例如 Claude Code），把 [`PROJECT-PACK.md`](PROJECT-PACK.md) 整份貼給它，它會整理出一份 `project-pack-<slug>.zip`。再把 zip 交給維護這個網站的 Claude，說「把這個專案放上網站」就可以。一個專案一份 zip，好幾份可以一次交。
+
+不要的專案，把 `projects.yaml` 的那一筆和 `public/projects/` 裡同名的資料夾一起刪掉。
+
+要注意的：
+
+- 縮圖用 16:10 左右的橫圖最好看（例如 1600×1000）。直的手機截圖也可以，會完整顯示。原始截圖直接放就好，網站會自動縮小；點開時才看原圖。
+- 想讓人下載整個資料夾，先壓縮成一個 zip。
+- 網頁作品一定要放在 `demo/` 裡面。`index.html` 直接放在專案資料夾最上層會取代專案頁，所以建置會停下來，上傳腳本也會先擋。作品裡的檔案要用相對路徑（`./main.js`，不是 `/main.js`）。
+- 上傳時如果出現 `Not uploaded, because a .gitignore skips it`，代表那個檔案不會上線。通常是作品裡自帶的 `.gitignore`，刪掉再上傳一次就好。
+- 改 `slug` 時資料夾也要一起改名，而且舊的網址會失效。
+- 線上分大小寫：說明裡寫的檔名和資料夾裡的盡量完全一樣。
+- **單一檔案不能超過 100 MB**（GitHub 的限制），上傳腳本會先擋下來。更大的檔案放 [GitHub Releases](https://docs.github.com/repositories/releasing-projects-on-github) 或雲端硬碟，再把網址填在 `link`。整個網站加起來建議不超過 1 GB。
+- repo 是公開的：放進去的檔案任何人都看得到，刪掉之後在 git 紀錄裡還是找得到。不要放密碼、金鑰或別人的個資。
+- 不在自己電腦上時，也可以在 GitHub 網頁打開 `public/projects`，用 **Add file → Upload files** 拖進去（一個檔案最大 25 MB）。
+- `date` 寫 `YYYY-MM` 或年份：由新到舊排序，日期相同的照檔案裡的先後順序，沒寫日期的排在最後。
 
 ### 寫部落格文章
 
@@ -117,7 +169,7 @@ updated: 2027-01-05   # 選填：大幅修改後的日期，會顯示在文章�
 .\upload-to-github.cmd "更新獎項"
 ```
 
-上傳前會先抓 GitHub 上的新內容（例如用後台改的）合併。如果同一個地方兩邊都改過，腳本會列出檔案並停下來：什麼都不會上傳，你的修改已經存成本機的 commit，照畫面上的步驟處理完再執行一次就好。檔案被別的程式開著、或執行途中又存了檔時也會停下來說明，關掉或存好後再執行一次。
+上傳前會先檢查 `public/`：有超過 100 MB 的檔案，或專案資料夾最上層有 `index.html` 時會停下來說明，什麼都不會上傳。接著抓 GitHub 上的新內容（例如用後台改的）合併。如果同一個地方兩邊都改過，腳本會列出檔案並停下來：什麼都不會上傳，你的修改已經存成本機的 commit，照畫面上的步驟處理完再執行一次就好。檔案被別的程式開著、或執行途中又存了檔時也會停下來說明，關掉或存好後再執行一次。
 
 ### Rating 自動更新
 

@@ -467,43 +467,6 @@
       { passive: true },
     );
 
-    // 捲動時在游標附近拉出一道尾流（往捲動的反方向推），讓煙霧跟著頁面動
-    let lastScrollY = window.scrollY;
-    let scrollPush = 0;
-    window.addEventListener(
-      'scroll',
-      () => {
-        const dy = window.scrollY - lastScrollY;
-        lastScrollY = window.scrollY;
-        if (!pointer.init || Math.abs(dy) < 0.5) return;
-        scrollPush += dy;
-        lastMove = performance.now();
-        if (!running) {
-          running = true;
-          last = performance.now();
-          requestAnimationFrame(frame);
-        }
-      },
-      { passive: true },
-    );
-
-    // 點擊時在游標處濺出一小團
-    window.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (e.pointerType !== 'mouse' || !running) return;
-        const x = e.clientX / window.innerWidth;
-        const y = 1 - e.clientY / window.innerHeight;
-        const c = nextColor();
-        for (let i = 0; i < 4; i++) {
-          const a = (Math.PI / 2) * i + Math.random() * 0.6;
-          splat(x, y, Math.cos(a) * 260, Math.sin(a) * 260, [c[0] * 1.6, c[1] * 1.6, c[2] * 1.6]);
-        }
-        lastMove = performance.now();
-      },
-      { passive: true },
-    );
-
     // 離開視窗時重新起算，避免回來時拉出一條長線
     document.addEventListener('pointerleave', () => (pointer.init = false));
 
@@ -530,15 +493,6 @@
         if (dx !== 0 || dy !== 0) {
           splat(pointer.x, pointer.y, dx * CONFIG.SPLAT_FORCE, dy * CONFIG.SPLAT_FORCE, nextColor());
         }
-      }
-
-      if (scrollPush !== 0) {
-        // 內容往上捲（dy > 0）→ 煙霧往上走；力道有上限，避免快速捲動時炸開
-        const push = Math.max(-60, Math.min(60, scrollPush));
-        scrollPush = 0;
-        const c = nextColor();
-        const wobble = (Math.random() - 0.5) * Math.abs(push) * 3;
-        splat(pointer.x, pointer.y, wobble, push * 3.2, [c[0] * 0.3, c[1] * 0.3, c[2] * 0.3]);
       }
 
       step(dt);

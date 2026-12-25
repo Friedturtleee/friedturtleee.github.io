@@ -96,14 +96,6 @@ const monthOf = (date: string) => {
     gap: var(--s-5);
   }
 
-  .award {
-    transition: transform 360ms cubic-bezier(0.19, 1, 0.22, 1);
-  }
-
-  .award:hover {
-    transform: translateX(6px);
-  }
-
   .award-title {
     transition: color var(--dur-med) ease;
     color: var(--c-text-2);
@@ -144,7 +136,6 @@ const monthOf = (date: string) => {
     width: 2px;
     border-radius: 2px;
     background: var(--c-accent);
-    transform-origin: top;
   }
 
   :root[data-theme='dark'] .award-mark {
@@ -167,26 +158,13 @@ const monthOf = (date: string) => {
     box-decoration-break: clone;
   }
 
-  :global(html.motion) .award-mark {
-    transform: scaleY(0);
-    transition: transform 700ms var(--ease-out) calc(var(--reveal-delay, 0ms) + 200ms + var(--n, 0) * 140ms);
-  }
-
   :global(html.motion) .is-highlight .award-name {
     background-position: 100% 0;
-    transition: background-position 1600ms var(--ease-out) calc(var(--reveal-delay, 0ms) + 350ms + var(--n, 0) * 140ms);
-  }
-
-  :global(html.motion .is-visible) .award-mark {
-    transform: scaleY(1);
+    transition: background-position 1600ms var(--ease-out) calc(350ms + var(--n, 0) * 140ms);
   }
 
   :global(html.motion .is-visible) .is-highlight .award-name {
     background-position: 0 0;
-  }
-
-  .is-highlight:hover .award-mark {
-    transform: scaleY(1) scaleX(1.5);
   }
 
   .award-meta {

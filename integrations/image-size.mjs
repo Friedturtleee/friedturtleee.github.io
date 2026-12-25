@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { imageMetadata } from 'astro/assets/utils';
+import { isOwnFile } from './own-files.mjs';
 
 export default function imageSize() {
   return {
@@ -12,18 +13,13 @@ export default function imageSize() {
     hooks: {
       'astro:build:done': async ({ dir, logger }) => {
         const root = fileURLToPath(dir);
-        const files = (await fs.readdir(root, { recursive: true })).filter((f) => f.endsWith('.html'));
+        const files = (await fs.readdir(root, { recursive: true })).filter((f) => f.endsWith('.html') && isOwnFile(f));
         const cache = new Map();
         const sizeOf = async (src) => {
           if (!cache.has(src)) {
-            const file = path.join(root, decodeURIComponent(src.split(/[?#]/)[0]));
-            cache.set(
-              src,
-              await fs
-                .readFile(file)
-                .then((data) => imageMetadata(new Uint8Array(data), src))
-                .catch(() => null),
-            );
+            // 解不開的網址（單獨的 %）和找不到檔案一樣，只提醒，不要讓整個建置失敗
+            const read = async () => imageMetadata(new Uint8Array(await fs.readFile(path.join(root, decodeURIComponent(src.split(/[?#]/)[0])))), src);
+            cache.set(src, await read().catch(() => null));
             if (!cache.get(src)) logger.warn(`找不到圖片或讀不出尺寸：${src}`);
           }
           return cache.get(src);

@@ -124,7 +124,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
 
   const today = () => taipeiDay(new Date());
   const HALF_YEAR = 26 * 7;
-  const motion = document.documentElement.classList.contains('motion');
 
   // ---- 建立畫面 ----
   const icon = (name: string) => $<HTMLTemplateElement>('[data-icons]').content.querySelector(`[data-icon="${name}"] svg`)!.cloneNode(true) as SVGElement;
@@ -190,7 +189,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     contests: Contest[];
     solves: Solve[];
   }
-  const dayItem = ({ day, contests: cs, solves: ss }: Day, i: number) => {
+  const dayItem = ({ day, contests: cs, solves: ss }: Day) => {
     const nested = new Set<Solve>();
     const rows: Node[] = cs.map((c) => {
       const mine = ss.filter((s) => s.platform === c.platform && s.contest === c.id);
@@ -198,7 +197,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       return contestRow(c, mine);
     });
     rows.push(...ss.filter((s) => !nested.has(s)).map(solveRow));
-    return h('li', { class: 'day', style: `--i:${i}`, 'data-day': day }, h('time', { class: 'date mono', datetime: day }, showDay(day)), h('ul', {}, ...rows));
+    return h('li', { class: 'day', 'data-day': day }, h('time', { class: 'date mono', datetime: day }, showDay(day)), h('ul', {}, ...rows));
   };
 
   // ---- 篩選 ----
@@ -254,7 +253,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     for (const [day, li] of shown) if (!keep.has(day)) li.remove();
     let next = feed.firstElementChild;
     for (const d of wanted) {
-      const fresh = dayItem(d, 0);
+      const fresh = dayItem(d);
       const old = shown.get(d.day);
       if (!old) feed.insertBefore(fresh, next);
       else {
@@ -279,13 +278,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
   const search = $<HTMLInputElement>('[data-search]');
 
   const setStat = (key: string, n: number) => {
-    const el = $(`[data-stat="${key}"]`);
-    if (el.dataset.count === String(n)) return;
-    // 還沒進入畫面的數字會自己從 0 跑到 data-count
-    const waiting = motion && el.textContent === '0' && el.dataset.count !== '0';
-    el.dataset.count = String(n);
-    el.style.minWidth = '';
-    if (!waiting) el.textContent = String(n);
+    $(`[data-stat="${key}"]`).textContent = String(n);
   };
 
   /** live：只是抓到新紀錄，篩選條件沒有變 */
@@ -557,18 +550,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     column-gap: var(--s-5);
   }
 
-  :global(html.motion) .feed :global(.day) {
-    animation: day-in 420ms cubic-bezier(0.19, 1, 0.22, 1) backwards;
-    animation-delay: calc(min(var(--i), 8) * 35ms);
-  }
-
-  @keyframes day-in {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-  }
-
   .feed :global(.date) {
     color: var(--c-text-3);
     font-size: var(--fs-small);
@@ -584,15 +565,10 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     display: grid;
     grid-template-columns: 16px minmax(0, 1fr) auto;
     column-gap: var(--s-3);
-    transition: transform 360ms cubic-bezier(0.19, 1, 0.22, 1);
   }
 
   .feed :global(.contest:not(:last-child)) {
     margin-bottom: var(--s-2);
-  }
-
-  .feed :global(.row:hover) {
-    transform: translateX(6px);
   }
 
   .feed :global(.ico) {

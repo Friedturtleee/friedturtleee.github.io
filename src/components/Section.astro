@@ -1,6 +1,6 @@
 ---
 // 區塊：單欄閱讀，標題在內容上方，區塊之間只用留白分隔（不畫線、不分欄）。
-// 標題和開頭大標題一樣：等寬字、逐字進場、滑鼠移上字母會抬起並變成強調色。
+// 標題和開頭大標題同樣是等寬字，跟其他內容一起淡入。
 // 用法：<Section id="awards" title="Awards" note="可選的一行補充">...內容...</Section>
 interface Props {
   id: string;
@@ -8,20 +8,11 @@ interface Props {
   note?: string;
 }
 const { id, title, note } = Astro.props;
-const chars = [...title].map((ch, i) => ({ ch: ch === ' ' ? '\u00a0' : ch, i }));
 ---
 
 <section id={id} class="section container" aria-labelledby={`${id}-title`} data-section>
   <header class="section-head" data-reveal>
-    <h2 id={`${id}-title`} class="mono" aria-label={title}>
-      {
-        chars.map((c) => (
-          <span class="h2-ch" style={`--i:${c.i}`} aria-hidden="true">
-            {c.ch}
-          </span>
-        ))
-      }
-    </h2>
+    <h2 id={`${id}-title`} class="mono">{title}</h2>
     {note && <p class="section-note">{note}</p>}
   </header>
   <div class="section-body">
@@ -43,58 +34,6 @@ const chars = [...title].map((ch, i) => ({ ch: ch === ' ' ? '\u00a0' : ch, i }))
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.02em;
-  }
-
-  .h2-ch {
-    display: inline-block;
-    transition:
-      transform 420ms cubic-bezier(0.19, 1, 0.22, 1),
-      color 300ms ease;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .h2-ch:hover {
-      transform: translateY(-0.1em);
-      color: var(--c-accent);
-      transition-duration: 160ms;
-    }
-  }
-
-  /* 標題本身不做整塊淡入，改成字母依序從模糊浮現（每字 45ms） */
-  :global(html.motion) .section-head[data-reveal] {
-    opacity: 1;
-    transform: none;
-  }
-
-  /* 進場前先藏起來；進場後只靠動畫，不另外設定 transform，hover 的抬起才有作用 */
-  :global(html.motion) .section-head:not(:global(.is-visible)) .h2-ch {
-    opacity: 0;
-    transform: translateY(0.5em);
-  }
-
-  :global(html.motion) .section-head:global(.is-visible) .h2-ch {
-    animation: h2-in 720ms cubic-bezier(0.19, 1, 0.22, 1) backwards;
-    animation-delay: calc(var(--i) * 45ms + 40ms);
-  }
-
-  @keyframes h2-in {
-    from {
-      opacity: 0;
-      transform: translateY(0.5em);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  /* 列印：沒有捲過的標題也要印出來 */
-  @media print {
-    :global(html.motion) .section-head .h2-ch {
-      opacity: 1 !important;
-      transform: none !important;
-      animation: none !important;
-    }
   }
 
   .section-note {

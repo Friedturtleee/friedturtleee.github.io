@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#000000" />
     <title>Admin</title>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <link rel="preload" href="/gen/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/gen/noto-sans-tc.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/gen/tokens.css" />
@@ -22,14 +22,15 @@
 
     <aside class="side" id="side">
       <a class="brand" id="brand" href="#/">
-        <svg class="brand-turtle" viewBox="0 0 32 32" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M16 1.8c2.3 0 3.8 1.8 3.8 4 0 1.5-.7 2.6-1.6 3.4h-4.4c-.9-.8-1.6-1.9-1.6-3.4 0-2.2 1.5-4 3.8-4z"/><ellipse cx="23.76" cy="10.48" rx="3.6" ry="2.3" transform="rotate(-48 23.76 10.48)"/><ellipse cx="23.68" cy="24.16" rx="3.1" ry="2.1" transform="rotate(44 23.68 24.16)"/><ellipse cx="8.24" cy="10.48" rx="3.6" ry="2.3" transform="rotate(-132 8.24 10.48)"/><ellipse cx="8.32" cy="24.16" rx="3.1" ry="2.1" transform="rotate(-224 8.32 24.16)"/><path d="M14.4 26.4h3.2L16 30.2z"/><path d="M20.3 17.6L18.15 13.88L13.85 13.88L11.7 17.6L13.85 21.32L18.15 21.32ZM21.69 16.8L24.57 16.8A8.6 9.4 0 0 0 21.23 10.14L19.54 13.08ZM18.15 12.28L19.91 9.23A8.6 9.4 0 0 0 12.09 9.23L13.85 12.28ZM12.46 13.08L10.77 10.14A8.6 9.4 0 0 0 7.43 16.8L10.31 16.8ZM10.31 18.4L7.43 18.4A8.6 9.4 0 0 0 10.77 25.06L12.46 22.12ZM13.85 22.92L12.09 25.97A8.6 9.4 0 0 0 19.91 25.97L18.15 22.92ZM19.54 22.12L21.23 25.06A8.6 9.4 0 0 0 24.57 18.4L21.69 18.4Z"/></svg>
-        <span class="mono">Admin</span>
+        <span class="brand-mark"><svg class="brand-turtle" viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16 1.8c2.3 0 3.8 1.8 3.8 4 0 1.5-.7 2.6-1.6 3.4h-4.4c-.9-.8-1.6-1.9-1.6-3.4 0-2.2 1.5-4 3.8-4z"/><ellipse cx="23.76" cy="10.48" rx="3.6" ry="2.3" transform="rotate(-48 23.76 10.48)"/><ellipse cx="23.68" cy="24.16" rx="3.1" ry="2.1" transform="rotate(44 23.68 24.16)"/><ellipse cx="8.24" cy="10.48" rx="3.6" ry="2.3" transform="rotate(-132 8.24 10.48)"/><ellipse cx="8.32" cy="24.16" rx="3.1" ry="2.1" transform="rotate(-224 8.32 24.16)"/><path d="M14.4 26.4h3.2L16 30.2z"/><path d="M20.3 17.6L18.15 13.88L13.85 13.88L11.7 17.6L13.85 21.32L18.15 21.32ZM21.69 16.8L24.57 16.8A8.6 9.4 0 0 0 21.23 10.14L19.54 13.08ZM18.15 12.28L19.91 9.23A8.6 9.4 0 0 0 12.09 9.23L13.85 12.28ZM12.46 13.08L10.77 10.14A8.6 9.4 0 0 0 7.43 16.8L10.31 16.8ZM10.31 18.4L7.43 18.4A8.6 9.4 0 0 0 10.77 25.06L12.46 22.12ZM13.85 22.92L12.09 25.97A8.6 9.4 0 0 0 19.91 25.97L18.15 22.92ZM19.54 22.12L21.23 25.06A8.6 9.4 0 0 0 24.57 18.4L21.69 18.4Z"/></svg></span>
+        <span class="brand-name">Admin</span>
       </a>
       <button class="side-search" id="search-btn" type="button" aria-haspopup="dialog"><span id="search-icon"></span><span>搜尋</span><kbd class="kbd" id="search-key">Ctrl K</kbd></button>
       <nav class="side-nav" id="side-nav" aria-label="主選單"></nav>
       <div class="side-foot">
         <span class="who" id="who"></span>
         <button class="icon-btn" id="logout" type="button" aria-label="登出" title="登出" hidden></button>
+        <button class="icon-btn side-toggle" id="side-toggle" type="button" aria-controls="side"></button>
       </div>
     </aside>
     <div class="scrim" id="scrim"></div>

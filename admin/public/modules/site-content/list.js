@@ -40,12 +40,16 @@ export async function listEditor(page, app, site, col, alive, openKey) {
   const res = await app.api('GET', api);
   if (!alive()) return;
   let sha = res.sha;
+  /** 網站上現在的內容（最後一次讀到或存好的） */
+  let live = res.items;
   let keySeq = 0;
   /** 每一筆：{ key, data（原始物件，含設定以外的欄位）, li, form（展開後才有）, open, isNew, edited, refresh() } */
   let rows = [];
 
   const draft = draftStore(`${site.id}/${col.id}`);
   const sortKey = col.sortField;
+  /** 當作網址的欄位（專案的資料夾名稱） */
+  const slugKey = col.fields.find((f) => f.type === 'slug')?.key;
   const dateOf = (r) => (sortKey ? tidyMonth(String(r.data[sortKey] ?? '')) : '');
   const titleOf = (r) => String(r.data[col.titleField] ?? '').trim() || '（未命名）';
   /** 可以互相調整順序的項目：同日期的；沒有日期欄位的清單就是全部 */
@@ -83,7 +87,20 @@ export async function listEditor(page, app, site, col, alive, openKey) {
     applyFilter();
   });
 
-  const snapshot = () => ({ sha, items: rows.map((r) => r.data) });
+  // slugs：每一筆在網站上原本的資料夾名稱。草稿接著改時還要看得出改過名稱
+  const snapshot = () => ({ sha, items: rows.map((r) => r.data), ...(slugKey && { slugs: rows.map((r) => r.slug ?? null) }) });
+
+  /** 載入舊版本（或沒有記下名稱的草稿）時，每一筆是網站上的哪一個資料夾：名稱相同的，不然就是標題相同的 */
+  const slugsOf = (items) => {
+    const left = new Set(live.map((d) => d[slugKey]));
+    const same = items.map((d) => (left.delete(d[slugKey]) ? d[slugKey] : null));
+    return items.map((d, i) => {
+      if (same[i]) return same[i];
+      const old = live.find((x) => left.has(x[slugKey]) && x[col.titleField] === d[col.titleField]);
+      if (old) left.delete(old[slugKey]);
+      return old?.[slugKey] ?? null;
+    });
+  };
   const bar = saveBar(app, site, {
     draft,
     snapshot,
@@ -91,20 +108,28 @@ export async function listEditor(page, app, site, col, alive, openKey) {
       const fresh = await app.api('GET', api).catch((err) => failed(app, err));
       if (!fresh) return false;
       sha = fresh.sha;
-      setRows(fresh.items);
+      live = fresh.items;
+      setRows(live);
       return true;
     },
     onSave: async (message) => {
       settle();
+      // 改了資料夾名稱（網址）：檔案不會跟著搬，先問清楚
+      const renamed = rows.filter((r) => slugKey && r.data[slugKey] && r.slug !== r.data[slugKey] && live.some((d) => d[slugKey] === r.slug));
+      const changes = renamed.map((r) => `「${titleOf(r)}」的${field(slugKey).label}從 ${r.slug} 改成 ${r.data[slugKey]}`).join('；');
+      if (changes && !(await app.confirm(`${changes}。舊網址會失效，repo 裡的資料夾也要一起改名，不然圖片和下載會不見。確定要儲存？`, '儲存'))) return null;
       const sent = [...rows]; // 錯誤訊息的「第幾筆」對應送出當下的順序
       // 先當成存好了，失敗再標回來：這樣存檔途中又改的那幾筆，標記才會留著
       const edited = new Set(sent.filter((r) => r.edited));
+      const items = sent.map((r) => r.data);
       for (const r of sent) r.edited = false;
       try {
-        const out = await app.api('PUT', api, { sha, items: rows.map((r) => r.data), message });
+        const out = await app.api('PUT', api, { sha, items, message });
         sha = out.sha;
-        for (const r of sent) {
+        live = items;
+        for (const [i, r] of sent.entries()) {
           r.isNew = false;
+          r.slug = slugKey && items[i][slugKey];
           r.form?.clearErrors();
           r.refresh();
         }
@@ -148,7 +173,8 @@ export async function listEditor(page, app, site, col, alive, openKey) {
   };
 
   const makeRow = (data, flags = {}) => {
-    const r = { key: ++keySeq, data, form: null, open: false, isNew: false, edited: false, ...flags };
+    // slug：網站上現在的資料夾名稱，用來看有沒有被改掉；新的一筆沒有
+    const r = { key: ++keySeq, data, slug: undefined, form: null, open: false, isNew: false, edited: false, ...flags };
     const name = h('span', { class: 'item-name' });
     const mark = h('span', { class: 'item-flag' });
     const star = col.highlightField ? h('span', { class: 'item-star', title: field(col.highlightField)?.label }, icon('star', 14), h('span', { class: 'sr-only' }, field(col.highlightField)?.label)) : null;
@@ -202,6 +228,7 @@ export async function listEditor(page, app, site, col, alive, openKey) {
     if (open) {
       buildPanel(r);
       r.panel.hidden = false;
+      r.form.fit(); // 先把文字框撐到正確的高度，展開的動畫才不會停在一半再跳一下
       if (animate) slide(r.panel, true);
     } else {
       const done = () => {
@@ -411,7 +438,9 @@ export async function listEditor(page, app, site, col, alive, openKey) {
   /** 用同樣的內容新增一筆（例如每年都有的比賽），放在原本那筆的下面 */
   const duplicate = (from) => {
     settle();
-    const r = makeRow(structuredClone(from.data), { isNew: true });
+    const data = structuredClone(from.data);
+    if (slugKey) delete data[slugKey]; // 不能重複，留空讓人自己填
+    const r = makeRow(data, { isNew: true });
     rows.splice(rows.indexOf(from) + 1, 0, r);
     toggle(from, false, false);
     openNew(r);
@@ -420,9 +449,10 @@ export async function listEditor(page, app, site, col, alive, openKey) {
   };
   addBtn.addEventListener('click', add);
 
-  const setRows = (items) => {
+  const setRows = (items, slugs) => {
     layout = '';
-    rows = items.map((data) => makeRow(data));
+    slugs ??= slugKey ? slugsOf(items) : [];
+    rows = items.map((data, i) => makeRow(data, { slug: slugs[i] ?? undefined }));
     arrange();
     app.enter(list);
   };
@@ -449,7 +479,7 @@ export async function listEditor(page, app, site, col, alive, openKey) {
       ? draftNotice(app, saved, saved.sha !== sha, {
           lock: [headBox.querySelector('.actions'), headBox.querySelector('.page-meta'), tools, table, empty],
           onRestore: () => {
-            setRows(saved.items);
+            setRows(saved.items, saved.slugs);
             bar.markDirty();
           },
           onDrop: draft.clear,

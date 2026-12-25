@@ -200,7 +200,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 /** 登入相關的小頁面（只用 /auth.css，沒有 inline 樣式或程式，符合 CSP） */
 export const authPage = (status: number, title: string, message: string, action?: { href: string; label: string }, headers: Record<string, string> = {}) =>
   new Response(
-    `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)} · Admin</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/gen/tokens.css"><link rel="stylesheet" href="/auth.css"></head><body><main class="auth"><img class="auth-turtle" src="/favicon.svg" width="44" height="44" alt=""><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${action ? `<a class="auth-btn" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a>` : ''}</main></body></html>`,
+    `<!doctype html><html lang="zh-Hant" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)} · Admin</title><link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><link rel="stylesheet" href="/gen/tokens.css"><link rel="stylesheet" href="/auth.css"></head><body><main class="auth"><img class="auth-turtle" src="/favicon.svg?v=2" width="44" height="44" alt=""><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${action ? `<a class="auth-btn" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a>` : ''}</main></body></html>`,
     { status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } },
   );
 

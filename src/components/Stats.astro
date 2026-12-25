@@ -28,55 +28,12 @@ const { items } = Astro.props;
           <span class:list={[{ 'visually-hidden': s.icon }]}>{s.label}</span>
         </dt>
         <dd class:list={['mono', { 'rank-color': s.rank }]} style={s.rank}>
-          <span class="num" data-stat={s.key} data-count={/^\d+$/.test(s.value) ? s.value : undefined}>{s.value}</span>
+          <span class="num" data-stat={s.key}>{s.value}</span>
         </dd>
       </div>
     ))
   }
 </dl>
-
-<script>
-  // 數字進入畫面時從 0 跑到實際值（約 0.7 秒）；減少動態效果時不跑
-  const els = Array.from(document.querySelectorAll<HTMLElement>('[data-count]'));
-  const motion = document.documentElement.classList.contains('motion');
-  if (motion && els.length > 0 && 'IntersectionObserver' in window) {
-    const DURATION = 700;
-    const ease = (t: number) => 1 - Math.pow(1 - t, 3);
-    const run = (el: HTMLElement) => {
-      const start = performance.now();
-      const step = (now: number) => {
-        const t = Math.min(1, (now - start) / DURATION);
-        // 每一格都重讀：跑到一半時數字可能被更新（Activity 頁抓到新資料）
-        el.textContent = String(Math.round(Number(el.dataset.count) * ease(t)));
-        if (t < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    };
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          run(e.target as HTMLElement);
-          io.unobserve(e.target);
-        }
-      },
-      { threshold: 0.6 },
-    );
-    for (const el of els) {
-      // 固定寬度避免數字跑動時版面跳動
-      el.style.minWidth = `${(el.dataset.count ?? '').length}ch`;
-      el.textContent = '0';
-      io.observe(el);
-    }
-    // 列印時還沒跑過的數字直接顯示實際值，不要印成 0
-    window.addEventListener('beforeprint', () => {
-      for (const el of els) {
-        io.unobserve(el);
-        el.textContent = el.dataset.count ?? '';
-      }
-    });
-  }
-</script>
 
 <style>
   .stats {

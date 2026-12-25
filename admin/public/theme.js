@@ -1,13 +1,13 @@
-// 在畫面出現前決定主題與動畫，避免閃爍（和網站的 Layout.astro 同一套規則）：
-// 有手動選過就用選的，沒有就跟著系統。CSP 不允許 inline script，所以獨立成檔案。
+// 在畫面出現前決定主題、側欄寬度與動畫，避免閃爍。CSP 不允許 inline script，所以獨立成檔案。
+// 後台預設深色，不跟系統（網站才跟系統）；手動選過淺色才用淺色。
 (function () {
   var root = document.documentElement;
-  var theme = null;
+  var theme = 'dark';
   try {
     localStorage.removeItem('admin-theme'); // 舊版的設定名稱
-    var saved = localStorage.getItem('theme');
-    if (saved === 'light' || saved === 'dark') theme = saved;
+    if (localStorage.getItem('theme') === 'light') theme = 'light';
+    if (localStorage.getItem('side-min') === '1') root.classList.add('side-min');
   } catch (e) {}
-  root.dataset.theme = theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  root.dataset.theme = theme;
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('motion');
 })();

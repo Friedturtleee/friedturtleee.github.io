@@ -297,7 +297,7 @@ html.theme-vt::view-transition-new(root) {
   mix-blend-mode: normal;
 }
 
-/* 換頁（首頁 ⇄ Blogs ⇄ 文章）：舊頁面淡出上移、新頁面淡入，導覽列保持不動。
+/* 換頁（首頁 ⇄ Blogs ⇄ 文章）：新舊頁面淡入淡出，導覽列保持不動。
    只在支援跨頁 View Transitions 的瀏覽器（Chrome、Edge、Safari 18.2 以上）且沒有設定減少動態效果時 */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
@@ -309,63 +309,36 @@ html.theme-vt::view-transition-new(root) {
   }
 
   html:not(.theme-vt)::view-transition-old(root) {
-    animation: page-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+    animation: page-fade 140ms ease reverse both;
   }
 
   html:not(.theme-vt)::view-transition-new(root) {
-    animation: page-in 520ms cubic-bezier(0.19, 1, 0.22, 1) 80ms both;
+    animation: page-fade 240ms ease both;
   }
 
-  @keyframes page-out {
-    to {
-      opacity: 0;
-      transform: translateY(-12px);
-      filter: blur(4px);
-    }
-  }
-
-  @keyframes page-in {
+  @keyframes page-fade {
     from {
       opacity: 0;
-      transform: translateY(16px);
-      filter: blur(4px);
     }
   }
 }
 
 /* 捲動淡入：只有 html.motion（JS 已啟用且沒有設定減少動態效果）時才先隱藏 */
-/* 進場只動 opacity 和 transform（GPU 合成）；不用 filter 模糊，捲動時比較順 */
+/* 只動 opacity 和 transform（GPU 合成），不用 filter 模糊；出現之後就不再動 */
 html.motion [data-reveal] {
   opacity: 0;
-  transform: translateY(18px);
+  transform: translateY(10px);
 }
 
 html.motion [data-reveal].is-visible {
   opacity: 1;
   transform: none;
   transition:
-    opacity var(--dur-reveal) var(--ease-out) var(--reveal-delay, 0ms),
-    transform calc(var(--dur-reveal) + 160ms) cubic-bezier(0.19, 1, 0.22, 1) var(--reveal-delay, 0ms);
+    opacity var(--dur-reveal) var(--ease-out),
+    transform var(--dur-reveal) var(--ease-out);
 }
 
-/* 磁吸：滑鼠靠近時元件微微跟著移動（位置由 Layout 的 script 設定） */
-/* 進場結束後不再有 transition，離開效果（inline style）才會即時跟著捲動 */
-html.motion [data-reveal].is-settled {
-  transition: none;
-}
-
-/* 元件若有自己的 transition，把 var(--magnet-t) 加進清單即可 */
-[data-magnetic] {
-  --magnet-t: transform 460ms cubic-bezier(0.19, 1, 0.22, 1), scale 180ms cubic-bezier(0.19, 1, 0.22, 1);
-  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
-  transition: var(--magnet-t);
-}
-
-[data-magnetic].is-magnet {
-  --magnet-t: transform 160ms cubic-bezier(0.19, 1, 0.22, 1), scale 180ms cubic-bezier(0.19, 1, 0.22, 1);
-}
-
-/* 膠囊按鈕：Rating 的 Profile、專案的 GitHub／Link */
+/* 膠囊按鈕：Rating 的 Profile、專案的 Demo／Link／GitHub／Download */
 .pill-btn {
   display: inline-flex;
   align-items: center;
@@ -381,8 +354,7 @@ html.motion [data-reveal].is-settled {
   transition:
     color var(--dur-fast) ease,
     border-color var(--dur-fast) ease,
-    background-color var(--dur-fast) ease,
-    var(--magnet-t, transform 0s);
+    background-color var(--dur-fast) ease;
 }
 
 .pill-btn:hover {
@@ -393,16 +365,6 @@ html.motion [data-reveal].is-settled {
 
 .pill-btn svg {
   flex: none;
-  transition: transform 220ms var(--ease-out);
-}
-
-.pill-btn:hover .icon-external {
-  transform: translate(1.5px, -1.5px);
-}
-
-/* 按下去的回饋 */
-[data-magnetic]:active {
-  scale: 0.94;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -460,8 +422,7 @@ html.motion [data-reveal].is-settled {
   cursor: pointer;
   transition:
     color var(--dur-fast) ease,
-    background-color var(--dur-fast) ease,
-    var(--magnet-t, transform 0s);
+    background-color var(--dur-fast) ease;
 }
 
 .icon-btn:hover {
@@ -523,7 +484,6 @@ html:has(dialog[open]) {
   html.motion [data-reveal] {
     opacity: 1 !important;
     transform: none !important;
-    filter: none !important;
   }
 }
 
@@ -541,24 +501,20 @@ html:has(dialog[open]) {
   background: var(--c-raised);
   pointer-events: none;
   opacity: 0;
-  scale: 0.96;
   visibility: hidden;
-  /* 出現時淡入放大；從一個點移到下一個點時平滑跟過去 */
+  /* 從一個點移到下一個點時平滑跟過去 */
   transition:
     transform 110ms var(--ease-out),
     opacity 200ms ease,
-    scale 260ms cubic-bezier(0.19, 1, 0.22, 1),
     visibility 0s linear 200ms;
 }
 
 .chart-tip.is-on {
   opacity: 1;
-  scale: 1;
   visibility: visible;
   transition:
     transform 110ms var(--ease-out),
     opacity 200ms ease,
-    scale 260ms cubic-bezier(0.19, 1, 0.22, 1),
     visibility 0s;
 }
 

@@ -163,20 +163,6 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
     else if (to >= firstVisible()) show(to);
   });
 
-  // 捲到時才一排一排出現；減少動態效果時直接顯示
-  if (document.documentElement.classList.contains('motion') && 'IntersectionObserver' in window) {
-    root.classList.add('will-draw');
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        requestAnimationFrame(() => root.classList.add('is-drawn'));
-        io.disconnect();
-      },
-      { threshold: 0.3 },
-    );
-    io.observe(focus);
-  }
-
   return {
     update,
     /** 標出選到的那一天；null 是取消 */

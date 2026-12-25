@@ -1,0 +1,85 @@
+---
+// 頁面最下面的上一篇／下一篇（文章、專案共用）
+interface Item {
+  label: string;
+  title: string;
+  url: string;
+}
+interface Props {
+  /** 給螢幕閱讀器的名稱 */
+  label: string;
+  prev?: Item | null;
+  next?: Item | null;
+}
+const { label, prev, next } = Astro.props;
+---
+
+{
+  (prev || next) && (
+    <nav class="pager" aria-label={label} data-reveal>
+      {prev ? (
+        <a class="pager-link" href={prev.url}>
+          <span class="pager-label">{prev.label}</span>
+          <span class="pager-title">{prev.title}</span>
+        </a>
+      ) : (
+        <span />
+      )}
+      {next && (
+        <a class="pager-link next" href={next.url}>
+          <span class="pager-label">{next.label}</span>
+          <span class="pager-title">{next.title}</span>
+        </a>
+      )}
+    </nav>
+  )
+}
+
+<style>
+  .pager {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s-5);
+    max-width: 46rem;
+    margin-top: var(--s-7);
+  }
+
+  .pager-link {
+    display: grid;
+    gap: var(--s-1);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .pager-link.next {
+    text-align: right;
+  }
+
+  .pager-label {
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+  }
+
+  .pager-title {
+    color: var(--c-text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+    transition: text-decoration-color var(--dur-med) ease;
+  }
+
+  .pager-link:hover .pager-title {
+    text-decoration-color: var(--c-accent);
+  }
+
+  @media (max-width: 560px) {
+    .pager {
+      grid-template-columns: 1fr;
+    }
+    .pager-link.next {
+      text-align: left;
+    }
+  }
+</style>

@@ -5,7 +5,7 @@
 import Icon from './Icon.astro';
 ---
 
-<button type="button" class="qs-open icon-btn" data-qs-open data-magnetic aria-label="搜尋" aria-keyshortcuts="Control+K" title="搜尋（Ctrl+K）">
+<button type="button" class="qs-open icon-btn" data-qs-open aria-label="搜尋" aria-keyshortcuts="Control+K" title="搜尋（Ctrl+K）">
   <Icon name="search" size={18} />
 </button>
 
@@ -427,9 +427,9 @@ import Icon from './Icon.astro';
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0 var(--s-4);
-    /* 選到時會右移 16px，先把寬度讓出來，清單才不會變成可以左右捲 */
-    width: calc(100% - var(--s-4));
-    padding: var(--s-2) 0;
+    width: 100%;
+    /* 左邊留給「目前選到」的那條線 */
+    padding: var(--s-2) 0 var(--s-2) var(--s-4);
     border: 0;
     outline: none;
     background: transparent;
@@ -439,7 +439,6 @@ import Icon from './Icon.astro';
     text-align: left;
     text-decoration: none;
     cursor: pointer;
-    transition: transform 280ms cubic-bezier(0.19, 1, 0.22, 1);
   }
 
   .qs :global(.qs-title) {
@@ -461,11 +460,7 @@ import Icon from './Icon.astro';
     text-overflow: ellipsis;
   }
 
-  /* 目前選到的一筆：往右移、標題變亮，左邊一條強調色 */
-  .qs :global(.qs-item[aria-selected='true']) {
-    transform: translateX(var(--s-4));
-  }
-
+  /* 目前選到的一筆：標題變亮，左邊一條強調色 */
   .qs :global(.qs-item[aria-selected='true'] .qs-title) {
     color: var(--c-text);
   }
@@ -475,19 +470,14 @@ import Icon from './Icon.astro';
     position: absolute;
     top: 10px;
     bottom: 10px;
-    left: calc(var(--s-4) * -1);
+    left: 0;
     width: 2px;
     background: var(--c-accent);
     opacity: 0;
-    transform: scaleY(0.3);
-    transition:
-      opacity 200ms ease,
-      transform 280ms cubic-bezier(0.19, 1, 0.22, 1);
   }
 
   .qs :global(.qs-item[aria-selected='true'])::before {
     opacity: 1;
-    transform: none;
   }
 
   .qs :global(mark) {
@@ -503,24 +493,14 @@ import Icon from './Icon.astro';
     padding-top: var(--s-5);
   }
 
-  /* 打開：背景淡入、內容往下浮出 */
+  /* 打開：淡入 */
   :global(html.motion) .qs[open] {
-    animation: qs-fade 240ms ease both;
-  }
-
-  :global(html.motion) .qs[open] .qs-inner {
-    animation: qs-in 420ms cubic-bezier(0.19, 1, 0.22, 1) both;
+    animation: qs-fade 180ms ease both;
   }
 
   @keyframes qs-fade {
     from {
       opacity: 0;
-    }
-  }
-
-  @keyframes qs-in {
-    from {
-      transform: translateY(-14px);
     }
   }
 </style>

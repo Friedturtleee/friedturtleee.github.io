@@ -1,15 +1,12 @@
 ---
+// 首頁的專案：一個專案一列，左邊大縮圖、右邊名稱和一句話，一眼看出在做什麼。
+// 整列都可以點，進到 /projects/<slug>/ 看說明、成果和下載。沒有圖片的專案就只有文字。
 import Section from './Section.astro';
-import Icon from './Icon.astro';
-import { formatYearMonth, projects } from '../lib/data';
+import ProjectActions from './ProjectActions.astro';
+import { formatYearMonth } from '../lib/data';
+import { getProjects, isLong } from '../lib/projects';
 
-// 以空行切段落，段內換行保留
-const paragraphs = (text?: string) =>
-  (text ?? '')
-    .trim()
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+const projects = await getProjects();
 ---
 
 <Section id="projects" title="Projects">
@@ -18,73 +15,42 @@ const paragraphs = (text?: string) =>
       <p class="empty">還沒有新增專案。</p>
     ) : (
       <ul class="projects">
-        {projects.map((p) => {
-          const body = paragraphs(p.description);
-          const link = p.link || p.demo;
-          return (
-            <li class="project" data-reveal>
-              <div class="project-main">
-                <h3 class="project-name">{p.name}</h3>
-                <p class="project-desc">{p.summary}</p>
-                {body.map((para) => (
-                  <p class="project-para">{para}</p>
-                ))}
-                {p.image && (
-                  <img
-                    class="project-image"
-                    src={p.image}
-                    alt={`${p.name} 的畫面截圖`}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                )}
-                {(p.date || (p.tags && p.tags.length > 0)) && (
-                  <div class="project-meta">
-                    {p.date && <time datetime={p.date}>{formatYearMonth(p.date)}</time>}
-                    {p.tags && p.tags.length > 0 && (
-                      <ul class="project-tags mono" aria-label="使用技術">
-                        {p.tags.map((t) => (
-                          <li>{t}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
+        {projects.map((p) => (
+          <li class:list={['project', { 'has-cover': p.cover }]} data-reveal>
+            {p.cover && (
+              <div class:list={['thumb', { tall: p.cover.height > p.cover.width && !isLong(p.cover) }]}>
+                <img
+                  src={p.cover.url}
+                  width={p.cover.width || undefined}
+                  height={p.cover.height || undefined}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  data-fit="1000"
+                />
               </div>
-
-              {(p.github || link) && (
-                <div class="project-actions">
-                  {p.github && (
-                    <a
-                      class="pill-btn"
-                      data-magnetic
-                      href={p.github}
-                      target="_blank"
-                      rel="noopener"
-                      aria-label={`GitHub：${p.name}（開新分頁）`}
-                    >
-                      <Icon name="github" size={14} />
-                      GitHub
-                    </a>
-                  )}
-                  {link && (
-                    <a
-                      class="pill-btn"
-                      data-magnetic
-                      href={link}
-                      target="_blank"
-                      rel="noopener"
-                      aria-label={`Link：${p.name}（開新分頁）`}
-                    >
-                      Link
-                      <Icon name="external" size={13} class="icon-external" />
-                    </a>
+            )}
+            <div class="text">
+              <h3 class="name">
+                <a href={p.url}>{p.name}</a>
+              </h3>
+              <p class="summary">{p.summary}</p>
+              {(p.date || (p.tags && p.tags.length > 0)) && (
+                <div class="meta">
+                  {p.date && <time datetime={p.date}>{formatYearMonth(p.date)}</time>}
+                  {p.tags && p.tags.length > 0 && (
+                    <ul class="tags mono" aria-label="使用技術">
+                      {p.tags.map((t) => (
+                        <li>{t}</li>
+                      ))}
+                    </ul>
                   )}
                 </div>
               )}
-            </li>
-          );
-        })}
+              <ProjectActions project={p} />
+            </div>
+          </li>
+        ))}
       </ul>
     )
   }
@@ -97,77 +63,126 @@ const paragraphs = (text?: string) =>
 
   .projects {
     display: grid;
+    gap: var(--s-8);
+  }
+
+  .project {
+    position: relative;
+  }
+
+  .has-cover {
+    display: grid;
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+    align-items: center;
     gap: var(--s-7);
   }
 
-  /* 左邊是內容，右上角是 GitHub／Link 按鈕；手機改成按鈕在內容下方 */
-  .project {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    column-gap: var(--s-5);
+  /* 縮圖：統一 16:10，從上面開始裁。底色和細線讓全黑或全白的截圖也看得出邊界 */
+  .thumb {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: var(--r-md);
+    background: var(--c-raised);
   }
 
-  .project-main {
-    display: grid;
-    gap: var(--s-2);
-    transition: transform 360ms cubic-bezier(0.19, 1, 0.22, 1);
+  .thumb::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--c-grid);
+    border-radius: inherit;
   }
 
-  .project:hover .project-main {
-    transform: translateX(6px);
-  }
-
-  .project-name {
-    color: var(--c-text);
-  }
-
-  .project-desc {
-    color: var(--c-text);
-  }
-
-  .project-para {
-    color: var(--c-text-2);
-    white-space: pre-line;
-  }
-
-  .project-image {
+  .thumb img {
     width: 100%;
-    height: auto;
-    margin-top: var(--s-2);
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  /* 直的圖（手機畫面）：完整放進來，不要只看到上半截 */
+  .thumb.tall img {
+    padding-block: var(--s-4);
+    object-fit: contain;
+    object-position: center;
+  }
+
+  .text {
+    display: grid;
+    gap: var(--s-3);
+  }
+
+  .name {
+    font-size: 1.5rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .name a {
+    text-decoration-color: transparent;
+    transition: text-decoration-color var(--dur-med) ease;
+  }
+
+  /* 連結鋪滿整列：點縮圖或文字都會進專案頁 */
+  .name a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
     border-radius: var(--r-md);
   }
 
-  .project-meta,
-  .project-tags {
+  .project:hover .name a {
+    text-decoration-color: var(--c-accent);
+  }
+
+  .name a:focus-visible {
+    outline: none;
+  }
+
+  .name a:focus-visible::after {
+    outline: 2px solid var(--c-text);
+    outline-offset: 6px;
+  }
+
+  .summary {
+    color: var(--c-text-2);
+  }
+
+  .meta,
+  .tags {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0 var(--s-4);
   }
 
-  .project-meta {
+  .meta {
     color: var(--c-text-3);
     font-size: 0.875rem;
     line-height: 1.7;
   }
 
-  .project-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--s-2);
-    padding-top: 2px;
-  }
-
-  @media (max-width: 520px) {
-    .project {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: var(--s-3);
+  @media (max-width: 720px) {
+    .projects {
+      gap: var(--s-7);
     }
 
-    .project-actions {
-      justify-content: flex-start;
+    .has-cover {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s-4);
+    }
+
+    .text {
+      gap: var(--s-2);
+    }
+
+    .name {
+      font-size: 1.25rem;
+    }
+
+    .text :global(.project-actions) {
+      margin-top: var(--s-1);
     }
   }
 </style>

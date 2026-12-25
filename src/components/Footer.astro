@@ -25,7 +25,6 @@ const links = [
             <li>
               <a
                 class="social"
-                data-magnetic
                 href={l.href}
                 aria-label={l.label}
                 {...(l.name === 'email' ? {} : { target: '_blank', rel: 'noopener' })}
@@ -79,9 +78,7 @@ const links = [
     height: 40px;
     border-radius: var(--r-sm);
     color: var(--c-text-3);
-    transition:
-      color var(--dur-fast) ease,
-      var(--magnet-t, transform 0s);
+    transition: color var(--dur-fast) ease;
   }
 
   .social:hover {

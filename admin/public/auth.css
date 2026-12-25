@@ -1,87 +1,83 @@
 /* 登入流程的小頁面（已登出、登入失敗、設定未完成）；不需要登入就能讀取，所以不放任何資料。
-   顏色與字型來自 /gen/tokens.css；這裡沒有 JS，深淺色直接跟系統。 */
+   顏色與字型來自 /gen/tokens.css，和後台一樣是深色；算法和 app.css 開頭的一樣。 */
+:root {
+  --c-primary: var(--c-text);
+  --c-primary-hover: var(--c-text-2);
+  --c-on-primary: var(--c-bg);
+}
+
+@supports (color: oklch(from red l c h)) {
+  :root {
+    --c-primary: oklch(from var(--c-accent) 0.52 min(c, 0.21) h);
+    --c-primary-hover: oklch(from var(--c-accent) 0.46 min(c, 0.21) h);
+    --c-on-primary: var(--c-text);
+  }
+}
+
 html {
-  background: var(--c-bg);
+  background: color-mix(in srgb, var(--c-text) 2.2%, var(--c-bg));
   color: var(--c-text-2);
   font-family: var(--f-sans);
-  font-size: var(--fs-body);
-  line-height: 1.75;
+  font-size: 0.9375rem;
+  line-height: 1.7;
   -webkit-font-smoothing: antialiased;
 }
 
 body {
+  display: grid;
+  min-height: 100dvh;
   margin: 0;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  place-items: center;
 }
 
 .auth {
-  max-width: calc(var(--content-max) + var(--gutter) * 2);
-  margin: 0 auto;
-  padding: 24vh var(--gutter) 64px;
+  width: min(400px, 100%);
+  padding: 32px;
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--c-text) 6.2%, var(--c-bg));
   box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 .auth-turtle {
   display: block;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 h1 {
   margin: 0;
   color: var(--c-text);
-  font-family: var(--f-mono);
-  font-size: clamp(2.125rem, 9vw, 5rem);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 p {
-  max-width: 40rem;
-  margin: 24px 0 32px;
+  margin: 8px 0 0;
 }
 
 .auth-btn {
-  display: inline-block;
-  padding: 5px 16px;
-  border: 1px solid var(--c-line-strong);
-  border-radius: 999px;
-  color: var(--c-text);
+  display: block;
+  margin-top: 24px;
+  padding: 8px 16px;
+  border-radius: 7px;
+  background: var(--c-primary);
+  color: var(--c-on-primary);
   font-size: 0.875rem;
+  font-weight: 500;
+  text-align: center;
   text-decoration: none;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition: background-color 150ms ease;
 }
 
 .auth-btn:hover {
-  border-color: var(--c-text-3);
-  background: var(--c-raised);
+  background: var(--c-primary-hover);
 }
 
 .auth-btn:focus-visible {
   outline: 2px solid var(--c-text);
   outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .auth > * {
-    animation: auth-in 680ms cubic-bezier(0.19, 1, 0.22, 1) backwards;
-  }
-
-  .auth > h1 {
-    animation-delay: 60ms;
-  }
-
-  .auth > p {
-    animation-delay: 120ms;
-  }
-
-  .auth > .auth-btn {
-    animation-delay: 180ms;
-  }
-
-  @keyframes auth-in {
-    from {
-      opacity: 0;
-      transform: translateY(16px);
-    }
-  }
 }

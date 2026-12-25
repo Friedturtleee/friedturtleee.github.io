@@ -66,7 +66,7 @@ const { posts } = Astro.props;
   .posts > li > .post-item {
     min-height: 0;
     overflow: clip;
-    /* 留一點空間給 hover 時右移的文字 */
+    /* 留一點空間給鍵盤焦點的外框 */
     overflow-clip-margin: 12px;
   }
 
@@ -100,10 +100,6 @@ const { posts } = Astro.props;
     transition: color 300ms ease;
   }
 
-  .post-main {
-    transition: transform 360ms cubic-bezier(0.19, 1, 0.22, 1);
-  }
-
   .post-title {
     color: var(--c-text);
     text-decoration: underline;
@@ -126,10 +122,6 @@ const { posts } = Astro.props;
     color: var(--c-text-3);
     font-size: 0.875rem;
     line-height: 1.7;
-  }
-
-  .post:hover .post-main {
-    transform: translateX(6px);
   }
 
   .post:hover .post-title {

@@ -27,7 +27,6 @@ function append(el, children) {
 
 const ICONS = {
   external: 'M7 17 17 7M9 7h8v8',
-  back: 'M19 12H5M11 6l-6 6 6 6',
   plus: 'M12 5v14M5 12h14',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   chevron: 'm7 10 5 5 5-5',
@@ -48,6 +47,7 @@ const ICONS = {
   settings: 'M4 7.5h8.5M18.5 7.5H20M4 16.5h1.5M11.5 16.5H20M15.5 4.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M8.5 13.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M20 20l-4.8-4.8',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  sidebar: 'M4 5h16v14H4zM9.5 5v14',
   close: 'M6 6l12 12M18 6 6 18',
   logout: 'M13 4.5H5v15h8M10 12h10.5M17 8.5l3.5 3.5-3.5 3.5',
   history: 'M4 5v4.5h4.5M4.6 9.5A8 8 0 1 1 4 12M12 8v4.2l2.8 1.8',
@@ -76,7 +76,7 @@ export const ext = (href, text, cls = 'link') => h('a', { class: cls, href, targ
 
 /** 頁首：標題、（選用）說明、右邊的按鈕。之後要補內容用 .page-head 和 .actions 找 */
 export const pageHead = (title, { desc, actions = [] } = {}) =>
-  h('header', { class: 'page-head' }, h('div', { class: 'page-head-row' }, h('h1', { class: 'page-title mono' }, title), h('div', { class: 'actions' }, actions)), desc && h('p', { class: 'page-desc' }, desc));
+  h('header', { class: 'page-head' }, h('div', { class: 'page-head-row' }, h('h1', { class: 'page-title' }, title), h('div', { class: 'actions' }, actions)), desc && h('p', { class: 'page-desc' }, desc));
 
 /** 頁面裡的一段：小標題（英文）＋內容；action：右邊的連結 { label, href } */
 export const section = (title, content, { action, cls = '' } = {}) =>

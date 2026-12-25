@@ -106,29 +106,21 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
     <slot />
 
     <script>
-      // 捲動淡入：元素進入畫面時加上 .is-visible；同一批出現的元素依序錯開 70ms（最多 280ms）
+      // 捲動淡入：元素進入畫面時加上 .is-visible（只播一次，出現後就不再動）
       (window as Window & { __revealReady?: boolean }).__revealReady = true;
-      const root = document.documentElement;
-      const targets = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
+      const targets = document.querySelectorAll<HTMLElement>('[data-reveal]');
+      const show = (el: Element) => el.classList.add('is-visible');
 
-      if (!root.classList.contains('motion') || !('IntersectionObserver' in window)) {
-        targets.forEach((el) => el.classList.add('is-visible'));
+      if (!document.documentElement.classList.contains('motion') || !('IntersectionObserver' in window)) {
+        targets.forEach(show);
       } else {
-        const show = (el: HTMLElement, delay: number) => {
-          io.unobserve(el);
-          if (el.classList.contains('is-visible')) return;
-          el.style.setProperty('--reveal-delay', `${delay}ms`);
-          el.classList.add('is-visible');
-          // 進場動畫結束後拿掉 transition，之後的「離開」效果才能完全跟著捲動
-          setTimeout(() => el.classList.add('is-settled'), delay + 750);
-        };
         const io = new IntersectionObserver(
           (entries) => {
-            entries
-              .filter((e) => e.isIntersecting)
-              .map((e) => e.target as HTMLElement)
-              .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-              .forEach((el, i) => show(el, Math.min(i * 70, 280)));
+            for (const e of entries) {
+              if (!e.isIntersecting) continue;
+              show(e.target);
+              io.unobserve(e.target);
+            }
           },
           // 進入畫面 40px 就出現。不能用「露出幾 %」或畫面高度的百分比當門檻：
           // 很長的文章永遠露不出 12%，螢幕很高時頁尾也到不了，會一直是透明的
@@ -138,80 +130,8 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
 
         // 用 Tab 走到還沒出現的內容時，馬上顯示出來
         document.addEventListener('focusin', (e) => {
-          const el = (e.target as Element | null)?.closest<HTMLElement>('[data-reveal]');
-          if (el) show(el, 0);
-        });
-
-        // 離開效果（和開頭標題一樣）：元素往上捲到導覽列附近時，慢慢淡出、模糊並稍微落後；捲回來時恢復
-        const navH = () => (document.querySelector('[data-nav]') as HTMLElement | null)?.offsetHeight ?? 56;
-        let ticking = false;
-        /** 每個元素上次寫入的狀態；沒有變就不重寫（已經完全離開的元素每次捲動都一樣） */
-        const written = new Map<HTMLElement, string>();
-        const updateExit = () => {
-          ticking = false;
-          // 先一次讀完所有位置再寫樣式：讀寫交錯會讓瀏覽器每個元素都重算一次樣式
-          const top = navH();
-          const vh = window.innerHeight;
-          const reads: { el: HTMLElement; p: number; range: number }[] = [];
-          for (const el of targets) {
-            if (!el.classList.contains('is-settled')) continue;
-            const r = el.getBoundingClientRect();
-            // 被篩選藏起來的元素沒有大小：清掉離開效果，再出現時才不會是透明的
-            if (!r.height) {
-              reads.push({ el, p: 0, range: 0 });
-              continue;
-            }
-            if (r.top > vh) continue;
-            const range = Math.min(Math.max(r.height * 0.9, 80), 260);
-            // 元素底部離導覽列還有 range 時開始，底部碰到導覽列時完全消失
-            reads.push({ el, p: Math.min(1, Math.max(0, 1 - (r.bottom - top) / range)), range });
-          }
-          for (const { el, p, range } of reads) {
-            if (p <= 0) {
-              if (written.delete(el)) {
-                el.style.opacity = '';
-                el.style.filter = '';
-                el.style.translate = '';
-              }
-              continue;
-            }
-            const state = `${p} ${range}`;
-            if (written.get(el) === state) continue;
-            written.set(el, state);
-            el.style.opacity = String(1 - p);
-            el.style.filter = `blur(${(p * 6).toFixed(2)}px)`;
-            el.style.translate = `0 ${(p * range * 0.2).toFixed(1)}px`;
-          }
-        };
-        window.addEventListener(
-          'scroll',
-          () => {
-            if (!ticking) {
-              ticking = true;
-              requestAnimationFrame(updateExit);
-            }
-          },
-          { passive: true },
-        );
-      }
-
-      // 磁吸：有 data-magnetic 的元件，滑鼠在上面時朝游標方向偏移（最多 6px），離開時彈回
-      if (root.classList.contains('motion') && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-        const MAX = 6;
-        document.querySelectorAll<HTMLElement>('[data-magnetic]').forEach((el) => {
-          el.addEventListener('pointermove', (e) => {
-            const r = el.getBoundingClientRect();
-            const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
-            const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
-            el.classList.add('is-magnet');
-            el.style.setProperty('--mx', `${(dx * MAX).toFixed(2)}px`);
-            el.style.setProperty('--my', `${(dy * MAX * 0.7).toFixed(2)}px`);
-          });
-          el.addEventListener('pointerleave', () => {
-            el.classList.remove('is-magnet');
-            el.style.setProperty('--mx', '0px');
-            el.style.setProperty('--my', '0px');
-          });
+          const el = (e.target as Element | null)?.closest('[data-reveal]');
+          if (el) show(el);
         });
       }
     </script>

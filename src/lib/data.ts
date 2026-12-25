@@ -26,6 +26,7 @@ const awardSchema = z.looseObject({
 });
 const projectSchema = z.looseObject({
   name: text,
+  slug: z.string('要寫資料夾名稱，例如 my-app').regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, '只能用小寫英文、數字和 -，例如 my-app').max(60, '最多 60 個字'),
   summary: text,
   date: optional(month),
   tags: optional(z.array(text, '要是清單，例如 [React, TypeScript]')),
@@ -34,14 +35,22 @@ const projectSchema = z.looseObject({
 function check(file: string, raw: string, schema: z.ZodType) {
   const items: unknown = parse(raw) ?? [];
   if (!Array.isArray(items)) throw new Error(`${file} 的內容不是清單`);
-  const problems = items.flatMap((item, i) => {
-    const r = schema.safeParse(item);
+  // slug: 2048 會被 YAML 讀成數字，和其他文字欄位一樣可以不加引號
+  for (const x of items) if (typeof x?.slug === 'number') x.slug = String(x.slug);
+  const results = items.map((item) => schema.safeParse(item));
+  const problems = results.flatMap((r, i) => {
     if (r.success) return [];
+    const item: unknown = items[i];
     const name = (item as Record<string, unknown> | null)?.title ?? (item as Record<string, unknown> | null)?.name ?? '';
     return r.error.issues.map((e) => `  第 ${i + 1} 筆${name ? `「${name}」` : ''}的 ${e.path.join('.') || '內容'}：${e.message}`);
   });
+  const slugs = items.map((x) => (x as { slug?: unknown } | null)?.slug);
+  slugs.forEach((s, i) => {
+    if (s !== undefined && slugs.indexOf(s) !== i) problems.push(`  第 ${i + 1} 筆的 slug：和第 ${slugs.indexOf(s) + 1} 筆重複（${s}）`);
+  });
   if (problems.length > 0) throw new Error(`${file} 有欄位需要修正：\n${problems.join('\n')}`);
-  return items;
+  // 回傳檢查過的資料：name: 2048 這種被 YAML 讀成數字的欄位，這裡已經是文字
+  return results.map((r) => r.data);
 }
 
 export const profile = parse(profileRaw) as Profile;

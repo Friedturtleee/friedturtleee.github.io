@@ -4,7 +4,7 @@ import Icon from './Icon.astro';
 ---
 
 <nav aria-label="頁面捷徑">
-  <a class="to-top-fab" href="#top" data-to-top data-magnetic aria-label="回到頂端">
+  <a class="to-top-fab" href="#top" data-to-top aria-label="回到頂端">
     <Icon name="arrow-up" size={18} />
   </a>
 </nav>
@@ -55,21 +55,17 @@ import Icon from './Icon.astro';
     opacity: 0;
     /* 收起來時鍵盤也不會走到它 */
     visibility: hidden;
-    translate: 0 12px;
     pointer-events: none;
     transition:
       visibility 0s 320ms,
       opacity 320ms ease,
-      translate 420ms cubic-bezier(0.19, 1, 0.22, 1),
       color var(--dur-fast) ease,
-      border-color var(--dur-fast) ease,
-      var(--magnet-t, transform 0s);
+      border-color var(--dur-fast) ease;
   }
 
   .to-top-fab:global(.is-on) {
     opacity: 1;
     visibility: visible;
-    translate: 0 0;
     pointer-events: auto;
     transition-delay: 0s;
   }

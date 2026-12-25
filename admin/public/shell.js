@@ -12,6 +12,7 @@ $('search-icon').replaceWith(icon('search', 15));
 $('search-btn-2').append(icon('search', 17));
 $('menu-btn').append(icon('menu', 18));
 $('logout').append(icon('logout', 16));
+$('side-toggle').append(icon('sidebar', 16));
 if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) $('search-key').textContent = '⌘ K';
 
 // ---------------- 側欄選單 ----------------
@@ -20,7 +21,6 @@ if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) $('search
 const items = new Map();
 /** 模組比選單先回報的筆數與狀態，選單建好後補上 */
 const pending = new Map();
-const marker = h('span', { class: 'nav-marker', 'aria-hidden': 'true' });
 let tree = [];
 
 const CLOSED_KEY = 'nav-closed';
@@ -58,7 +58,7 @@ const node = (item, level = 0) => {
         localStorage.setItem(CLOSED_KEY, JSON.stringify([...closed]));
       } catch {}
       set(open);
-      moveMarker();
+      markActive();
     });
     set(!closed.has(item.href));
     li.append(btn);
@@ -71,9 +71,10 @@ const node = (item, level = 0) => {
 export function setTree(next) {
   tree = next;
   items.clear();
-  nav.replaceChildren(marker, h('ul', { class: 'nav-list' }, tree.map((t) => node(t))));
+  nav.replaceChildren(h('ul', { class: 'nav-list' }, tree.map((t) => node(t))));
   for (const [href, v] of pending) setNavInfo(href, v);
   pending.clear();
+  nameIcons();
   syncActive();
 }
 
@@ -106,35 +107,56 @@ function activeHref() {
   return best;
 }
 
-/** 目前的項目；收合起來的話，是看得到的上一層 */
+/** 目前的項目；收合起來（或側欄只剩圖示）的話，是看得到的上一層 */
 function visibleActive() {
   let a = items.get(activeHref())?.a;
   while (a && !a.offsetParent) a = a.closest('ul')?.parentElement?.querySelector(':scope > .nav-item');
   return a;
 }
 
-function moveMarker() {
-  const a = visibleActive();
-  if (!a) return void (marker.style.opacity = '0');
-  const top = a.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
-  marker.style.opacity = '1';
-  marker.style.height = `${a.offsetHeight}px`;
-  marker.style.transform = `translateY(${top}px)`;
-}
-
-export function syncActive() {
+function markActive() {
+  nav.querySelector('.is-active')?.classList.remove('is-active');
+  const shown = visibleActive();
+  shown?.classList.add('is-active');
+  // 真正的那一項看不到時（只剩圖示、網站收合著），螢幕閱讀器也由看得到的上一層代表
   const href = activeHref();
   const exact = (location.hash || '#/') === href;
   for (const [k, { a }] of items) {
-    if (k === href) a.setAttribute('aria-current', exact ? 'page' : 'true');
+    if (k === href && exact) a.setAttribute('aria-current', 'page');
+    else if (k === href || a === shown) a.setAttribute('aria-current', 'true');
     else a.removeAttribute('aria-current');
   }
-  moveMarker();
-  // 選單很長時，目前的項目要看得到
-  items.get(href)?.a.scrollIntoView({ block: 'nearest' });
 }
-window.addEventListener('resize', moveMarker);
-document.fonts?.ready.then(moveMarker);
+
+export function syncActive() {
+  markActive();
+  // 選單很長時，目前的項目要看得到
+  items.get(activeHref())?.a.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------------- 桌機：側欄收成一排圖示（記在這台電腦；theme.js 會在畫面出現前套用） ----------------
+
+const MIN_KEY = 'side-min';
+const minBtn = $('side-toggle');
+const isMin = () => root.classList.contains('side-min');
+/** 只剩圖示時，滑鼠停在圖示上會顯示名稱 */
+function nameIcons() {
+  for (const { a, label } of items.values()) if (a.classList.contains('is-l0')) a.title = isMin() ? label : '';
+  $('search-btn').title = isMin() ? '搜尋' : '';
+  minBtn.setAttribute('aria-expanded', String(!isMin()));
+  minBtn.title = isMin() ? '展開側欄' : '收合側欄';
+  minBtn.setAttribute('aria-label', minBtn.title);
+}
+minBtn.addEventListener('click', () => {
+  root.classList.toggle('side-min');
+  try {
+    if (isMin()) localStorage.setItem(MIN_KEY, '1');
+    else localStorage.removeItem(MIN_KEY);
+  } catch {}
+  nameIcons();
+  markActive();
+});
+nameIcons();
 
 // ---------------- 頂列：目前位置 ----------------
 
@@ -151,11 +173,6 @@ export function setCrumbs(list) {
   document.title = [...list.map((c) => c.label).reverse(), 'Admin'].join(' · ');
 }
 
-const top = $('top');
-const onScroll = () => top.classList.toggle('is-scrolled', window.scrollY > 4);
-window.addEventListener('scroll', onScroll, { passive: true });
-onScroll();
-
 // ---------------- 手機：側欄變成抽屜 ----------------
 
 const narrow = matchMedia('(max-width: 860px)');
@@ -167,8 +184,8 @@ function setDrawer(open, focus = true) {
   menuBtn.setAttribute('aria-expanded', String(drawer));
   side.inert = narrow.matches && !drawer;
   shell.inert = drawer;
+  markActive(); // 桌機只剩圖示、手機是完整的選單，看得到的項目不一樣
   if (drawer) {
-    moveMarker();
     (visibleActive() ?? nav.querySelector('a'))?.focus({ preventScroll: true });
   } else if (focus && narrow.matches) menuBtn.focus({ preventScroll: true });
 }
@@ -204,18 +221,15 @@ $('brand').addEventListener('click', () => {
   };
 });
 
-// ---------------- 深淺色：預設跟著系統；切回和系統相同就恢復跟著系統 ----------------
+// ---------------- 深淺色：預設深色（不跟系統）；選了淺色才記住 ----------------
 
 const btn = $('theme-btn');
 const meta = document.querySelector('meta[name="theme-color"]');
-const systemQuery = matchMedia('(prefers-color-scheme: light)');
-const system = () => (systemQuery.matches ? 'light' : 'dark');
 const saved = () => {
   try {
-    const v = localStorage.getItem('theme');
-    return v === 'light' || v === 'dark' ? v : null;
+    return localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
   } catch {
-    return null;
+    return 'dark';
   }
 };
 const current = () => (root.dataset.theme === 'light' ? 'light' : 'dark');
@@ -226,20 +240,15 @@ const sync = () => {
 const apply = (t) => {
   root.dataset.theme = t;
   try {
-    if (t === system()) localStorage.removeItem('theme');
-    else localStorage.setItem('theme', t);
+    if (t === 'light') localStorage.setItem('theme', t);
+    else localStorage.removeItem('theme');
   } catch {}
   sync();
 };
 sync();
-systemQuery.addEventListener('change', () => {
-  if (saved()) return;
-  root.dataset.theme = system();
-  sync();
-});
 window.addEventListener('storage', (e) => {
   if (e.key !== 'theme' && e.key !== null) return;
-  root.dataset.theme = saved() ?? system();
+  root.dataset.theme = saved();
   sync();
 });
 export function toggleTheme() {

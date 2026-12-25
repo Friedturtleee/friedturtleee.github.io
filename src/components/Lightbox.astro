@@ -1,6 +1,8 @@
 ---
-// 文章圖片放大：點圖片（或 Tab 到圖片按 Enter）全螢幕顯示，按 Esc、點任何地方關閉。
-// 只有文章裡有圖片時才放進頁面（[...slug].astro 的 hasImages）；樣式用 is:inline，
+// 圖片放大（文章、專案）：點圖片（或 Tab 到圖片按 Enter）全螢幕顯示，按 Esc、點任何地方關閉。
+// 對象是內文（[data-prose]）和 [data-zoom] 裡的圖片；有 data-full 的放大時改用原圖，data-w／data-h 是原圖尺寸。
+// 原圖下載完之前先用頁面上那張墊著；很長的整頁截圖用看得清楚的寬度顯示，可以往下捲。
+// 只有頁面裡有圖片時才放進頁面（hasImages）；樣式用 is:inline，
 // 沒有圖片的文章連 CSS 都不會多載入。在連結裡的圖片維持原本的連結，不能放大。
 ---
 
@@ -16,8 +18,9 @@
   const dialog = document.querySelector<HTMLDialogElement>('[data-lightbox]');
   const big = dialog?.querySelector<HTMLImageElement>('[data-lightbox-img]');
   const caption = dialog?.querySelector<HTMLElement>('[data-lightbox-caption]');
+  const figure = dialog?.querySelector('figure');
 
-  if (dialog && big && caption) {
+  if (dialog && big && caption && figure) {
     const motion = document.documentElement.classList.contains('motion');
     const EASE = 'cubic-bezier(0.19, 1, 0.22, 1)';
     /** 小圖最多放大到原始大小的幾倍，再大就糊了 */
@@ -27,15 +30,25 @@
     /** 正在播的關閉動畫 */
     let anims: Animation[] = [];
 
+    const sizeOf = (img: HTMLImageElement) => [Number(img.dataset.w) || img.naturalWidth || img.width, Number(img.dataset.h) || img.naturalHeight || img.height] as const;
+    /** 很長、照寬度顯示會超出畫面的圖：用捲動的方式看。放得下的和一般的圖一樣 */
+    let long = false;
+
     /** 在畫面內盡量放大，上下左右和說明文字留空間 */
     const fit = () => {
       if (!source) return;
-      const w = source.naturalWidth || source.width;
-      const h = source.naturalHeight || source.height;
+      const [w, h] = sizeOf(source);
       const style = getComputedStyle(dialog);
       const maxW = dialog.clientWidth - parseFloat(style.paddingLeft) * 2;
       const maxH = dialog.clientHeight - parseFloat(style.paddingTop) * 2 - caption.offsetHeight;
-      const scale = Math.min(maxW / w, maxH / h, MAX_SCALE);
+      // 向量圖怎麼放大都不會糊；其他的不會比頁面上原本的還小
+      const limit = /\.svg$/i.test(source.dataset.full ?? '') ? Infinity : Math.max(MAX_SCALE, source.getBoundingClientRect().width / w);
+      long = w / h < 0.4 && h * Math.min(maxW / w, 1) > maxH;
+      dialog.classList.toggle('is-long', long);
+      // 可以捲動的內容要能用鍵盤捲
+      if (long) figure.setAttribute('tabindex', '0');
+      else figure.removeAttribute('tabindex');
+      const scale = long ? Math.min(maxW / w, 1) : Math.min(maxW / w, maxH / h, limit);
       big.style.width = `${Math.round(w * scale)}px`;
       big.style.height = `${Math.round(h * scale)}px`;
     };
@@ -53,14 +66,17 @@
       // 還沒載入或載入失敗的圖不放大
       if (dialog.open || (img.complete ? !img.naturalWidth : !img.width)) return;
       source = img;
-      big.src = img.currentSrc || img.src;
+      big.style.backgroundImage = `url(${JSON.stringify(img.currentSrc || img.src)})`;
+      big.src = img.dataset.full || img.currentSrc || img.src;
       caption.textContent = img.alt;
       dialog.setAttribute('aria-label', img.alt ? `圖片：${img.alt}` : '圖片');
       dialog.showModal();
       fit();
+      figure.scrollTop = 0;
+      if (long) figure.focus({ preventScroll: true });
       if (!motion) return;
       dialog.animate({ opacity: [0, 1] }, { duration: 240, easing: 'ease' });
-      big.animate({ transform: [toSource(), 'none'] }, { duration: 420, easing: EASE });
+      if (!long) big.animate({ transform: [toSource(), 'none'] }, { duration: 420, easing: EASE });
     };
 
     const close = () => {
@@ -72,7 +88,8 @@
       if (!motion) return done();
       closing = true;
       const options = { duration: 220, easing: 'ease', fill: 'forwards' } as const;
-      const mine = [dialog.animate({ opacity: [1, 0] }, options), big.animate({ transform: ['none', toSource()] }, { ...options, easing: EASE })];
+      const mine = [dialog.animate({ opacity: [1, 0] }, options)];
+      if (source && !long) mine.push(big.animate({ transform: ['none', toSource()] }, { ...options, easing: EASE }));
       anims = mine;
       Promise.all(mine.map((a) => a.finished))
         .then(done)
@@ -93,12 +110,14 @@
       source?.closest('button')?.focus({ preventScroll: true });
       source = null;
       big.removeAttribute('src');
+      big.style.backgroundImage = '';
     });
+    big.addEventListener('load', () => (big.style.backgroundImage = ''));
     window.addEventListener('resize', () => {
       if (dialog.open) fit();
     });
 
-    document.querySelectorAll<HTMLImageElement>('[data-prose] img').forEach((img) => {
+    document.querySelectorAll<HTMLImageElement>('[data-prose] img, [data-zoom] img').forEach((img) => {
       if (img.closest('a')) return;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -113,7 +132,7 @@
 </script>
 
 <style is:inline>
-  .prose .zoom {
+  .zoom {
     display: block;
     width: fit-content;
     max-width: 100%;
@@ -155,8 +174,20 @@
     margin: 0;
   }
 
+  .lightbox.is-long {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .is-long figure {
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    outline: none;
+  }
+
   .lightbox img {
     max-width: none;
+    background: 0 0 / 100% 100% no-repeat;
     border-radius: var(--r-md);
   }
 
