@@ -151,7 +151,7 @@
       "2026-12-22": [["2303A", "The Last Piece"], ["2303D2", "Monkey on Trees (Hard Version)"], ["2303D1", "Monkey on Trees (Easy Version)"], ["2303C", "One-Step Shuffle"], ["2303B", "Ooowl"]],
       "2026-12-23": [["2303G", "Acyclic to Acyclic"]],
       "2026-12-24": [["1776F", "Train Splitting"], ["1572A", "Book"], ["2305F", "Tour Guides"], ["2305E", "No Trace"], ["2305D", "Separate Lily Pads"], ["2305C", "Who Clapped?"], ["2305B", "Stable Wall"], ["2305A", "Quiet-Hour Alarm"]],
-      "2026-12-25": [["1473A", "Replacing Elements"], ["1525A", "Potion-making"], ["1738A", "Glory Addicts"], ["1919B", "Plus-Minus Split"]]
+      "2026-12-25": [["1473A", "Replacing Elements"], ["1525A", "Potion-making"], ["1738A", "Glory Addicts"], ["1919B", "Plus-Minus Split"], ["1712B", "Woeful Permutation"], ["1996A", "Legs"], ["937A", "Olympiad"], ["1294A", "Collecting Coins"], ["2055A", "Two Frogs"], ["1904B", "Collecting Game"]]
     }
   },
   "atcoder": {
