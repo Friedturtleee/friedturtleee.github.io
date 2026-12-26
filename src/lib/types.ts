@@ -10,6 +10,8 @@ export interface Profile {
 }
 
 export type AwardLevel = 'international' | 'national' | 'regional' | 'school';
+/** contest：競程；project：專案（黑客松、專題競賽…） */
+export type AwardType = 'contest' | 'project';
 
 export interface Award {
   title: string;
@@ -17,7 +19,7 @@ export interface Award {
   /** "YYYY-MM" 或 "YYYY" */
   date: string;
   level: AwardLevel;
-  highlight?: boolean;
+  type: AwardType;
   link?: string;
 }
 

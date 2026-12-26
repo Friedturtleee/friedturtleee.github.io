@@ -8,9 +8,12 @@
 </div>
 
 <script>
+  import { afterLayout } from '../lib/after-layout';
+
   // 公式比畫面寬時在自己的範圍內左右捲，鍵盤也捲得動
-  document.querySelectorAll<HTMLElement>('[data-prose] .katex-display').forEach((el) => {
-    if (el.scrollWidth > el.clientWidth) el.tabIndex = 0;
+  afterLayout(() => {
+    const wide = Array.from(document.querySelectorAll<HTMLElement>('[data-prose] .katex-display')).filter((el) => el.scrollWidth > el.clientWidth);
+    for (const el of wide) el.tabIndex = 0;
   });
 
   // 表格比畫面寬時在自己的範圍內左右捲（鍵盤也捲得動），不會把整頁撐寬

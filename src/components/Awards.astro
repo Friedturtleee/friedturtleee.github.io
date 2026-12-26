@@ -1,6 +1,6 @@
 ---
 import Section from './Section.astro';
-import { awards } from '../lib/data';
+import { awards, awardTypeLabel } from '../lib/data';
 import type { Award, AwardLevel } from '../lib/types';
 
 const levelLabel: Record<AwardLevel, string> = {
@@ -35,21 +35,21 @@ const monthOf = (date: string) => {
           <li class="year-group" data-reveal>
             <h3 class="year mono">{g.year}</h3>
             <ul class="items">
-              {g.items.map((a, i) => (
-                <li class:list={['award', { 'is-highlight': a.highlight }]} style={a.highlight ? `--n: ${i}` : undefined}>
-                  {a.highlight && <span class="award-mark" aria-hidden="true" />}
+              {g.items.map((a) => (
+                <li class="award" data-type={a.type}>
+                  <span class="award-mark" aria-hidden="true" />
                   <p class="award-title">
-                    {a.highlight && <span class="visually-hidden">重點獎項：</span>}
                     {a.link ? (
                       <a href={a.link} target="_blank" rel="noopener">
-                        <span class="award-name">{a.title}</span>
+                        {a.title}
                       </a>
                     ) : (
-                      <span class="award-name">{a.title}</span>
+                      a.title
                     )}
                   </p>
                   <p class="award-meta">
                     <span class="award-result">{a.result}</span>
+                    <span class="award-type">{awardTypeLabel[a.type]}</span>
                     {monthOf(a.date) && <span class="award-month">{monthOf(a.date)}</span>}
                     {levelLabel[a.level] && <span class="award-level">{levelLabel[a.level]}</span>}
                   </p>
@@ -96,36 +96,21 @@ const monthOf = (date: string) => {
     gap: var(--s-5);
   }
 
-  .award-title {
-    transition: color var(--dur-med) ease;
-    color: var(--c-text-2);
-    font-size: var(--fs-h3);
-    font-weight: 400;
-    line-height: 1.75rem;
-  }
-
-  .award:hover .award-title {
-    color: var(--c-text);
-  }
-
-  /* ---- 重點獎項：字比一般獎項大 15%，靠白字、粗一點、強調色結果、左側亮線、進場的光掃過來突出 ---- */
+  /* 競程用強調色（藍）、專案用紅色：左側的線、名次和類型是這個顏色，標題都是白字 */
   .award {
+    --type: var(--c-accent);
     position: relative;
   }
 
-  .is-highlight .award-title {
+  .award[data-type='project'] {
+    --type: var(--c-project);
+  }
+
+  .award-title {
     color: var(--c-text);
-    font-size: calc(var(--fs-h3) * 1.15);
+    font-size: var(--fs-h3);
     font-weight: 600;
-  }
-
-  .is-highlight .award-result {
-    color: var(--c-accent);
-    font-weight: 600;
-  }
-
-  :root[data-theme='dark'] .is-highlight .award-result {
-    text-shadow: 0 0 12px color-mix(in srgb, var(--c-accent) 35%, transparent);
+    line-height: 1.75rem;
   }
 
   .award-mark {
@@ -135,36 +120,7 @@ const monthOf = (date: string) => {
     left: -14px;
     width: 2px;
     border-radius: 2px;
-    background: var(--c-accent);
-  }
-
-  :root[data-theme='dark'] .award-mark {
-    box-shadow: 0 0 10px color-mix(in srgb, var(--c-accent) 55%, transparent);
-  }
-
-  /* 光掃過：文字用漸層填色，背景位置從右移到左，中間那道亮色就從左掃到右 */
-  .is-highlight .award-name {
-    background: linear-gradient(
-        100deg,
-        var(--c-text) 0 40%,
-        color-mix(in srgb, var(--c-accent) 75%, var(--c-text)) 50%,
-        var(--c-text) 60% 100%
-      )
-      0 0 / 250% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-  }
-
-  :global(html.motion) .is-highlight .award-name {
-    background-position: 100% 0;
-    transition: background-position 1600ms var(--ease-out) calc(350ms + var(--n, 0) * 140ms);
-  }
-
-  :global(html.motion .is-visible) .is-highlight .award-name {
-    background-position: 0 0;
+    background: var(--type);
   }
 
   .award-meta {
@@ -177,8 +133,13 @@ const monthOf = (date: string) => {
     line-height: 1.6;
   }
 
+  .award-result,
+  .award-type {
+    color: var(--type);
+  }
+
   .award-result {
-    color: var(--c-text-2);
+    font-weight: 600;
   }
 
   @media (max-width: 520px) {
@@ -189,14 +150,6 @@ const monthOf = (date: string) => {
 
     .award-mark {
       left: -12px;
-    }
-
-  }
-
-  @media print {
-    .is-highlight .award-name {
-      background: none;
-      color: inherit;
     }
   }
 </style>

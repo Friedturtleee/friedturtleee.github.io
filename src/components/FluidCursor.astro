@@ -18,7 +18,8 @@
     /** 最濃時的不透明度（0–1），數字越小越淡 */
     STRENGTH: 0.13,
     SIM_RESOLUTION: 128,
-    DYE_RESOLUTION: 1024,
+    /** 煙霧很淡又很模糊，512 和 1024 看不出差別，但顯示卡的工作只剩四分之一 */
+    DYE_RESOLUTION: 512,
     /** 煙霧消散速度：越大消失得越快 */
     DENSITY_DISSIPATION: 2.6,
     VELOCITY_DISSIPATION: 1.4,
@@ -40,7 +41,18 @@
   const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-fluid]');
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-  function start(canvas: HTMLCanvasElement) {
+  /** 換頁的淡入和進場動畫做完之前，不要啟動 */
+  const BOOT_DELAY_MS = 700;
+  /** 等到畫面出現 ms 毫秒以後、瀏覽器有空的時候 */
+  const calm = (ms = 0) =>
+    new Promise<void>((done) => {
+      const idle = () => ('requestIdleCallback' in window ? requestIdleCallback(() => done(), { timeout: 1500 }) : setTimeout(done, 50));
+      const shown = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? performance.now();
+      setTimeout(idle, Math.max(0, ms - (performance.now() - shown)));
+    });
+
+  /** 準備好之後才接手滑鼠；瀏覽器不支援時回傳 false */
+  async function start(canvas: HTMLCanvasElement): Promise<boolean> {
     const gl = canvas.getContext('webgl2', {
       alpha: true,
       depth: false,
@@ -52,6 +64,8 @@
     if (!gl) return false;
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return false;
     gl.getExtension('OES_texture_float_linear');
+    // 讓瀏覽器在背景編譯 shader，主執行緒不用停下來等（沒有這個擴充功能的瀏覽器照舊）
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
 
     // ---------------- shader ----------------
     const VERT = `#version 300 es
@@ -157,18 +171,21 @@
       const sh = gl!.createShader(type)!;
       gl!.shaderSource(sh, src);
       gl!.compileShader(sh);
-      if (!gl!.getShaderParameter(sh, gl!.COMPILE_STATUS)) throw new Error(gl!.getShaderInfoLog(sh) ?? 'shader');
       return sh;
     }
 
     type Prog = { program: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
     const vs = compile(gl.VERTEX_SHADER, VERT);
-    function program(fragSrc: string): Prog {
+    // 先把全部送去編譯，不問結果：一問就得停下來等它編譯完
+    function link(fragSrc: string): WebGLProgram {
       const p = gl!.createProgram()!;
       gl!.attachShader(p, vs);
       gl!.attachShader(p, compile(gl!.FRAGMENT_SHADER, fragSrc));
       gl!.bindAttribLocation(p, 0, 'aPosition');
       gl!.linkProgram(p);
+      return p;
+    }
+    function ready(p: WebGLProgram): Prog {
       if (!gl!.getProgramParameter(p, gl!.LINK_STATUS)) throw new Error(gl!.getProgramInfoLog(p) ?? 'link');
       const u: Prog['u'] = {};
       const n = gl!.getProgramParameter(p, gl!.ACTIVE_UNIFORMS);
@@ -179,10 +196,13 @@
       return { program: p, u };
     }
 
-    const P = Object.fromEntries(Object.entries(FRAG).map(([k, v]) => [k, program(v)])) as Record<
-      keyof typeof FRAG,
-      Prog
-    >;
+    const linked = Object.entries(FRAG).map(([k, v]) => [k, link(v)] as const);
+    if (parallel) {
+      const pending = () => linked.some(([, p]) => !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR));
+      while (!gl.isContextLost() && pending()) await new Promise((r) => setTimeout(r, 30));
+    }
+    await calm();
+    const P = Object.fromEntries(linked.map(([k, p]) => [k, ready(p)])) as Record<keyof typeof FRAG, Prog>;
 
     // 全螢幕四邊形
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -210,7 +230,6 @@
       gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, tex, 0);
       gl!.viewport(0, 0, w, h);
       gl!.clear(gl!.COLOR_BUFFER_BIT);
-      if (gl!.checkFramebufferStatus(gl!.FRAMEBUFFER) !== gl!.FRAMEBUFFER_COMPLETE) throw new Error('fbo');
       return { tex, fbo: fb, w, h, texel: [1 / w, 1 / h] };
     }
 
@@ -249,6 +268,13 @@
       curl = fbo(sim.w, sim.h, gl!.R16F, gl!.RED);
     }
 
+    /** 每一種格式各確認一次就好：每問一次都要等顯示卡回答 */
+    const usable = () =>
+      [velocity.read, dye.read, curl].every((f) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f.fbo);
+        return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      });
+
     function blit(target: FBO | null) {
       if (target) {
         gl!.viewport(0, 0, target.w, target.h);
@@ -274,8 +300,12 @@
     }
 
     // ---------------- 尺寸 ----------------
+    // 視窗大小變了才重新量：每一幀都量會逼瀏覽器一直重算版面
+    let resized = false;
+    window.addEventListener('resize', () => (resized = true), { passive: true });
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      resized = false;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1);
       const w = Math.floor(canvas.clientWidth * dpr);
       const h = Math.floor(canvas.clientHeight * dpr);
       if (canvas.width === w && canvas.height === h) return false;
@@ -285,6 +315,7 @@
     }
     resize();
     initBuffers();
+    if (!usable()) return false;
 
     // ---------------- 模擬 ----------------
     function splat(x: number, y: number, dx: number, dy: number, color: [number, number, number]) {
@@ -479,7 +510,7 @@
       const target = idle < CONFIG.IDLE_FADE_MS ? 1 : 0;
       fade += (target - fade) * Math.min(1, realDt * (target ? 10 : CONFIG.FADE_SPEED));
 
-      if (resize()) initBuffers();
+      if (resized && resize()) initBuffers();
 
       if (pointer.moved) {
         pointer.moved = false;
@@ -495,7 +526,8 @@
         }
       }
 
-      step(dt);
+      // 換主題的圓形擴散期間只淡出、不計算流動，把顯示卡讓給動畫
+      if (!root.classList.contains('theme-vt')) step(dt);
       render(fade);
 
       if (target === 1 || fade > 0.01) {
@@ -515,17 +547,13 @@
     if (!finePointer || !root.classList.contains('motion')) {
       canvas.remove();
     } else {
-      // 第一次移動滑鼠時才初始化 WebGL（編譯 shader 約 100ms），不拖慢開頁；效果本來就要移動才會出現
-      const boot = (e: PointerEvent) => {
+      // 第一次移動滑鼠、而且頁面已經安靜下來才初始化 WebGL：換頁時滑鼠幾乎一定在動，
+      // 在那時候啟動就會卡住換頁的淡入。效果本來就要移動才會出現，晚一點看不出來
+      const boot = async (e: PointerEvent) => {
         if (e.pointerType !== 'mouse') return;
         window.removeEventListener('pointermove', boot);
-        let ok = false;
-        try {
-          ok = start(canvas);
-        } catch {
-          ok = false;
-        }
-        if (!ok) canvas.remove();
+        await calm(BOOT_DELAY_MS);
+        if (!(await start(canvas).catch(() => false))) canvas.remove();
       };
       window.addEventListener('pointermove', boot, { passive: true });
     }

@@ -1,5 +1,6 @@
 // 熱力圖在瀏覽器裡的部分（畫面在 components/Heatmap.astro）：提示框、鍵盤、點選某一天、換資料或換日期範圍
 import { WEEKS, addDays, gridStart, heatLevel, monthLabels, showDay } from './activity';
+import { CELLS, VIEW_W, cellBox, levelPaths } from './heat-cells';
 
 export interface HeatData {
   /** 最後一天 */
@@ -15,7 +16,12 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
   const months = root.querySelector<HTMLElement>('[data-heat-months]')!;
   const tip = root.querySelector<HTMLElement>('[data-heat-tip]')!;
   const icons = root.querySelector<HTMLTemplateElement>('[data-heat-icons]')!.content.querySelectorAll('svg');
-  const cells = Array.from(svg.querySelectorAll<SVGRectElement>('rect'));
+  const paths = Array.from(svg.querySelectorAll<SVGPathElement>('path[data-l]'));
+  /** 目前這一格的外框、選到那一天的外框 */
+  const onBox = svg.querySelector<SVGRectElement>('[data-heat-on]')!;
+  const pickedBox = svg.querySelector<SVGRectElement>('[data-heat-picked]')!;
+  const motion = document.documentElement.classList.contains('motion');
+  let levels: (number | 'x')[] = [];
   let data: HeatData = { end: '', solves: {}, contests: {} };
   let start = '';
   let last = 0; // 最後一天是第幾格
@@ -25,11 +31,23 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
   let picked: string | null = null;
   root.classList.add('can-pick');
 
-  const dayAt = (i: number) => addDays(start, i);
+  /** 每一格是哪一天；換日期範圍時算一次就好 */
+  let days: string[] = [];
+  const dayAt = (i: number) => days[i] ?? addDays(start, i);
+
+  /** 把外框移到第 i 格；-1 是收起來 */
+  const place = (box: SVGRectElement, i: number) => {
+    box.classList.toggle('is-shown', i >= 0);
+    if (i < 0) return;
+    const { x, y, size } = cellBox(i);
+    for (const [k, v] of Object.entries({ x, y, width: size, height: size })) box.setAttribute(k, String(v));
+  };
 
   const showPicked = () => {
+    const i = picked === null ? -1 : days.indexOf(picked);
     svg.classList.toggle('has-pick', picked !== null);
-    cells.forEach((c, i) => c.classList.toggle('is-picked', picked !== null && dayAt(i) === picked));
+    place(pickedBox, levels[i] === 'x' ? -1 : i);
+    pickedBox.style.fillOpacity = String([0, 0.32, 0.54, 0.77, 1][Number(levels[i])] ?? 0);
   };
 
   const update = (next: HeatData) => {
@@ -37,15 +55,24 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
     const day = byKey && active >= 0 ? dayAt(active) : null;
     data = next;
     start = gridStart(next.end);
+    days = Array.from({ length: CELLS }, (_, i) => addDays(start, i));
     last = 0;
     // 只看比賽時沒有解題數，有比賽的日子用同一個較亮的顏色
     const contestLevel = Object.keys(next.solves).length > 0 ? 1 : 3;
-    cells.forEach((cell, i) => {
-      const day = dayAt(i);
-      if (day <= next.end) last = i;
-      const level = day > next.end ? 'x' : heatLevel(next.solves[day] ?? 0) || (next.contests[day] ? contestLevel : 0);
-      if (cell.dataset.l !== String(level)) cell.dataset.l = String(level);
+    const first = levels.length === 0;
+    levels = days.map((day, i) => {
+      if (day > next.end) return 'x';
+      last = i;
+      return heatLevel(next.solves[day] ?? 0) || (next.contests[day] ? contestLevel : 0);
     });
+    let changed = false;
+    levelPaths(levels).forEach((d, l) => {
+      if (paths[l].getAttribute('d') === d) return;
+      paths[l].setAttribute('d', d);
+      changed = true;
+    });
+    // 換篩選條件：整張圖淡入一下
+    if (changed && !first && motion) paths[0].parentElement!.animate({ opacity: [0.3, picked === null ? 1 : 0.35] }, { duration: 320, easing: 'ease' });
     months.replaceChildren(
       ...monthLabels(start).map(({ col, month }) => {
         const el = document.createElement('span');
@@ -58,15 +85,14 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
     );
     hide();
     showPicked();
-    if (day) show(cells.findIndex((_, i) => dayAt(i) === day));
+    if (day) show(days.indexOf(day));
   };
 
   const show = (i: number) => {
-    if (i < 0 || i > last) return;
+    if (!start || i < 0 || i > last) return; // 還沒有資料（update 之前）
     const firstShow = active < 0;
     if (i !== active) {
-      cells[active]?.classList.remove('is-on');
-      cells[i].classList.add('is-on');
+      place(onBox, i);
       active = i;
       const day = dayAt(i);
       const date = document.createElement('p');
@@ -83,9 +109,11 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
     if (firstShow) tip.style.transition = 'none';
     tip.classList.add('is-on');
     const w = focus.getBoundingClientRect();
-    const c = cells[i].getBoundingClientRect();
-    const left = Math.max(0, Math.min(c.left + c.width / 2 - w.left - tip.offsetWidth / 2, w.width - tip.offsetWidth));
-    tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(c.top - w.top - tip.offsetHeight - 8)}px)`;
+    const s = svg.getBoundingClientRect();
+    const { x, y, size } = cellBox(i);
+    const scale = s.width / VIEW_W;
+    const left = Math.max(0, Math.min(s.left + (x + size / 2) * scale - w.left - tip.offsetWidth / 2, w.width - tip.offsetWidth));
+    tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(s.top + y * scale - w.top - tip.offsetHeight - 8)}px)`;
     if (firstShow) {
       void tip.offsetWidth;
       tip.style.transition = '';
@@ -93,7 +121,7 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
   };
 
   function hide() {
-    cells[active]?.classList.remove('is-on');
+    place(onBox, -1);
     active = -1;
     tip.classList.remove('is-on');
   }
@@ -111,8 +139,9 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
     return i >= firstVisible() ? Math.min(i, last) : -1;
   };
   const pick = (i: number) => {
+    if (!start || i < 0) return;
     const day = dayAt(i);
-    if (i >= 0 && (data.solves[day] || data.contests[day])) onPick(day);
+    if (data.solves[day] || data.contests[day]) onPick(day);
   };
 
   svg.addEventListener('pointermove', (e) => {

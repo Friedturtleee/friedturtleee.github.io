@@ -10,6 +10,8 @@ import Icon from './Icon.astro';
 </nav>
 
 <script>
+  import { afterLayout } from '../lib/after-layout';
+
   const btn = document.querySelector<HTMLElement>('[data-to-top]');
   if (btn) {
     let ticking = false;
@@ -31,7 +33,7 @@ import Icon from './Icon.astro';
       },
       { passive: true },
     );
-    update();
+    afterLayout(update);
   }
 </script>
 

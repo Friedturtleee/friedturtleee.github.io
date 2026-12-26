@@ -92,6 +92,24 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
         }
         if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
           root.classList.add('motion');
+          // 從站內其他頁換過來：整頁一起淡入就好，標題和內容不用再各自進場（見 global.css 的 .page-vt、Hero 的 .from-page）
+          // .page-vt 只在換頁時才有，換主題就不用先整頁重算一次樣式
+          window.addEventListener('pageswap', function (e) {
+            if (e.viewTransition) root.classList.add('page-vt');
+          });
+          window.addEventListener('pagereveal', function (e) {
+            if (!e.viewTransition) return root.classList.remove('page-vt');
+            root.classList.add('page-vt', 'from-page');
+            var end = function () {
+              // 已經在畫面上的就留著。下面的捲動淡入程式可能還沒載入，或那一塊剛好在它的門檻外，不然會消失再出現
+              document.querySelectorAll('[data-reveal]').forEach(function (el) {
+                var box = el.getBoundingClientRect();
+                if (box.top < window.innerHeight && box.bottom > 0) el.classList.add('is-visible');
+              });
+              root.classList.remove('page-vt');
+            };
+            e.viewTransition.finished.then(end, end);
+          });
           // 保險：3 秒內轉場程式沒有啟動（例如載入失敗），就關掉轉場、直接顯示所有內容
           setTimeout(function () {
             if (!window.__revealReady) root.classList.remove('motion');

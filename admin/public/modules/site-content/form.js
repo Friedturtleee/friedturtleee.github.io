@@ -131,10 +131,11 @@ export function fieldsForm(ctx, fields, values, onChange) {
         control = h(
           'select',
           { class: 'input', id },
-          !f.required && h('option', { value: '' }, '（未選）'),
+          // 必填但檔案裡沒寫（例如以前的獎項沒有「類型」）：顯示「未選」，不要看起來像已經選了第一個。新的一筆會先帶預設值
+          (!f.required || !v) && h('option', { value: '' }, '（未選）'),
           // 檔案裡的值不在選項裡：照樣顯示出來，不要默默換成第一個選項
           v && !f.options.some((o) => o.value === v) && h('option', { value: v, selected: true }, `${v}（不是有效的選項）`),
-          f.options.map((o) => h('option', { value: o.value, selected: (v ?? f.default) === o.value }, o.label)),
+          f.options.map((o) => h('option', { value: o.value, selected: v === o.value }, o.label)),
         );
         body = h('div', { class: 'select' }, control, icon('chevron', 18));
         break;

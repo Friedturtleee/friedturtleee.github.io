@@ -56,6 +56,8 @@ const links = [
 </header>
 
 <script>
+  import { afterLayout } from '../lib/after-layout';
+
   // ---- 烏龜：點一下轉一圈 ----
   // 用獨立的 rotate 屬性做動畫，和 hover 的 transform（抬頭、放大）疊加，不會互相蓋掉。
   // 連點時從目前角度接著多轉一圈；從文章頁點回首頁時，新頁面會從同一個時間點接著轉，看起來是連續的。
@@ -149,7 +151,6 @@ const links = [
     menu.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
   };
   menu?.addEventListener('scroll', updateFade, { passive: true });
-  updateFade();
 
   const setCurrent = (id: string | null) => {
     if (id === currentId) return;
@@ -227,9 +228,12 @@ const links = [
       ticking = false;
     });
   };
-  nav?.classList.toggle('is-scrolled', window.scrollY > 8);
-  updateProgress();
-  update();
+  afterLayout(() => {
+    updateFade();
+    nav?.classList.toggle('is-scrolled', window.scrollY > 8);
+    updateProgress();
+    update();
+  });
   window.addEventListener('resize', updateProgress);
   window.addEventListener('scroll', onScroll, { passive: true });
 </script>
@@ -242,8 +246,9 @@ const links = [
     height: var(--nav-h);
     /* 透明：滑鼠流體效果可以穿過導覽列；捲動後才加上半透明底色與模糊，文字仍讀得清楚 */
     background: transparent;
-    -webkit-backdrop-filter: blur(0);
-    backdrop-filter: blur(0);
+    /* 沒捲動時不能寫 blur(0)：看起來一樣，但顯示卡每一幀都要多處理一層 */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     transition:
       background-color 360ms var(--ease-out),
       backdrop-filter 360ms var(--ease-out),

@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
-最後更新：2026-12-25（專案區重做、動畫減少、後台改成深色；都在本機，還沒 commit、還沒上傳）
+最後更新：2026-12-26（獎項分成競程／專案、切換頁面和主題變順；已經 commit，還沒上傳）
 
 ---
 
@@ -11,7 +11,13 @@
 
 ### 一句話
 
-個人網站和後台都已上線、正常運作。沒有做到一半的程式。2026-12-25 完成並上傳下面幾件事（commit「專案區重做、放上 CPH-FT、減少動畫、後台改成深色介面」）：
+個人網站和後台都已上線、正常運作。沒有做到一半的程式。
+
+**2026-12-26（已經 commit，還沒上傳）**：
+- 獎項不再分「重點／一般」，改成**競程（強調色，目前是藍色）／專案（偏暗的紅）**。原本標重點的都是競程，其他（YTP 黑客松兩筆、資訊月資訊應用技能競賽）歸到專案；資訊月那筆是 Claude 判斷的，使用者可以在後台改。
+- 切換頁面和深淺色不再卡頓，原因和不能改回去的地方寫在第 4 節「動畫」的「不要讓切換又變卡」。
+
+2026-12-25 完成並上傳下面幾件事（commit「專案區重做、放上 CPH-FT、減少動畫、後台改成深色介面」）：
 
 1. **專案區重做**：檔案直接放 `public/projects/<slug>/`，不用資料庫；首頁一眼看出每個專案在做什麼，點進去是專案頁 `/projects/<slug>/`。
 2. **全站動畫減少**（使用者說太雜）：不碰就不動，捲動時內容不變形。
@@ -39,7 +45,8 @@
 - **後台 System 頁的 token 到期日**：讀 GitHub 回應標頭 `github-authentication-token-expiration`，只用假 GitHub 測過。打開線上的 System 頁看有沒有日期就知道；沒有的話會顯示「沒有到期日，或 GitHub 沒有提供」。
 - **GitHub Actions 自動 commit `solves.json`**：新流程上線後還沒有新解的題目（2026-12-23 比對過 API，題數一致），所以還沒看過它真的寫入。下次解了新題目後，看「chore: update ratings」有沒有包含 `solves.json`。
 - **Codeforces 的 AC 被 hack 或重測沒過**：腳本會把那一題移除，只用假資料測過，真的 API 是否這樣改 `verdict` 還沒遇到。
-- **2026-12-25 的修改**：本機建置、測試、內建瀏覽器和無頭 Chrome 看過；沒有在線上、真的手機、Firefox、Safari 看過。後台只用假資料看過。動態頁即時更新時畫面不跳動（正在用滾輪捲動時）仍沒有在瀏覽器確認。
+- **2026-12-26 的修改**：本機建置、測試、無頭 Chrome（深色、淺色、手機寬度、減少動態效果）看過也量過；沒有在線上、真的手機、Firefox、Safari 看過。後台的獎項表格和表單用假資料看過（桌面和平板寬度）。
+- **2026-12-25 的修改**：線上的網站檢查過；沒有在真的手機、Firefox、Safari 看過，登入後的後台只用假資料看過。動態頁即時更新時畫面不跳動（正在用滾輪捲動時）仍沒有在瀏覽器確認。
 - **`update-ratings.yml` 的重試和補部署**（2026-12-23 新增）：只用假的 `gh` 和本機的 git 測過，還沒在 GitHub 上跑過。上傳後手動跑一次 Update ratings，看「Check whether the last update was deployed」有沒有錯誤。
 - Firefox、真的 iPhone、真的注音輸入法、在線上後台上傳大圖。
 
@@ -134,7 +141,7 @@ integrations/           建置時的處理：font-subset（裁字）、thumbs（
 src/
   data/                 內容資料（使用者會改的地方）
     profile.yaml        名字、介紹、連結、handles、是否抓 AtCoder Heuristic（技能清單已移除）
-    awards.yaml         獎項
+    awards.yaml         獎項（type：contest 競程、project 專案）
     projects.yaml       專案的文字（slug＝資料夾名稱＝網址；date＝YYYY-MM 或 YYYY；description＝Markdown；github、link；舊欄位 demo 當成 link、image 可指定縮圖）
     ratings.json        自動產生，不要手改（格式見 lib/types.ts 的 RatingsData）
     solves.json         自動產生，不要手改：解過的每一題（SolvesData）
@@ -150,7 +157,9 @@ src/
     ranks.ts            段位與段位色（color＝深色主題、light＝淺色主題）、rankVars()
     blog.ts             getPosts()、readingMinutes()、postUrl()、lastModified()、relatedPosts()、plainText()（搜尋用）
     activity.ts         解題與比賽紀錄的計算（網址、日期、熱力圖深淺、連續天數、比賽當天是哪天）；純函式，建置時和瀏覽器共用
+    heat-cells.ts       熱力圖格子的畫法：同樣深淺的合成一條路徑（建置時和瀏覽器共用）
     heatmap.ts          熱力圖在瀏覽器裡的部分（提示框、鍵盤、點選、換資料）
+    after-layout.ts     第一次排版後才執行（一開始就要量位置的程式用，避免換頁卡頓）
     live.ts             /activity/ 打開時直接向 Codeforces、AtCoder Problems 抓最新紀錄
   layouts/Layout.astro  <head>（主題初始化、motion 開關、OG、RSS、字型預載、強調色）、
                         捲動淡入的 script；放 FluidCursor、SmoothScroll
@@ -210,11 +219,20 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - **大標題**：只有 Hero 是逐字 span（進場動畫用 `backwards` fill，hover 用 `transform`，不能互相覆蓋）。
 - **平滑捲動**：`SmoothScroll.astro` 接手滾輪、`a[href^="#"]` 與鍵盤（焦點在 body 時）；有滑鼠的裝置才啟用，手機用原生捲動。`html.smooth-scroll` 時 CSS 的 `scroll-behavior` 是 auto。
 - **流體煙霧**：`FluidCursor.astro`，canvas 在最底層（z-index 極小）；`CONFIG.COLOR_MODE`（mono 預設／tinted／colorful）、`STRENGTH`（目前 0.13）、`SPLAT_RADIUS`、`DENSITY_DISSIPATION`…；只有移動滑鼠時出現，停下後淡出並停止運算；只在有滑鼠的裝置啟用。body 背景是透明、背景畫在 html 上，canvas 才看得到。
-- **換頁**：CSS `@view-transition { navigation: auto }`（Chrome、Edge、Safari 18.2 以上），只有淡入淡出；主題切換時 `html.theme-vt` 讓換頁動畫不套用、改用圓形擴散。Astro `prefetch`（hover 預載；會下載檔案的連結要加 `data-astro-prefetch="false"`）。
+- **換頁**：CSS `@view-transition { navigation: auto }`（Chrome、Edge、Safari 18.2 以上），新頁面蓋在舊頁面上淡入；主題切換時 `html.theme-vt` 讓換頁動畫不套用、改用圓形擴散。Astro `prefetch`（hover 預載；會下載檔案的連結要加 `data-astro-prefetch="false"`）。
+- **換頁的 class**（`Layout.astro` 的 inline script）：`.page-vt` 只在換頁動畫期間存在（導覽列獨立、`[data-reveal]` 直接顯示）；`.from-page` 會留著，首頁大標題看到它就不播逐字進場。
+- **不要讓切換又變卡**（2026-12-26 量過，改這幾個地方前先看）：
+  - 一開始就要讀版面（`scrollY`、`offsetWidth`、`scrollWidth`…）的程式要包在 `lib/after-layout.ts` 的 `afterLayout()` 裡。直接讀會逼瀏覽器在字型載入前先排版一次，字型到了再重排，多花 150 ms 以上。
+  - 換頁動畫的 `mix-blend-mode` 要是 `normal`、導覽列沒捲動時 `backdrop-filter` 要是 `none`。瀏覽器預設的 `plus-lighter` 會讓顯示卡臨時編譯程式，畫面最多停過 0.9 秒。
+  - 換主題時 `html.theme-vt *` 關掉所有 transition（按鈕圖示除外），不然每一幀都要重算樣式。`theme-vt` 要在 `startViewTransition` 的 callback 裡才加，整頁樣式只重算一次。
+  - 瀏覽器在切換的開始和結束一定會重算整頁樣式，所以首頁的元素要少。熱力圖把同樣深淺的格子合成一條路徑（`lib/heat-cells.ts`），首頁從 1023 個元素變成 605 個；不要改回一格一個元素。
+  - 滑鼠煙霧等頁面出現 0.7 秒後才啟動，shader 在背景編譯；每一幀不能讀 `clientWidth`。
+  - 試過用 Speculation Rules 在背景先準備整頁（prerender）：滑鼠停很久才點時差不多，但一停就點反而要等它做完（慢電腦上 0.18 秒變 1.4 秒），所以沒有採用。
+  - 量到的最長一幀（無頭 Chrome、本機伺服器、1440×900、各 3 次取中位數，第一次不算）：首頁 → Blogs 548 → 11 ms，Blogs → 首頁 61 → 13 ms，首頁換主題 45 → 21 ms。CPU 放慢 4 倍時：Blogs → 首頁 316 → 169 ms，換主題 362 → 201 ms。
 
 ### 獎項
-- `awards.yaml` 的 `highlight: true` = 重點獎項（`Awards.astro` 的 `.is-highlight`）：放大標題、強調色結果、左側亮線 `.award-mark`、標題光掃過。
-- 光掃過是 `.award-name` 用 `background-clip: text` 的漸層，`background-position` 從 100% 過渡到 0（只在 `html.motion` 且年份群組 `.is-visible` 時）；同一年有好幾個時用 `--n` 錯開。標題文字一定要包在 `.award-name` 裡。
+- `awards.yaml` 的 `type`：`contest`＝競程（強調色）、`project`＝專案（`--c-project`，偏暗的紅）。`Awards.astro` 用 `data-type` 決定 `--type`，左側的線、名次、類型文字都用它。中文名稱在 `data.ts` 的 `awardTypeLabel`（頁面和搜尋共用）。
+- 2026-12-26 以前用 `highlight: true/false`（重點獎項）。從後台還原舊版本時檔案裡會沒有 `type`，`data.ts` 自動換算：`highlight: true` → 競程，其他 → 專案。後台打開這種檔案時「類型」顯示「未選」，要選好才能存。`type` 和 `highlight` 都沒寫的話建置會失敗並說明是哪一筆。
 
 ### 日期排序（獎項、專案）
 - `lib/data.ts` 的 `byDate()`：由新到舊；日期相同維持檔案裡的順序；沒填日期排最後；`YYYY` 排在同一年所有 `YYYY-MM` 之後。後台伺服器（`yamlio.ts` 的 `sortByDate`）和介面（`list.js` 的 `arrange`）用同一套規則，**改規則要三個地方一起改**。
@@ -278,7 +296,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - `astro.config.mjs`：`build.inlineStylesheets: 'always'`（CSS 內嵌，沒有阻擋畫面的 CSS 請求）。
 - 進場動畫（首頁大標題、`[data-reveal]`）只動 opacity／transform，不用 filter（Lighthouse 的 non-composited animations）。
 - 上面的分數是 2026-12-21 量的，之後減少了動畫、加了專案圖片，還沒有重量。
-- 流體效果第一次移動滑鼠才初始化 WebGL（開頁不再有約 100ms 的長任務）。
+- 流體效果在頁面出現 0.7 秒後、第一次移動滑鼠時才初始化 WebGL，shader 在背景編譯（`KHR_parallel_shader_compile`），不會卡住開頁和換頁。煙霧貼圖 512、畫布用 1 倍解析度。
 - 結果（Lighthouse 行動版，本機）：97 分、FCP 1.5s、TBT 0、CLS 0；首次載入約 156 KB（原本約 885 KB）。LCP 2.4s 主要是 rating 數字的進場動畫（刻意的），要再快只能讓第一個畫面的內容不做進場動畫，等使用者決定。
 - 快取：GitHub Pages 固定 10 分鐘，不能改。要長效快取得讓 Cloudflare proxy 網站並設 Cache Rule，或把網站搬到 Cloudflare 託管；字型縮小後效益不大，尚未處理。
 - 寫到常用字以外的罕見字：那個字會用系統字型。要納入就用 fontTools 重新產生 `fonts/noto-sans-tc-common.woff2`（步驟見 `fonts/README.md`）。
@@ -336,7 +354,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 ## 7. 待辦／還沒做的
 
-- [ ] 使用者看過 2026-12-25 的修改後，用 `upload-to-github.cmd` 上傳（網站和後台都會自動部署）。
+- [ ] 使用者看過 2026-12-26 的修改後上傳（網站和後台都會自動部署，兩邊要一起上傳：獎項的欄位改了）。
 - [ ] 使用者放正式專案進來（自己放，或用 `PROJECT-PACK.md` 讓其他專案的 AI 整理成 zip 再交給 Claude）。
 - [ ] 使用者要換成自己的內容：`profile.yaml`（about 還是「TODO」）、兩篇範例文章。`awards.yaml` 已是真實獎項（2026-12-22 用後台填的）。
 - [x] 部署已正常：2026-12-21 使用者用 `upload-to-github.cmd` 上傳（commit 5a1d2c3「Update site」，含 workflows），friedturtleee.me 已是新網站（Pages Source = GitHub Actions）。
@@ -350,6 +368,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2026-12-26**｜切換頁面和深淺色變順：換頁改成新頁面直接蓋上來淡入、不用會讓顯示卡臨時編譯的混色；程式不再於字型載入前量版面；熱力圖從 371 個元素變成 5 個；煙霧晚一點啟動並在背景編譯；換主題時關掉元件自己的漸變；換頁過來時標題、內容、走勢圖不再各自進場｜`src/styles/global.css`、`src/layouts/Layout.astro`、`src/lib/{after-layout,heat-cells,heatmap}.ts`、`src/components/` 的 `Activity`、`BackToTop`、`FluidCursor`、`Heatmap`、`Hero`、`Nav`、`Prose`、`RatingChart`、`SmoothScroll`、`ThemeToggle`
+- **2026-12-26**｜獎項的 `highlight`（重點獎項）改成 `type`：競程用強調色、專案用偏暗的紅色，拿掉光掃過和光暈；快速搜尋可以打「競程」「專案」；後台表單和表格跟著改，載入缺欄位的舊版本時每一筆都會標出錯誤｜`awards.yaml`、`src/lib/{data,types}.ts`、`Awards.astro`、`global.css`、`search.json.ts`、`admin/src/modules/site-content/{sites,schema,index}.ts`、`admin/public/{app.css,ui.js}`、`admin/public/modules/site-content/{form,list}.js`、`admin/test/`
 - **2026-12-25**｜放上第一個正式專案 CPH-FT，刪掉兩個範例專案（來自 `project-pack-cph-ft.zip`，兩支影片加上編號 07、08，讓「操作示範」在最上面）；提示詞寫清楚影片檔名也要編號｜`public/projects/cph-ft/`、`projects.yaml`、`PROJECT-PACK.md`、`GUIDE.md`、`HANDOFF.md`
 - **2026-12-25**｜新增 `PROJECT-PACK.md`：整份貼給其他專案的 AI 的提示詞，讓它把專案整理成 zip；收到之後怎麼放寫在第 6 節。順手修掉：專案名稱只有數字（`name: 2048`）時快速搜尋會壞掉、說明裡的 `manual.pdf#page=1` 和 `demo/` 連結、給人下載的 `.log` 檔不會被上傳、上傳時 git 會改掉作品裡的換行、被 `.gitignore` 略過的檔案沒有提醒｜`.gitattributes`、`upload-to-github.cmd`、`PROJECT-PACK.md`、`GUIDE.md`、`HANDOFF.md`、`src/lib/data.ts`、`src/content.config.ts`、`src/data/projects.yaml`、`.gitignore`
 - **2026-12-25**｜後台改成類似 Cloudflare dashboard 的深色介面：預設深色、不跟著系統；有框的面板、分階的底色、強調色的主要按鈕、可以收合成圖示的側欄；登入頁同樣風格；烏龜圖示和網站深淺相反。功能和安全檢查沒有改｜`admin/public/{app.css,auth.css,index.html,shell.js,theme.js,ui.js,favicon.svg}`、`admin/src/auth.ts`、`admin/scripts/sync-site.mjs`、`DESIGN.md`、`admin/README.md`

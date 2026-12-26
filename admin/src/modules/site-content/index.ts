@@ -83,7 +83,6 @@ const publicCollection = (c: Collection) => ({
   titleField: 'titleField' in c ? c.titleField : undefined,
   summaryField: c.type === 'yaml-list' ? c.summaryField : undefined,
   metaFields: c.type === 'yaml-list' ? c.metaFields : undefined,
-  highlightField: c.type === 'yaml-list' ? c.highlightField : undefined,
   sortField: 'sortField' in c ? c.sortField : undefined,
   uploads: c.uploads ? { publicPath: c.uploads.publicPath } : undefined,
   publicUrl: c.type === 'markdown-folder' ? c.publicUrl : undefined,

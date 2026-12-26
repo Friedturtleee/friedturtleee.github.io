@@ -3,6 +3,7 @@
 // 建置時先畫好；日期對齊、提示框、鍵盤、點選由 lib/heatmap.ts 處理（呼叫 setupHeatmap）。
 import Icon from './Icon.astro';
 import { WEEKS, addDays, gridStart, heatLevel, monthLabels } from '../lib/activity';
+import { CELLS, LEVELS, RADIUS, VIEW_H, VIEW_W, levelPaths } from '../lib/heat-cells';
 
 interface Props {
   /** 每天的解題數 */
@@ -15,11 +16,9 @@ interface Props {
 
 const { counts, end, label } = Astro.props;
 const start = gridStart(end);
-const PITCH = 20;
-const SIZE = 16;
-const columns = Array.from({ length: WEEKS }, (_, c) =>
-  Array.from({ length: 7 }, (_, r) => {
-    const day = addDays(start, c * 7 + r);
+const paths = levelPaths(
+  Array.from({ length: CELLS }, (_, i) => {
+    const day = addDays(start, i);
     return day > end ? 'x' : heatLevel(counts[day] ?? 0);
   }),
 );
@@ -32,16 +31,12 @@ const columns = Array.from({ length: WEEKS }, (_, c) =>
         <div class="heat-months mono" data-heat-months aria-hidden="true">
           {monthLabels(start).map((m) => <span style={`left:${(m.col / WEEKS) * 100}%`}>{m.month}</span>)}
         </div>
-        <svg data-heat-cells viewBox={`0 0 ${WEEKS * PITCH - (PITCH - SIZE)} ${7 * PITCH - (PITCH - SIZE)}`} aria-hidden="true" focusable="false">
-          {
-            columns.map((rows, c) => (
-              <g>
-                {rows.map((level, r) => (
-                  <rect x={c * PITCH} y={r * PITCH} width={SIZE} height={SIZE} rx="3.5" data-l={level} />
-                ))}
-              </g>
-            ))
-          }
+        <svg data-heat-cells viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} aria-hidden="true" focusable="false">
+          <g class="levels">
+            {LEVELS.map((l) => <path data-l={l} d={paths[l]} />)}
+          </g>
+          <rect data-heat-picked rx={RADIUS} />
+          <rect data-heat-on rx={RADIUS} />
         </svg>
       </div>
     </div>
@@ -93,46 +88,42 @@ const columns = Array.from({ length: WEEKS }, (_, c) =>
     background: var(--heat);
   }
 
-  rect {
-    transition:
-      fill 320ms ease,
-      fill-opacity 320ms ease;
-  }
-
   [data-l='0'] {
     --heat: var(--c-grid);
   }
 
   /* 深淺用不透明度：段位色換了，熱力圖就跟著換 */
   [data-l='1'] {
-    fill-opacity: 0.32;
+    opacity: 0.32;
   }
 
   [data-l='2'] {
-    fill-opacity: 0.54;
+    opacity: 0.54;
   }
 
   [data-l='3'] {
-    fill-opacity: 0.77;
+    opacity: 0.77;
   }
 
-  [data-l='x'] {
-    visibility: hidden;
-  }
-
-  rect:global(.is-on) {
+  /* 滑鼠或鍵盤目前在的那一格、選到的那一天：疊在上面的外框 */
+  rect {
+    display: none;
+    fill: none;
     stroke: var(--c-text);
     stroke-width: 2;
   }
 
-  /* 選了某一天：其他天淡下來 */
-  svg:global(.has-pick) rect:not(:global(.is-picked)) {
+  rect:global(.is-shown) {
+    display: block;
+  }
+
+  /* 選了某一天：其他天淡下來，那一天照原本的深淺 */
+  svg:global(.has-pick) .levels {
     opacity: 0.35;
   }
 
-  rect:global(.is-picked) {
-    stroke: var(--c-text);
-    stroke-width: 2;
+  [data-heat-picked] {
+    fill: var(--c-accent);
   }
 
   .heat:global(.can-pick) svg {
@@ -157,18 +148,6 @@ const columns = Array.from({ length: WEEKS }, (_, c) =>
     width: 12px;
     height: 12px;
     border-radius: 3px;
-  }
-
-  .heat-legend i[data-l='1'] {
-    opacity: 0.32;
-  }
-
-  .heat-legend i[data-l='2'] {
-    opacity: 0.54;
-  }
-
-  .heat-legend i[data-l='3'] {
-    opacity: 0.77;
   }
 
   .heat-tip :global(.heat-count) {

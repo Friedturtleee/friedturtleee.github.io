@@ -29,7 +29,7 @@ function slide(el, open) {
 }
 
 /** 每個欄位在表格裡的寬度 */
-const WIDTH = { month: '5.5rem', date: '6.5rem', select: '5rem', tags: 'minmax(7rem, 15rem)', text: 'minmax(6rem, 11rem)' };
+const WIDTH = { month: '5.5rem', date: '6.5rem', select: '3.5rem', tags: 'minmax(7rem, 15rem)', text: 'minmax(6rem, 11rem)' };
 
 /** 搜尋結果用來指定一筆的 key：同名的獎項每年都有，所以連日期一起比對 */
 export const itemKey = (col, data) => [col.sortField && data[col.sortField], data[col.titleField]].filter(Boolean).join(' ');
@@ -150,7 +150,8 @@ export async function listEditor(page, app, site, col, alive, openKey) {
           const mine = err.details.filter((d) => d.path.startsWith(prefix)).map((d) => ({ ...d, path: d.path.slice(prefix.length) }));
           if (mine.length === 0) return r.form?.clearErrors();
           if (!r.open) toggle(r, true, false);
-          first ??= r.form.showErrors(mine);
+          const bad = r.form.showErrors(mine); // 每一筆都要標，不能只標第一筆
+          first ??= bad;
         });
         applyFilter(); // 有錯的那幾筆可能正被篩選藏起來
         first?.focus();
@@ -177,13 +178,12 @@ export async function listEditor(page, app, site, col, alive, openKey) {
     const r = { key: ++keySeq, data, slug: undefined, form: null, open: false, isNew: false, edited: false, ...flags };
     const name = h('span', { class: 'item-name' });
     const mark = h('span', { class: 'item-flag' });
-    const star = col.highlightField ? h('span', { class: 'item-star', title: field(col.highlightField)?.label }, icon('star', 14), h('span', { class: 'sr-only' }, field(col.highlightField)?.label)) : null;
     const summary = col.summaryField ? h('span', { class: 'item-summary' }) : null;
     // 窄螢幕放不下其他欄位，改接在標題下面
     const sub = summary || rest.length === 0 ? null : h('span', { class: 'item-summary is-narrow' });
     const date = sortKey ? h('span', { class: 'item-date mono' }) : null;
     const cells = rest.map((k) => ({ k, el: h('span', { class: `item-cell c-lo${field(k)?.type === 'tags' ? ' mono' : ''}` }) }));
-    const head = h('button', { class: 'item-head', type: 'button', 'aria-expanded': 'false', onclick: () => toggle(r, !r.open) }, date, h('span', { class: 'item-title' }, h('span', { class: 'item-line' }, name, star, mark), summary, sub), cells.map((c) => c.el), icon('chevron', 16));
+    const head = h('button', { class: 'item-head', type: 'button', 'aria-expanded': 'false', onclick: () => toggle(r, !r.open) }, date, h('span', { class: 'item-title' }, h('span', { class: 'item-line' }, name, mark), summary, sub), cells.map((c) => c.el), icon('chevron', 16));
     const handle = h('button', { class: 'handle', type: 'button', title: '拖曳調整順序（也可以按上下鍵）' }, icon('grip', 16));
     r.panel = h('div', { class: 'item-panel', id: `panel-${r.key}`, hidden: true });
     r.li = h('li', { class: 'item' }, head, handle, r.panel);
@@ -205,7 +205,6 @@ export async function listEditor(page, app, site, col, alive, openKey) {
       if (date) date.replaceChildren(...cellOf(sortKey, r.data[sortKey]));
       for (const c of cells) c.el.replaceChildren(...cellOf(c.k, r.data[c.k]));
       if (sub) sub.textContent = rest.flatMap((k) => cellOf(k, r.data[k])).join('　');
-      if (star) star.hidden = r.data[col.highlightField] !== true;
       mark.textContent = r.isNew ? '新增' : r.edited ? '已修改' : '';
       r.li.classList.toggle('is-open', r.open);
       const sib = siblings(r);

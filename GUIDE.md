@@ -78,7 +78,7 @@ Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `np
 所有內容都在 `src/data/`，改完存檔即可，不用動程式碼。
 
 - **個人資料**：`profile.yaml`。改 `handles` 會影響自動抓取的帳號；`atcoderHeuristic: true` 會一併抓 AtCoder Heuristic rating。
-- **新增獎項**：在 `awards.yaml` 照現有格式加一筆。`level` 可填 `international`、`national`、`regional`、`school`；`highlight: true` 會變成重點獎項（標題放大、結果用強調色、左側亮線、進場時一道光掃過），建議只標 2–4 個最重要的。網站會依日期自動排序。
+- **新增獎項**：在 `awards.yaml` 照現有格式加一筆。`level` 可填 `international`、`national`、`regional`、`school`；`type` 填 `contest`（競程，藍色）或 `project`（專案，紅色；黑客松、專題競賽這類）。網站會依日期自動排序。
 - **新增專案**：看下面的「放專案」。
 - 欄位漏寫或格式錯誤（例如獎項沒有日期）時，建置會失敗並說明是哪一筆，網站維持上一版。
 

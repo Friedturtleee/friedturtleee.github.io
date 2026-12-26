@@ -14,8 +14,9 @@
     const FOLLOW = 9;
     const KEY_STEP = 120;
 
-    let target = window.scrollY;
-    let current = window.scrollY;
+    // 先不讀 window.scrollY（一讀就得馬上排版）；開始捲動時才會對到目前的位置
+    let target = 0;
+    let current = 0;
     let animating = false;
     let raf = 0;
     let last = 0;
@@ -24,7 +25,7 @@
     let tween = { from: 0, to: 0, start: 0, duration: 0 };
 
     /** 上一次寫進去的捲動位置 */
-    let written = window.scrollY;
+    let written = 0;
 
     const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight;
     const clamp = (v: number) => Math.max(0, Math.min(maxScroll(), v));

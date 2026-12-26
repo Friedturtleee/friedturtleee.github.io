@@ -1141,16 +1141,6 @@ html.theme-vt::view-transition-new(root) {
   font-size: var(--fs-note);
 }
 
-.item-star {
-  flex: none;
-  align-self: center;
-  color: var(--c-text);
-}
-
-.item-star .icon {
-  fill: currentColor;
-}
-
 /* 新增、已修改 */
 .item-flag {
   flex: none;

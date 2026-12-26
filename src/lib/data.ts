@@ -6,7 +6,7 @@ import awardsRaw from '../data/awards.yaml?raw';
 import projectsRaw from '../data/projects.yaml?raw';
 import ratingsJson from '../data/ratings.json';
 import solvesJson from '../data/solves.json';
-import type { Award, Profile, Project, RatingsData, SolvesData } from './types';
+import type { Award, AwardType, Profile, Project, RatingsData, SolvesData } from './types';
 
 // ---- 檢查資料檔 ----
 // 欄位漏寫或格式錯誤時讓建置失敗（網站維持上一版），不要把壞掉的內容放上網。
@@ -17,13 +17,16 @@ const text = z.preprocess((v) => (typeof v === 'number' ? String(v) : v), z.stri
 const month = z.preprocess((v) => (typeof v === 'number' ? String(v) : v), z.string('要寫日期').regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/, '格式要是 YYYY-MM 或 YYYY'));
 const optional = <T extends z.ZodType>(t: T) => z.preprocess((v) => (v === '' || v === null ? undefined : v), t.optional());
 
-const awardSchema = z.looseObject({
-  title: text,
-  result: text,
-  date: month,
-  level: z.enum(['international', 'national', 'regional', 'school'], '要是 international、national、regional 或 school'),
-  highlight: optional(z.boolean('要是 true 或 false')),
-});
+const awardSchema = z
+  .looseObject({
+    title: text,
+    result: text,
+    date: month,
+    level: z.enum(['international', 'national', 'regional', 'school'], '要是 international、national、regional 或 school'),
+    type: optional(z.enum(['contest', 'project'], '要是 contest（競程）或 project（專案）')),
+  })
+  // 沒寫 type 就是漏了；只有以前的格式（有 highlight）例外，見下面的 awards
+  .refine((a) => a.type || typeof a.highlight === 'boolean', { path: ['type'], message: '要是 contest（競程）或 project（專案）' });
 const projectSchema = z.looseObject({
   name: text,
   slug: z.string('要寫資料夾名稱，例如 my-app').regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, '只能用小寫英文、數字和 -，例如 my-app').max(60, '最多 60 個字'),
@@ -63,7 +66,15 @@ function byDate<T extends { date?: unknown }>(items: T[]): (T & { date: string }
     .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
 }
 
-export const awards = byDate(check('src/data/awards.yaml', awardsRaw, awardSchema) as Award[]);
+/** 競程、專案的中文名稱 */
+export const awardTypeLabel: Record<AwardType, string> = { contest: '競程', project: '專案' };
+
+// 2026-12-26 以前的檔案沒有 type，只有 highlight（重點獎項，當時標的都是競程）：從後台還原舊版本時照這個換算
+type RawAward = Omit<Award, 'type'> & { type?: AwardType; highlight?: unknown };
+export const awards: Award[] = byDate(check('src/data/awards.yaml', awardsRaw, awardSchema) as RawAward[]).map(({ highlight, ...a }) => ({
+  ...a,
+  type: a.type ?? (highlight === true ? 'contest' : 'project'),
+}));
 
 export const projects = byDate(check('src/data/projects.yaml', projectsRaw, projectSchema) as Project[]);
 

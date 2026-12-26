@@ -62,8 +62,9 @@ const chars = lines.map((line) =>
   }
 
   /* 進場：字母依序從下方浮現（每個字母間隔 22ms，總長約 1.1 秒）。
-     只在開始前套用起始狀態（backwards），結束後交回一般樣式，hover 才有作用 */
-  :global(html.motion) .ch {
+     只在開始前套用起始狀態（backwards），結束後交回一般樣式，hover 才有作用。
+     從站內其他頁回來時不播，整頁已經有淡入了 */
+  :global(html.motion:not(.from-page)) .ch {
     animation: ch-in 680ms cubic-bezier(0.19, 1, 0.22, 1) backwards;
     animation-delay: calc(var(--i) * 22ms + 60ms);
   }

@@ -90,8 +90,11 @@
     const y = r.top + r.height / 2;
     const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
 
-    root.classList.add('theme-vt');
-    const vt = doc.startViewTransition(() => apply(next));
+    const vt = doc.startViewTransition(() => {
+      // 和主題一起換，整頁的樣式只要重算一次
+      root.classList.add('theme-vt');
+      apply(next);
+    });
     (vt as unknown as { finished: Promise<void> }).finished
       .finally(() => root.classList.remove('theme-vt'))
       .catch(() => {});

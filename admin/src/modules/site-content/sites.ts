@@ -16,13 +16,24 @@ export const SITES: SiteConfig[] = [
         title: 'Awards',
         type: 'yaml-list',
         path: 'src/data/awards.yaml',
-        description: '同日期的可以手動調整先後。重點獎項建議只標 2–4 個。',
+        description: '同日期的可以手動調整先後。',
         titleField: 'title',
-        metaFields: ['result', 'date', 'level'],
-        highlightField: 'highlight',
+        metaFields: ['type', 'result', 'date', 'level'],
         sortField: 'date',
         fields: [
           { key: 'title', label: '比賽名稱', type: 'text', required: true, wide: true },
+          {
+            key: 'type',
+            label: '類型',
+            type: 'select',
+            required: true,
+            default: 'contest',
+            help: '網站上競程是藍色、專案是紅色',
+            options: [
+              { value: 'contest', label: '競程' },
+              { value: 'project', label: '專案' },
+            ],
+          },
           { key: 'result', label: '名次／獎項', type: 'text', required: true, placeholder: '例如：二等獎' },
           { key: 'date', label: '日期', type: 'month', required: true, help: 'YYYY-MM，或只寫年份 YYYY' },
           {
@@ -39,7 +50,6 @@ export const SITES: SiteConfig[] = [
             ],
           },
           { key: 'link', label: '連結', type: 'url', help: '成績公告或證書頁面，可留空' },
-          { key: 'highlight', label: '重點獎項', type: 'boolean', default: false, wide: true, help: '標題大一點、名次用強調色、進場時一道光掃過' },
         ],
       },
       {

@@ -243,7 +243,7 @@ npx.cmd wrangler deploy
 個人網站的內容：
 
 - **Awards（獎項）**、**Projects（專案）**：依日期由新到舊的表格，點一列就在原地展開編輯；項目多的時候上面可以篩選。改日期後會自動移到對的位置；**同日期有兩筆以上時，左邊會出現拖曳把手**，按住拖曳（或用鍵盤上下鍵、展開後的「上移／下移」）調整先後。日期寫 `YYYY-MM`，或只寫年份；`2026/5`、`2026年5月` 會自動整理成 `2026-05`。專案沒填日期的排在最後。
-  - 「重點獎項」會在網站上突出顯示，建議只標 2–4 個。
+  - 獎項的「類型」選競程或專案，網站上競程是藍色、專案是紅色。
   - 專案的「資料夾名稱」是必填，也是網址 `/projects/名稱/`，對應 repo 的 `public/projects/名稱/`。存過之後再改名會先問你：後台不會搬 repo 裡的資料夾，要自己一起改名，舊網址也會失效。
   - 後台改的是文字和縮圖。其他截圖、影片、Demo、給人下載的檔案直接放進 repo 的 `public/projects/名稱/`（見 `GUIDE.md` 的「放專案」），放進去就會出現在專案頁。
   - 專案的 `GitHub` 和 `Link` 留空就不顯示那個按鈕。
@@ -354,7 +354,7 @@ npm.cmd run typecheck
    },
    ```
 
-   - 內容類型（`type`）：`yaml-list`（YAML 清單，要 `path`、`titleField`；可加 `summaryField`（標題下面的灰字）、`metaFields`（表格的其他欄位）、`highlightField`、`sortField`（依日期排序，同日期可手動調整；沒設定就整份手動排序））、`yaml-object`（YAML 物件，要 `path`；只改列出的欄位，巢狀欄位用 `links.github` 這種寫法）、`markdown-folder`（如上）。
+   - 內容類型（`type`）：`yaml-list`（YAML 清單，要 `path`、`titleField`；可加 `summaryField`（標題下面的灰字）、`metaFields`（表格的其他欄位）、`sortField`（依日期排序，同日期可手動調整；沒設定就整份手動排序））、`yaml-object`（YAML 物件，要 `path`；只改列出的欄位，巢狀欄位用 `links.github` 這種寫法）、`markdown-folder`（如上）。
    - 欄位類型：`text`、`textarea`、`url`、`image`（可上傳，類別要設定 `uploads: { dir, publicPath }`）、`email`、`month`（YYYY-MM 或 YYYY）、`date`（YYYY-MM-DD）、`select`（要 `options`）、`boolean`、`tags`。可加 `required`、`help`、`placeholder`、`max`、`default`、`wide`（表單上佔整列）。
    - 完整定義在 `src/modules/site-content/schema.ts`，個人網站的設定可以當範例。
 2. 讓 token 也能存取那個 repo：GitHub → **Settings** → **Developer settings** → **Fine-grained tokens** → `friedturtleee-admin` → 編輯 **Repository access**，加入那個 repo（權限一樣是 Contents 讀寫、Actions 唯讀）。token 本身不用換。

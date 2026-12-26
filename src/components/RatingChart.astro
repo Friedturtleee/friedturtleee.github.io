@@ -631,9 +631,18 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     const plot = root.querySelector<HTMLElement>('[data-plot]');
     if (!plot) return;
     root.classList.add('will-draw');
+    let first = true;
     const io = new IntersectionObserver(
       (entries) => {
+        // 從站內其他頁換過來、圖表已經在畫面上：整頁正在淡入，直接顯示，不用再畫一次
+        const skip = first && document.documentElement.classList.contains('from-page');
+        first = false;
         if (entries.some((e) => e.isIntersecting)) {
+          if (skip) {
+            root.classList.remove('will-draw');
+            io.disconnect();
+            return;
+          }
           // 等瀏覽器先畫出隱藏狀態，transition 才會觸發
           requestAnimationFrame(() => root.classList.add('is-drawn'));
           io.disconnect();

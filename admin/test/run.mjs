@@ -156,14 +156,14 @@ try {
 
   const items = structuredClone(awards.items);
   items[0].title = '全國資訊學科能力競賽（測試修改）';
-  items.unshift({ title: 'APIO', result: '銀牌', date: '2026-05', level: 'international', highlight: true, link: 'https://apio2026.org' });
+  items.unshift({ title: 'APIO', result: '銀牌', date: '2026-05', level: 'international', type: 'contest', link: 'https://apio2026.org' });
   let r = await api('PUT', `${SC}/awards`, { sha: awards.sha, items, message: '測試\n第二行' });
   let j = await r.json();
   check('儲存獎項', r.status === 200 && j.sha, JSON.stringify(j));
   const awardsText = mock.text('src/data/awards.yaml');
   check('YAML 開頭註解保留', awardsText.startsWith('# 獎項清單'), awardsText.slice(0, 80));
   const parsed = parseYaml(awardsText);
-  check('YAML 內容正確', parsed.length === 4 && parsed[0].title === 'APIO' && parsed[0].highlight === true && parsed[1].title.includes('測試修改'));
+  check('YAML 內容正確', parsed.length === 4 && parsed[0].title === 'APIO' && parsed[0].type === 'contest' && parsed[1].title.includes('測試修改'));
   check('日期維持 YYYY-MM 文字', /date: 2026-05\n/.test(awardsText));
   check('commit 訊息以 admin: 開頭且只有一行', mock.commits.at(-1)?.message === 'admin: 測試 第二行', mock.commits.at(-1)?.message);
   check('commit 沒有附加 email', mock.commits.at(-1)?.author === undefined);

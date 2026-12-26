@@ -2,7 +2,7 @@
 import type { APIRoute } from 'astro';
 import { showDay } from '../lib/activity';
 import { PLATFORM_NAME, contests, formatDelta } from '../lib/contests';
-import { awards, formatDate, formatYearMonth, profile, projects } from '../lib/data';
+import { awards, awardTypeLabel, formatDate, formatYearMonth, profile, projects } from '../lib/data';
 import { getPosts, plainText, postUrl } from '../lib/blog';
 
 export interface SearchItem {
@@ -44,6 +44,7 @@ export const GET: APIRoute = async () => {
       title: a.title,
       url: '/#awards',
       meta: `${a.result}，${formatYearMonth(a.date)}`,
+      body: awardTypeLabel[a.type],
     })),
     ...contests.map((c) => ({
       group: 'Contests' as const,

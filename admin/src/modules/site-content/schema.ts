@@ -56,8 +56,6 @@ export interface YamlListCollection extends CollectionBase {
   titleField: string;
   summaryField?: string;
   metaFields?: string[];
-  /** 這個布林欄位為 true 的項目用強調的樣式顯示（和網站的重點獎項一樣） */
-  highlightField?: string;
   /** 日期欄位：清單依它由新到舊排序，同日期可以手動調整順序；沒設定就整份手動排序 */
   sortField?: string;
 }
