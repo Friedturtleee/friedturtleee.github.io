@@ -1,8 +1,8 @@
 {
-  "updatedAt": "2026-12-22T19:21:45.677Z",
+  "updatedAt": "2026-12-26T21:52:24.843Z",
   "codeforces": {
     "handle": "friedturtleee",
-    "rating": 1802,
+    "rating": 1852,
     "maxRating": 1910,
     "rank": "expert",
     "maxRank": "candidate master",
@@ -646,6 +646,14 @@
         "oldRating": 1810,
         "newRating": 1802,
         "place": 453
+      },
+      {
+        "id": 2300,
+        "name": "Codeforces Round 1144 (Div. 2)",
+        "date": "2026-12-26T16:45:00.000Z",
+        "oldRating": 1802,
+        "newRating": 1852,
+        "place": 333
       }
     ]
   },
@@ -1175,6 +1183,15 @@
         "newRating": 1628,
         "place": 408,
         "performance": 1866
+      },
+      {
+        "id": "abc490",
+        "name": "AtCoder Goods Programming Contest (AtCoder Beginner Contest 490)",
+        "date": "2026-12-26T13:40:00.000Z",
+        "oldRating": 1628,
+        "newRating": 1628,
+        "place": 882,
+        "performance": 1621
       }
     ]
   },
