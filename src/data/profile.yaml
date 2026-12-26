@@ -6,7 +6,11 @@ about: |
 links:
   github: https://github.com/Friedturtleee
   email: ""                     # TODO：留空就不顯示
-handles:                        # 競程帳號，GitHub Actions 會用這裡的 handle 抓 rating
+handles:                        # 各個 judge 的帳號，GitHub Actions 會用這裡的帳號抓 rating 和解題紀錄
   codeforces: friedturtleee
   atcoder: friedturtleee
+  tioj: friedturtle
+  ntucpc: friedturtle
+  sprout: friedturtle          # 資訊之芽的 judge（tioj.sprout.tw）
+  leetcode: friedturtleee
 atcoderHeuristic: false         # 要不要一起抓 AtCoder Heuristic rating

@@ -1,0 +1,103 @@
+---
+// 互動模塊：前後對照。拖曳（或用方向鍵）移動中間的線，兩張圖要一樣大。沒有 JavaScript 時兩張圖上下排列。
+import type { CompareModule } from '../../lib/types';
+import type { Shot } from '../../lib/projects';
+
+const { module: m, before, after } = Astro.props as { module: CompareModule; before: Shot; after: Shot };
+const [left, right] = m.labels ?? ['之前', '之後'];
+const size = { width: before.width || undefined, height: before.height || undefined };
+---
+
+<div class="compare" data-compare>
+  <img src={before.url} {...size} alt={left} loading="lazy" decoding="async" data-fit="2000" />
+  <img class="after" src={after.url} {...size} alt={right} loading="lazy" decoding="async" data-fit="2000" />
+  <input type="range" min="0" max="100" value="50" step="1" aria-label={`左邊是${left}，右邊是${right}`} data-range />
+  <span class="line" aria-hidden="true"></span>
+</div>
+<p class="labels" aria-hidden="true"><span>{left}</span><span>{right}</span></p>
+
+<script>
+  import { onPage } from '../../lib/page';
+
+  onPage(() => {
+    for (const root of document.querySelectorAll<HTMLElement>('[data-compare]')) {
+      const range = root.querySelector<HTMLInputElement>('[data-range]')!;
+      const move = () => root.style.setProperty('--at', `${range.value}%`);
+      range.addEventListener('input', move);
+      move();
+    }
+  });
+</script>
+
+<style>
+  .compare {
+    --at: 50%;
+    position: relative;
+    display: grid;
+    overflow: hidden;
+    border-radius: var(--r-md);
+    background: var(--c-raised);
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  :global(html.js) .compare > * {
+    grid-area: 1 / 1;
+  }
+
+  :global(html.js) .after {
+    clip-path: inset(0 0 0 var(--at));
+  }
+
+  :global(html:not(.js)) :is(.line, [data-range]) {
+    display: none;
+  }
+
+  /* 滑桿蓋滿整張圖，看得到的是中間那條線 */
+  [data-range] {
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+    touch-action: pan-y;
+  }
+
+  .line {
+    width: 2px;
+    margin-left: calc(var(--at) - 1px);
+    background: #ffffff;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+  }
+
+  .line::after {
+    position: absolute;
+    top: 50%;
+    left: var(--at);
+    width: 28px;
+    height: 28px;
+    margin: -14px;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.55);
+    content: '';
+  }
+
+  [data-range]:focus-visible + .line::after {
+    outline: 2px solid var(--c-accent);
+    outline-offset: 2px;
+  }
+
+  .labels {
+    display: flex;
+    justify-content: space-between;
+    margin-top: var(--s-2);
+    color: var(--c-text-3);
+    font-size: var(--fs-small);
+  }
+</style>

@@ -12,13 +12,13 @@ friedturtleee 的個人網站：一頁式、深色、黑白配色。用 [Astro](
 
 - **開頭**：「Hello, I'm friedturtleee」大標題
 - **Rating**：Codeforces 與 AtCoder 並排，顯示目前 rating、最高 rating、參賽場數與歷史曲線（自動更新），右上角連到個人頁面
-- **Activity**：CF 和 AtCoder 合併的解題熱力圖；點某一天到 `/activity/`，看那天解了哪些題、打了哪場比賽，也可以依平台、類型、關鍵字篩選。打開動態頁時會直接抓最新的紀錄
+- **Activity**：所有 judge 合併的解題熱力圖（Codeforces、AtCoder、TIOJ、NTUCPC、Sprout、LeetCode）；點某一天到 `/activity/`，看那天解了哪些題、打了哪場比賽，也可以依平台、類型、關鍵字篩選。打開動態頁時會直接抓 Codeforces 和 AtCoder 最新的紀錄，其他的每 6 小時更新
 - **快速搜尋**：按 `Ctrl+K` 或 `/`（或導覽列的放大鏡），搜尋文章內文、專案、獎項，也能跳到區塊、切換主題
 - **深色／淺色主題**：導覽列右上角切換，會記住選擇
 - **滑鼠流體效果**：移動滑鼠時內容後方出現淡淡的白色煙霧（淺色主題為深灰），停下後淡去（參數在 `src/components/FluidCursor.astro` 的 `CONFIG`）
 - **平滑捲動與動態**：滾輪慣性捲動、首頁大標題逐字進場、內容淡入，其他地方盡量不動；全部細節見 `DESIGN.md`；系統設定「減少動態效果」時全部關閉
 - **獎項**：依年份排列的時間軸
-- **專案**：依日期由新到舊，每個專案一張縮圖和一句話，加上 Demo／Link／GitHub／Download 按鈕；點進去是專案頁（`/projects/資料夾名稱/`），有說明、成果圖片和影片、檔案下載
+- **專案**：依日期由新到舊，每個專案一張縮圖和一句話，加上 Demo／Link／GitHub／Download 按鈕；點進去是專案頁（`/projects/資料夾名稱/`），有互動模塊、說明、成果圖片和影片、檔案下載
 - **關於**：自我介紹
 - **Blogs**：最新三篇文章，點「所有文章」進入 `/blog/` 文章列表（可搜尋、依標籤篩選）；每篇文章有自己的頁面（`/blog/檔名/`），附目錄、程式碼複製按鈕、圖片點擊放大、相關文章、上一篇／下一篇，貼連結時有自己的預覽圖；RSS 在 `/rss.xml`
 
@@ -34,6 +34,7 @@ src/
     projects.yaml    專案清單
     ratings.json     rating 與比賽紀錄（由腳本自動產生，不要手動改）
     solves.json      解過的每一題（由腳本自動產生，不要手動改）
+    imports/         自己匯出的解題紀錄（例如 cses.json）
   components/        各區塊元件
   layouts/           頁面外框
   lib/               型別、資料讀取、段位色
@@ -46,7 +47,8 @@ src/
 public/              靜態檔案（favicon…）
   projects/<專案>/   每個專案的縮圖、成果圖片和影片、給人下載的檔案
 scripts/
-  fetch-ratings.mjs  抓取 Codeforces / AtCoder 的 rating 與解題紀錄
+  fetch-ratings.mjs  抓取 Codeforces / AtCoder 的 rating 與各個 judge 的解題紀錄
+  export/cses.js     匯出 CSES 的解題紀錄（在自己的瀏覽器執行）
 integrations/        建置時的處理：字型裁字、專案縮圖、圖片尺寸、數學公式、分享預覽圖
 .github/workflows/
   deploy.yml         推送到 master 時自動部署
@@ -77,10 +79,20 @@ Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `np
 
 所有內容都在 `src/data/`，改完存檔即可，不用動程式碼。
 
-- **個人資料**：`profile.yaml`。改 `handles` 會影響自動抓取的帳號；`atcoderHeuristic: true` 會一併抓 AtCoder Heuristic rating。
+- **個人資料**：`profile.yaml`。改 `handles` 會影響自動抓取的帳號（留空就不抓）；`atcoderHeuristic: true` 會一併抓 AtCoder Heuristic rating。
 - **新增獎項**：在 `awards.yaml` 照現有格式加一筆。`level` 可填 `international`、`national`、`regional`、`school`；`type` 填 `contest`（競程，藍色）或 `project`（專案，紅色；黑客松、專題競賽這類）。網站會依日期自動排序。
 - **新增專案**：看下面的「放專案」。
 - 欄位漏寫或格式錯誤（例如獎項沒有日期）時，建置會失敗並說明是哪一筆，網站維持上一版。
+
+### 加入 CSES 的解題紀錄
+
+CSES 要登入才看得到解了哪些題，所以不能自動抓，要自己匯出：
+
+1. 用平常的瀏覽器登入 [cses.fi](https://cses.fi)，按 `F12` 打開主控台（Console）。
+2. 把 [`scripts/export/cses.js`](scripts/export/cses.js) 整份貼上，按 Enter。一題大約一秒，跑完會下載 `cses.json`。
+3. 建立 `src/data/imports/` 資料夾（已經有就不用），把檔案放進去，再上傳。網站上會多一個 CSES 按鈕。
+
+第一次匯出後，找一題你記得日期的對一下。如果差一天，把腳本裡的 `TIME_ZONE` 改掉再跑一次。之後解了新題目，重新匯出蓋掉舊檔就好。
 
 ### 放專案
 
@@ -113,6 +125,39 @@ Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `np
    ```
 
 4. 雙擊 `upload-to-github.cmd` 上傳。
+
+**互動模塊**（選用）：在 `projects.yaml` 的那一筆加 `modules`，會放在大圖和說明中間。三種可以混著用，照順序排：
+
+```yaml
+  modules:
+    - type: code              # 程式碼：按執行看結果，點結果標出是哪幾行
+      title: 試試看
+      files:
+        - name: main.cpp      # 好幾個檔案時，檔名是上面的按鈕
+          lang: cpp
+          info: ~O(n)         # 按鈕旁邊的小字，可以不寫
+          code: |
+            int main() {
+              return 0;
+            }
+          cases:              # 結果要自己寫好，網頁不會真的執行
+            - name: "#1"
+              badge: AC
+              tone: good      # good 綠、warn 橘、bad 紅
+              info: 31 ms
+              text: 一句說明
+              marks: [{ line: 2, text: 接在這一行後面的字 }]
+              output: { Expected: "1", Output: "1" }
+    - type: tour              # 導覽圖：點圖上的點，放大並說明
+      title: 畫面導覽
+      image: 01-主畫面.png     # 資料夾裡的檔名
+      points:
+        - { x: 20, y: 50, title: 搜尋, text: 一句說明 }   # x、y 是離左邊、上面幾 %；zoom 可以指定放大幾倍，預設 2
+    - type: compare           # 前後對照：兩張一樣大的圖，拖曳中間的線
+      before: 舊版.png
+      after: 新版.png
+      labels: [舊版, 新版]
+```
 
 **讓 AI 幫忙整理**：在你的其他專案裡打開 AI（例如 Claude Code），把 [`PROJECT-PACK.md`](PROJECT-PACK.md) 整份貼給它，它會整理出一份 `project-pack-<slug>.zip`。再把 zip 交給維護這個網站的 Claude，說「把這個專案放上網站」就可以。一個專案一份 zip，好幾份可以一次交。
 
@@ -175,7 +220,7 @@ updated: 2027-01-05   # 選填：大幅修改後的日期，會顯示在文章�
 
 `update-ratings.yml` 每 6 小時執行一次：
 
-1. 執行 `scripts/fetch-ratings.mjs`，從 Codeforces API 和 AtCoder 抓取最新 rating 與比賽歷史，以及解過的每一題（AtCoder 官方沒有提供提交紀錄，用的是 [AtCoder Problems](https://kenkoooo.com/atcoder/) 的公開 API）。每題只算第一次 AC 的那一天，以台北時間分日。
+1. 執行 `scripts/fetch-ratings.mjs`，從 Codeforces API 和 AtCoder 抓取最新 rating 與比賽歷史，以及各個 judge 解過的每一題（AtCoder 官方沒有提供提交紀錄，用的是 [AtCoder Problems](https://kenkoooo.com/atcoder/) 的公開 API；TIOJ、NTUCPC、Sprout 讀公開的網頁；LeetCode 只公開最近 20 題，所以是慢慢累積的）。每題只算第一次 AC 的那一天，以台北時間分日。
 2. 如果 `src/data/` 的 `ratings.json` 或 `solves.json` 有變化，就以 `github-actions[bot]` 身分 commit 並 push。
 3. 有變化時接著重新部署網站。上次推送了資料但部署失敗時，這次就算沒有變化也會補部署。
 

@@ -9,8 +9,8 @@ export interface HeatData {
   contests: Record<string, number>;
 }
 
-/** tapTwice：觸控時第一下只看數字，再點同一格才算選（會換頁時用，避免誤觸） */
-export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, { tapTwice = false } = {}) {
+/** tapTwice：觸控時第一下只看數字，再點同一格才算選（會換頁時用，避免誤觸）；signal：離開這一頁時收掉（lib/page.ts） */
+export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, { tapTwice = false, signal }: { tapTwice?: boolean; signal: AbortSignal }) {
   const focus = root.querySelector<HTMLElement>('[data-heat-focus]')!;
   const svg = root.querySelector<SVGSVGElement>('[data-heat-cells]')!;
   const months = root.querySelector<HTMLElement>('[data-heat-months]')!;
@@ -163,9 +163,13 @@ export function setupHeatmap(root: HTMLElement, onPick: (day: string) => void, {
   svg.addEventListener('click', (e) => {
     if (ready) pick(indexAt(e));
   });
-  document.addEventListener('pointerdown', (e) => {
-    if (!root.contains(e.target as Node)) hide();
-  });
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!root.contains(e.target as Node)) hide();
+    },
+    { signal },
+  );
 
   focus.addEventListener('focus', () => {
     if (active < 0 && focus.matches(':focus-visible')) {

@@ -1,0 +1,324 @@
+---
+// 互動模塊：程式碼。按下執行，結果一筆一筆出來；點其中一筆，左邊標出是哪幾行。
+// 結果都是事先寫好的（projects.yaml 的 modules），瀏覽器裡沒有真的執行程式。沒有 JavaScript 時全部直接列出來。
+import { Code } from 'astro:components';
+import Icon from '../Icon.astro';
+import type { CodeModule } from '../../lib/types';
+
+const { module: m, id } = Astro.props as { module: CodeModule; id: string };
+const themes = { dark: 'github-dark-default', light: 'github-light-high-contrast' } as const;
+---
+
+<div class="code-module" data-code-module>
+  {
+    m.files.length > 1 && (
+      <div class="files" role="group" aria-label="檔案">
+        {m.files.map((f, i) => (
+          <button type="button" class="tag-btn mono" data-show={i} aria-pressed={String(i === 0)}>
+            {f.name}
+          </button>
+        ))}
+      </div>
+    )
+  }
+  {
+    m.files.map((f, i) => (
+      <div class:list={['file', { later: i > 0 }]} data-file data-state="idle">
+        <div class="source" data-source tabindex="0" role="region" aria-label={`${f.name} 的程式碼`}>
+          <Code code={f.code.trimEnd()} lang={f.lang as 'cpp'} themes={themes} defaultColor="dark" />
+        </div>
+        <div class="panel">
+          <div class="bar">
+            <button type="button" class="pill-btn run" data-run>
+              <Icon name="play" size={14} />
+              {f.run ?? 'Run all'}
+            </button>
+            {f.info && <span class="info mono">{f.info}</span>}
+          </div>
+          <ul class="cases">
+            {f.cases.map((c, n) => (
+              <li data-case data-tone={c.tone} data-marks={JSON.stringify(c.marks ?? [])}>
+                <button type="button" data-pick aria-expanded="false" aria-controls={`${id}-${i}-${n}`}>
+                  <span class="name mono">{c.name}</span>
+                  <span class="badge mono" data-badge>
+                    {c.badge}
+                  </span>
+                  {c.info && <span class="info mono">{c.info}</span>}
+                </button>
+                <div class="detail" id={`${id}-${i}-${n}`} data-detail>
+                  {c.text && <p>{c.text}</p>}
+                  {c.output && (
+                    <dl>
+                      {Object.entries(c.output).map(([k, v]) => (
+                        <div>
+                          <dt>{k}</dt>
+                          <dd class="mono">{v.trimEnd()}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p class="visually-hidden" role="status" data-said />
+        </div>
+      </div>
+    ))
+  }
+</div>
+
+<script>
+  import { onPage } from '../../lib/page';
+
+  /** 每一筆結果隔多久出來 */
+  const STEP_MS = 420;
+
+  onPage((signal) => {
+    const motion = document.documentElement.classList.contains('motion');
+    for (const root of document.querySelectorAll<HTMLElement>('[data-code-module]')) {
+      const files = [...root.querySelectorAll<HTMLElement>('[data-file]')];
+      const tabs = [...root.querySelectorAll<HTMLElement>('[data-show]')];
+      tabs.forEach((tab, i) =>
+        tab.addEventListener('click', () => {
+          tabs.forEach((t) => t.setAttribute('aria-pressed', String(t === tab)));
+          files.forEach((f, j) => f.classList.toggle('later', j !== i));
+        }),
+      );
+
+      for (const file of files) {
+        const lines = file.querySelectorAll<HTMLElement>('.astro-code .line');
+        const cases = [...file.querySelectorAll<HTMLElement>('[data-case]')];
+        const said = file.querySelector('[data-said]')!;
+        let timers: ReturnType<typeof setTimeout>[] = [];
+
+        const pick = (picked: HTMLElement | null) => {
+          for (const c of cases) c.querySelector('[data-pick]')!.setAttribute('aria-expanded', String(c === picked));
+          for (const l of lines) l.removeAttribute('data-note');
+          if (!picked) return;
+          file.dataset.tone = picked.dataset.tone ?? '';
+          for (const { line, text = '' } of JSON.parse(picked.dataset.marks!) as { line: number; text?: string }[]) lines[line - 1]?.setAttribute('data-note', text);
+        };
+        const finish = () => {
+          file.dataset.state = 'done';
+          said.textContent = cases.map((c) => `${c.querySelector('.name')!.textContent}：${c.querySelector('[data-badge]')!.textContent!.trim()}`).join('，');
+          pick(cases.find((c) => c.dataset.tone !== 'good') ?? cases[0]);
+        };
+        const run = () => {
+          timers.forEach(clearTimeout);
+          pick(null);
+          cases.forEach((c) => c.removeAttribute('data-ready'));
+          file.dataset.state = 'running';
+          said.textContent = '執行中';
+          timers = cases.map((c, i) => setTimeout(() => c.setAttribute('data-ready', ''), motion ? STEP_MS * (i + 1) : 0));
+          timers.push(setTimeout(finish, motion ? STEP_MS * (cases.length + 0.6) : 0));
+        };
+        signal.addEventListener('abort', () => timers.forEach(clearTimeout));
+
+        file.querySelector('[data-run]')!.addEventListener('click', run);
+        for (const c of cases) {
+          const button = c.querySelector('[data-pick]')!;
+          button.addEventListener('click', () => {
+            if (file.dataset.state === 'idle') run();
+            else if (file.dataset.state === 'done') pick(button.getAttribute('aria-expanded') === 'true' ? null : c);
+          });
+        }
+      }
+    }
+  });
+</script>
+
+<style>
+  .files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-bottom: var(--s-3);
+  }
+
+  .files .tag-btn {
+    font-size: 0.8125rem;
+  }
+
+  .file {
+    --tone: var(--c-text-3);
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+    gap: var(--s-6);
+    align-items: start;
+  }
+
+  :global(html.js) .file.later {
+    display: none;
+  }
+
+  .file[data-tone='bad'],
+  [data-tone='bad'] {
+    --tone: var(--c-project);
+  }
+
+  .file[data-tone='warn'],
+  [data-tone='warn'] {
+    --tone: var(--c-warn);
+  }
+
+  .file[data-tone='good'],
+  [data-tone='good'] {
+    --tone: var(--c-good);
+  }
+
+  /* ---------- 程式碼 ---------- */
+  .source {
+    overflow-x: auto;
+    border-radius: var(--r-md);
+    background: var(--c-raised);
+  }
+
+  .source :global(pre) {
+    width: max-content;
+    min-width: 100%;
+    margin: 0;
+    padding: var(--s-4) 0;
+    font-size: 0.8125rem;
+    line-height: 1.75;
+    counter-reset: line;
+  }
+
+  .source :global(code) {
+    display: grid;
+    font-family: var(--f-mono);
+    font-variant-ligatures: none;
+  }
+
+  .source :global(.line) {
+    min-height: 1.75em;
+    padding-right: var(--s-5);
+    transition: background-color 200ms ease;
+  }
+
+  .source :global(.line)::before {
+    display: inline-block;
+    width: 2.5em;
+    margin-right: 1.25em;
+    color: var(--c-text-3);
+    text-align: right;
+    content: counter(line);
+    counter-increment: line;
+  }
+
+  .source :global(.line[data-note]) {
+    background: color-mix(in srgb, var(--tone) 20%, transparent);
+  }
+
+  .source :global(.line[data-note])::after {
+    margin-left: 2em;
+    color: var(--tone);
+    content: attr(data-note);
+  }
+
+  /* ---------- 結果 ---------- */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: var(--s-4);
+    margin-bottom: var(--s-4);
+  }
+
+  .run {
+    background: transparent;
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  .run :global(svg) {
+    color: var(--c-accent);
+  }
+
+  .info {
+    color: var(--c-text-3);
+    font-size: 0.8125rem;
+  }
+
+  .cases {
+    display: grid;
+  }
+
+  [data-pick] {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-3);
+    width: 100%;
+    padding: var(--s-2) 0;
+    border: 0;
+    background: none;
+    color: var(--c-text-2);
+    font: inherit;
+    font-size: var(--fs-small);
+    line-height: 1.6;
+    text-align: left;
+    cursor: pointer;
+    transition: color var(--dur-fast) ease;
+  }
+
+  [data-pick]:hover,
+  [data-pick][aria-expanded='true'] {
+    color: var(--c-text);
+  }
+
+  [data-pick] .info {
+    margin-left: auto;
+  }
+
+  .badge {
+    color: var(--tone);
+    font-weight: 700;
+  }
+
+  /* 還沒執行、還沒輪到的：結果先不要出現 */
+  :global(html.js) [data-file]:not([data-state='done']) li:not([data-ready]) :is(.badge, .info) {
+    visibility: hidden;
+  }
+
+  :global(html.js) [data-pick][aria-expanded='false'] + .detail {
+    display: none;
+  }
+
+  .detail {
+    padding-bottom: var(--s-3);
+    color: var(--c-text-2);
+    font-size: var(--fs-small);
+    line-height: 1.7;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: var(--s-2) var(--s-4);
+    margin: var(--s-3) 0 0;
+  }
+
+  dt {
+    color: var(--c-text-3);
+    font-size: 0.8125rem;
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font-size: 0.8125rem;
+  }
+
+  @media (max-width: 800px) {
+    .file {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s-4);
+    }
+
+    /* 先看到按鈕，程式碼在下面 */
+    .panel {
+      order: -1;
+    }
+  }
+</style>

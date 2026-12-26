@@ -1,5 +1,5 @@
 ---
-// 專案頁：大圖（或影片）→ 說明 → 成果展示 → 下載
+// 專案頁：大圖（或影片）→ 互動模塊 → 說明 → 成果展示 → 下載
 import { getEntry, render } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import Nav from '../../components/Nav.astro';
@@ -11,6 +11,9 @@ import ProjectActions from '../../components/ProjectActions.astro';
 import Prose from '../../components/Prose.astro';
 import Footer from '../../components/Footer.astro';
 import BackToTop from '../../components/BackToTop.astro';
+import CodeModule from '../../components/modules/CodeModule.astro';
+import CompareModule from '../../components/modules/CompareModule.astro';
+import TourModule from '../../components/modules/TourModule.astro';
 import { formatYearMonth, profile } from '../../lib/data';
 import { formatSize, getProjects, isLong } from '../../lib/projects';
 
@@ -78,7 +81,7 @@ const jsonLd = {
       {
         film ? (
           <figure class="hero" data-reveal>
-            <video src={film.url} poster={p.cover?.url} data-fit="2000" controls playsinline preload="metadata" aria-label={film.caption ?? `${p.name} 的影片`} />
+            <video src={film.url} poster={p.cover?.url} data-fit="2000" controls playsinline preload="none" aria-label={film.caption ?? `${p.name} 的影片`} />
             {film.caption && <figcaption>{film.caption}</figcaption>}
           </figure>
         ) : (
@@ -107,6 +110,17 @@ const jsonLd = {
       }
 
       {
+        p.modules.map((m, i) => (
+          <section class="module" data-reveal>
+            {m.module.title && <h2 class="module-title">{m.module.title}</h2>}
+            {m.type === 'code' && <CodeModule module={m.module} id={`module-${i}`} />}
+            {m.type === 'tour' && <TourModule module={m.module} image={m.image} id={`module-${i}`} />}
+            {m.type === 'compare' && <CompareModule module={m.module} before={m.before} after={m.after} />}
+          </section>
+        ))
+      }
+
+      {
         Content && html && (
           <div class="body">
             <Prose>
@@ -123,7 +137,7 @@ const jsonLd = {
               <li class:list={[s.kind, { long: isLong(s) }]} style={s.width ? `--r:${isLong(s) ? 0.75 : (s.width / s.height).toFixed(4)}${s.vector ? '' : `;--w:${s.width}px`}` : undefined} data-reveal>
                 <figure data-zoom={s.kind === 'image' ? '' : undefined}>
                   {s.kind === 'video' ? (
-                    <video src={s.url} controls playsinline preload="metadata" aria-label={s.caption ?? `${p.name} 的影片`} />
+                    <video src={s.url} controls playsinline preload="none" aria-label={s.caption ?? `${p.name} 的影片`} />
                   ) : (
                     <img
                       src={s.url}
@@ -179,6 +193,27 @@ const jsonLd = {
   <Footer />
   <BackToTop />
 </Layout>
+
+<script>
+  import { onPage } from '../../lib/page';
+
+  // 瀏覽器一準備影片，畫面就會停大約 0.1 秒，所以不要在換頁的當下做。
+  // 有封面的等按下播放；沒有封面的捲到附近才讀，不然會是一塊空的
+  onPage((signal) => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting) continue;
+          (target as HTMLVideoElement).preload = 'metadata';
+          io.unobserve(target);
+        }
+      },
+      { rootMargin: '300px' },
+    );
+    document.querySelectorAll('main video:not([poster])').forEach((v) => io.observe(v));
+    signal.addEventListener('abort', () => io.disconnect());
+  });
+</script>
 
 <style>
   .page {
@@ -284,6 +319,19 @@ const jsonLd = {
     margin-top: var(--s-7);
   }
 
+  /* ---------- 互動模塊 ---------- */
+  .module {
+    margin-top: var(--s-7);
+  }
+
+  .module-title {
+    margin-bottom: var(--s-4);
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+  }
+
   /* ---------- 成果展示：同一排一樣高，橫的直的可以混著放 ---------- */
   .shots {
     display: flex;
@@ -354,6 +402,7 @@ const jsonLd = {
     }
 
     .hero,
+    .module,
     .body,
     .shots {
       margin-top: var(--s-6);

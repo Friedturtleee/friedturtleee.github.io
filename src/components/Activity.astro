@@ -32,23 +32,27 @@ const data = { solves: countByDay(solves), contests: countByDay(contests) };
 <script>
   import { taipeiDay } from '../lib/activity';
   import { setupHeatmap } from '../lib/heatmap';
+  import { onPage } from '../lib/page';
+  import { navigate } from 'astro:transitions/client';
 
-  const root = document.querySelector<HTMLElement>('[data-activity]');
-  const el = root?.querySelector<HTMLElement>('[data-heatmap]');
-  const json = root?.querySelector('[data-activity-data]')?.textContent;
-  if (el && json) {
-    const heat = setupHeatmap(
-      el,
-      (day) => {
-        location.href = `/activity/?d=${day}`;
-      },
-      { tapTwice: true },
-    );
-    // 用訪客打開網頁的這一天，不是建置的那一天。格子建置時就畫好了，等瀏覽器有空再對日期，不要擠在換頁的時候
-    const update = () => heat.update({ end: taipeiDay(new Date()), ...JSON.parse(json) });
-    if ('requestIdleCallback' in window) requestIdleCallback(update, { timeout: 1000 });
-    else setTimeout(update, 200);
-  }
+  onPage((signal) => {
+    const root = document.querySelector<HTMLElement>('[data-activity]');
+    const el = root?.querySelector<HTMLElement>('[data-heatmap]');
+    const json = root?.querySelector('[data-activity-data]')?.textContent;
+    if (el && json) {
+      const heat = setupHeatmap(
+        el,
+        (day) => {
+          void navigate(`/activity/?d=${day}`);
+        },
+        { tapTwice: true, signal },
+      );
+      // 用訪客打開網頁的這一天，不是建置的那一天。格子建置時就畫好了，等瀏覽器有空再對日期，不要擠在換頁的時候
+      const update = () => heat.update({ end: taipeiDay(new Date()), ...JSON.parse(json) });
+      if ('requestIdleCallback' in window) requestIdleCallback(update, { timeout: 1000 });
+      else setTimeout(update, 200);
+    }
+  });
 </script>
 
 <style>

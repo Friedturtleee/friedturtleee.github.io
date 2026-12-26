@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
-最後更新：2026-12-26（獎項分成競程／專案、切換頁面和主題變順；已經 commit，還沒上傳）
+最後更新：2026-12-26（站內換頁不再重新載入、Activity 多了 TIOJ／NTUCPC／Sprout／LeetCode、專案頁的互動模塊；已經 commit，還沒上傳）
 
 ---
 
@@ -13,9 +13,14 @@
 
 個人網站和後台都已上線、正常運作。沒有做到一半的程式。
 
-**2026-12-26（已經 commit，還沒上傳）**：
-- 獎項不再分「重點／一般」，改成**競程（強調色，目前是藍色）／專案（偏暗的紅）**。原本標重點的都是競程，其他（YTP 黑客松兩筆、資訊月資訊應用技能競賽）歸到專案；資訊月那筆是 Claude 判斷的，使用者可以在後台改。
-- 切換頁面和深淺色不再卡頓，原因和不能改回去的地方寫在第 4 節「動畫」的「不要讓切換又變卡」。
+**2026-12-26 晚上（已經 commit，還沒上傳）**：
+- **站內換頁不再重新載入網頁**：改用 Astro 的 ClientRouter 只換內容，滑鼠煙霧不會中斷。寫元件的程式時一定要照第 4 節「換頁」的規則。
+- **Activity 多了四個 judge**：TIOJ、NTUCPC OJ、Sprout OJ（資訊之芽）、LeetCode，自動更新。CSES 要登入才看得到，改成使用者自己匯出（`scripts/export/cses.js`）。
+- **專案頁的互動模塊**：程式碼（按執行看結果）、導覽圖（點了放大說明）、前後對照。CPH-FT 用了前兩種，內容都來自它的真實截圖。
+
+2026-12-26 稍早（commit 096b9ec，已上傳）：
+- 獎項不再分「重點／一般」，改成**競程（強調色，目前是藍色）／專案（偏暗的紅）**。資訊月那筆歸到專案是 Claude 判斷的，使用者可以在後台改。
+- 第一輪的切換優化，不能改回去的地方寫在第 4 節「不要讓切換又變卡」。
 
 2026-12-25 完成並上傳下面幾件事（commit「專案區重做、放上 CPH-FT、減少動畫、後台改成深色介面」）：
 
@@ -32,7 +37,7 @@
 | friedturtleee.me | 2026-12-25 上傳了上面五項。部署結果看 GitHub 的 Actions |
 | admin.friedturtleee.me | 同一次上傳有改 `admin/`，會自動部署新的深色介面 |
 | 自動更新 | `update-ratings.yml` 持續在跑 |
-| 本機資料夾 | 2026-12-25 上傳時和 GitHub 同一個 commit。上傳用 `upload-to-github.cmd` |
+| 本機資料夾 | GitHub 上是 2026-12-26 的 096b9ec，本機多一個還沒上傳的 commit（站內換頁、judge、互動模塊）。上傳用 `upload-to-github.cmd` |
 | 排程、背景工作 | Claude 這邊沒有留下任何排程 |
 
 ### 已知問題（還沒修，依重要性）
@@ -45,7 +50,9 @@
 - **後台 System 頁的 token 到期日**：讀 GitHub 回應標頭 `github-authentication-token-expiration`，只用假 GitHub 測過。打開線上的 System 頁看有沒有日期就知道；沒有的話會顯示「沒有到期日，或 GitHub 沒有提供」。
 - **GitHub Actions 自動 commit `solves.json`**：新流程上線後還沒有新解的題目（2026-12-23 比對過 API，題數一致），所以還沒看過它真的寫入。下次解了新題目後，看「chore: update ratings」有沒有包含 `solves.json`。
 - **Codeforces 的 AC 被 hack 或重測沒過**：腳本會把那一題移除，只用假資料測過，真的 API 是否這樣改 `verdict` 還沒遇到。
-- **2026-12-26 的修改**：本機建置、測試、無頭 Chrome（深色、淺色、手機寬度、減少動態效果）看過也量過；沒有在線上、真的手機、Firefox、Safari 看過。後台的獎項表格和表單用假資料看過（桌面和平板寬度）。
+- **2026-12-26 的修改**：本機建置、測試、無頭 Chrome（深色、淺色、手機寬度、減少動態效果、關掉 JavaScript）看過也量過；沒有在線上、真的手機、Firefox、Safari 看過。
+- **`scripts/export/cses.js`**：CSES 要登入，沒有實際跑過。網頁結構來自別人公開的紀錄，時區假設是芬蘭時間。使用者第一次匯出後要拿一筆記得日期的提交核對。
+- **GitHub Actions 能不能連到新的四個 judge**：只在使用者電腦上抓過。被擋的話會保留舊資料並在 log 警告，不影響其他平台。
 - **2026-12-25 的修改**：線上的網站檢查過；沒有在真的手機、Firefox、Safari 看過，登入後的後台只用假資料看過。動態頁即時更新時畫面不跳動（正在用滾輪捲動時）仍沒有在瀏覽器確認。
 - **`update-ratings.yml` 的重試和補部署**（2026-12-23 新增）：只用假的 `gh` 和本機的 git 測過，還沒在 GitHub 上跑過。上傳後手動跑一次 Update ratings，看「Check whether the last update was deployed」有沒有錯誤。
 - Firefox、真的 iPhone、真的注音輸入法、在線上後台上傳大圖。
@@ -136,6 +143,9 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
   deploy-admin.yml      admin/（或後台共用的顏色、字型來源檔）有變動時：測試 → 部署後台到 Cloudflare（environment `admin` 的兩個 secret）
 scripts/fetch-ratings.mjs  抓 CF（官方 API）與 AtCoder（/users/X/history/json，Heuristic 用 ?contestType=heuristic）；
                         解題紀錄：CF user.status、AtCoder Problems（kenkoooo.com）的 v3/user/submissions 與 resources/problems.json（題名）
+scripts/judges.mjs      其他 judge 的解題紀錄：TIOJ 系列（讀網頁）、LeetCode（GraphQL）
+scripts/solves-util.mjs 抓取共用：發請求、台北時間分日、合併紀錄（網站建置時也用 mergeDays）
+scripts/export/cses.js  使用者在登入的 cses.fi 主控台貼上執行，下載 cses.json
 integrations/           建置時的處理：font-subset（裁字）、thumbs（專案圖片縮成 WebP）、image-size（圖片尺寸）、math（公式）、og-image（分享預覽圖）；
                         own-files（判斷哪些是網站自己的檔案：專案資料夾裡的作品一律不碰）
 src/
@@ -145,6 +155,7 @@ src/
     projects.yaml       專案的文字（slug＝資料夾名稱＝網址；date＝YYYY-MM 或 YYYY；description＝Markdown；github、link；舊欄位 demo 當成 link、image 可指定縮圖）
     ratings.json        自動產生，不要手改（格式見 lib/types.ts 的 RatingsData）
     solves.json         自動產生，不要手改：解過的每一題（SolvesData）
+    imports/<judge>.json  使用者自己匯出的解題紀錄（目前沒有檔案），建置時和 solves.json 合併
   content/blog/*.md     文章（frontmatter：title, date, updated, summary, tags, draft）
   content.config.ts     文章欄位定義；專案說明的 Markdown 也在這裡轉成 HTML（相對路徑換成 /projects/<slug>/…）
   lib/
@@ -156,9 +167,10 @@ src/
     contests.ts         所有比賽與解題合在一起（/activity/、快速搜尋、走勢圖共用的網址與漲跌格式）
     ranks.ts            段位與段位色（color＝深色主題、light＝淺色主題）、rankVars()
     blog.ts             getPosts()、readingMinutes()、postUrl()、lastModified()、relatedPosts()、plainText()（搜尋用）
-    activity.ts         解題與比賽紀錄的計算（網址、日期、熱力圖深淺、連續天數、比賽當天是哪天）；純函式，建置時和瀏覽器共用
+    activity.ts         認得哪些 judge（JUDGES：名稱、題目網址）；解題與比賽紀錄的計算（網址、日期、熱力圖深淺、連續天數、比賽當天是哪天）；純函式，建置時和瀏覽器共用
     heat-cells.ts       熱力圖格子的畫法：同樣深淺的合成一條路徑（建置時和瀏覽器共用）
     heatmap.ts          熱力圖在瀏覽器裡的部分（提示框、鍵盤、點選、換資料）
+    page.ts             onPage()：每換到一頁就啟動元件，離開時收掉監聽（見第 4 節「換頁」）
     after-layout.ts     第一次排版後才執行（一開始就要量位置的程式用，避免換頁卡頓）
     live.ts             /activity/ 打開時直接向 Codeforces、AtCoder Problems 抓最新紀錄
   layouts/Layout.astro  <head>（主題初始化、motion 開關、OG、RSS、字型預載、強調色）、
@@ -184,6 +196,7 @@ src/
     Prose.astro         Markdown 內文的樣式（文章與專案說明共用）
     Pager.astro         上一篇／下一篇（文章與專案共用）
     Blogs.astro         首頁的 Blogs 區塊；PostList.astro 文章列表（首頁與 /blog/ 共用）
+    modules/            專案頁的互動模塊：CodeModule（程式碼）、TourModule（導覽圖）、CompareModule（前後對照）
     Lightbox.astro      圖片放大（文章與專案頁共用；有圖片的頁面才放進去，樣式用 is:inline 所以其他頁不會多載入）
     BackToTop.astro     右下角回到頂端
     FluidCursor.astro   WebGL2 滑鼠流體煙霧（CONFIG 在檔案開頭）
@@ -219,16 +232,27 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - **大標題**：只有 Hero 是逐字 span（進場動畫用 `backwards` fill，hover 用 `transform`，不能互相覆蓋）。
 - **平滑捲動**：`SmoothScroll.astro` 接手滾輪、`a[href^="#"]` 與鍵盤（焦點在 body 時）；有滑鼠的裝置才啟用，手機用原生捲動。`html.smooth-scroll` 時 CSS 的 `scroll-behavior` 是 auto。
 - **流體煙霧**：`FluidCursor.astro`，canvas 在最底層（z-index 極小）；`CONFIG.COLOR_MODE`（mono 預設／tinted／colorful）、`STRENGTH`（目前 0.13）、`SPLAT_RADIUS`、`DENSITY_DISSIPATION`…；只有移動滑鼠時出現，停下後淡出並停止運算；只在有滑鼠的裝置啟用。body 背景是透明、背景畫在 html 上，canvas 才看得到。
-- **換頁**：CSS `@view-transition { navigation: auto }`（Chrome、Edge、Safari 18.2 以上），新頁面蓋在舊頁面上淡入；主題切換時 `html.theme-vt` 讓換頁動畫不套用、改用圓形擴散。Astro `prefetch`（hover 預載；會下載檔案的連結要加 `data-astro-prefetch="false"`）。
-- **換頁的 class**（`Layout.astro` 的 inline script）：`.page-vt` 只在換頁動畫期間存在（導覽列獨立、`[data-reveal]` 直接顯示）；`.from-page` 會留著，首頁大標題看到它就不播逐字進場。
+- **換頁**：`Layout.astro` 的 `<ClientRouter fallback="swap" />`，站內連結只抓新頁面的 HTML、換掉 `<body>`，不重新載入。字型、程式、WebGL 都留著，滑鼠煙霧（`transition:persist="fluid"`）不會中斷。`<main>` 淡入 0.2 秒。規則：
+  - **元件的程式要包在 `onPage((signal) => { … })` 裡**（`lib/page.ts`）。`<script>` 只會執行一次，沒包的話換到第二頁就沒反應。掛在 `window`、`document` 上的監聽、observer、計時器要用 `signal` 收掉，不然每換一頁多一份。那一頁不一定有這個元件，找不到要直接 return。
+  - 改網址時用 `history.replaceState(history.state, …)`，不要傳 `null`：ClientRouter 把捲動位置記在裡面。要用程式換頁就用 `navigate()`（`astro:transitions/client`），不要改 `location.href`。
+  - **不用瀏覽器的 View Transitions 換頁**：inline script 把 `document.startViewTransition` 遮掉，ClientRouter 就直接換內容。換主題的圓形擴散改從 `Document.prototype` 拿。
+  - 換的那一刻：先換內容再換樣式（`e.swap`，順序反過來舊內容會先重算一次）；`.page-in` 讓所有東西直接是最後的樣子，兩幀後拿掉；看不到的段落先標 `data-later` 不排版，之後每一幀補一點（最多 3 ms）。上一頁、下一頁和有 `#` 的連結不這樣做，因為要先知道整頁多高。
+  - `/projects/<slug>/` 底下的作品和檔案不經過 ClientRouter（`data-astro-reload`）。
+  - Astro `prefetch`（hover 預載；會下載檔案的連結要加 `data-astro-prefetch="false"`）。
+- **`<html>` 的 class**：`js`（有 JavaScript，沒有時互動模塊全部展開）、`motion`、`from-page`（換頁過來的，首頁大標題和走勢圖不再各自進場）、`page-in`、`theme-vt`。換頁時新頁面沿用現在的 class 和主題。
 - **不要讓切換又變卡**（2026-12-26 量過，改這幾個地方前先看）：
   - 一開始就要讀版面（`scrollY`、`offsetWidth`、`scrollWidth`…）的程式要包在 `lib/after-layout.ts` 的 `afterLayout()` 裡。直接讀會逼瀏覽器在字型載入前先排版一次，字型到了再重排，多花 150 ms 以上。
-  - 換頁動畫的 `mix-blend-mode` 要是 `normal`、導覽列沒捲動時 `backdrop-filter` 要是 `none`。瀏覽器預設的 `plus-lighter` 會讓顯示卡臨時編譯程式，畫面最多停過 0.9 秒。
+  - 換主題動畫的 `mix-blend-mode` 要是 `normal`、導覽列沒捲動時 `backdrop-filter` 要是 `none`。瀏覽器預設的 `plus-lighter` 會讓顯示卡臨時編譯程式，畫面最多停過 0.9 秒。
   - 換主題時 `html.theme-vt *` 關掉所有 transition（按鈕圖示除外），不然每一幀都要重算樣式。`theme-vt` 要在 `startViewTransition` 的 callback 裡才加，整頁樣式只重算一次。
   - 瀏覽器在切換的開始和結束一定會重算整頁樣式，所以首頁的元素要少。熱力圖把同樣深淺的格子合成一條路徑（`lib/heat-cells.ts`），首頁從 1023 個元素變成 605 個；不要改回一格一個元素。
   - 滑鼠煙霧等頁面出現 0.7 秒後才啟動，shader 在背景編譯；每一幀不能讀 `clientWidth`。
+  - 影片用 `preload="none"`：瀏覽器一準備影片，畫面會停 0.1 秒以上。沒有封面的影片捲到附近才改成 `metadata`（`projects/[slug].astro`）。
+  - `/activity/` 的清單先放 6 天，其餘等畫面出來再補。
   - 試過用 Speculation Rules 在背景先準備整頁（prerender）：滑鼠停很久才點時差不多，但一停就點反而要等它做完（慢電腦上 0.18 秒變 1.4 秒），所以沒有採用。
-  - 量到的最長一幀（無頭 Chrome、本機伺服器、1440×900、各 3 次取中位數，第一次不算）：首頁 → Blogs 548 → 11 ms，Blogs → 首頁 61 → 13 ms，首頁換主題 45 → 21 ms。CPU 放慢 4 倍時：Blogs → 首頁 316 → 169 ms，換主題 362 → 201 ms。
+  - 量到的結果（無頭 Chrome、本機伺服器、2048×1152、1.25 倍、使用者的顯示卡，144 Hz 一幀約 7 ms）：
+    - 按下去到內容換好：重新載入的版本 54–140 ms，現在約 13–25 ms（剛開瀏覽器的第一次 23–60 ms）。
+    - 剛開瀏覽器第一次換到專案頁，最長一幀 135 → 約 56 ms；之後 25 ms 左右。換到 Blogs 第一次 45 ms、之後約 20 ms。
+    - 換到 Blogs 的第一次單看最長一幀比舊版（7 ms）長，但舊版在那之前有一段整頁重新載入、煙霧消失 0.7 秒。
 
 ### 獎項
 - `awards.yaml` 的 `type`：`contest`＝競程（強調色）、`project`＝專案（`--c-project`，偏暗的紅）。`Awards.astro` 用 `data-type` 決定 `--type`，左側的線、名次、類型文字都用它。中文名稱在 `data.ts` 的 `awardTypeLabel`（頁面和搜尋共用）。
@@ -253,6 +277,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - **文章內文的圖片不能用相對路徑**（`images/a.png`）：Astro 會當成 repo 裡的檔案，找不到就讓整個網站建置失敗，草稿也一樣。後台存檔時會擋（見第 9 節）；直接在 GitHub 上改檔案時要自己注意。
 
 ### 動態頁（/activity/）與熱力圖
+- **Judge**：`lib/activity.ts` 的 `JUDGES` 列出所有認得的 judge，順序就是篩選按鈕的順序，有紀錄的才有按鈕。只有 CF 和 AtCoder 有比賽和即時更新，其他的網站不讓瀏覽器跨站讀取，每 6 小時由 GitHub Actions 更新。
 - 資料先內嵌在頁面裡（`solves.json`、`ratings.json`），`live.ts` 再補上最新的（暫存 5 分鐘在 sessionStorage）。抓不到就維持內嵌的資料，頁面照常；只抓到一部分時照用，但不暫存、也不顯示「已更新到最新」（`complete`）。Codeforces 每 2 秒只收一個請求，所以兩個請求錯開 2.1 秒。訪客的瀏覽器會直接連到 codeforces.com 和 kenkoooo.com。AtCoder 的 rating 和題名不開放跨網站讀取，所以新的 AtCoder 題目先只顯示題號，rating 等 GitHub Actions 更新。
 - CF 的比賽日期是 rating 更新的時間，常常已經是隔天；`placeContests()` 用「往前三天內第一次解出這場題目的那天」當比賽日。
 - 熱力圖的「今天」是訪客打開網頁那一刻的台北日期，不是建置日期。深淺門檻在 `heatLevel()`（1、3、5、7 題）。
@@ -284,6 +309,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - **讓建置停下來的情況**：欄位錯誤、slug 重複、專案資料夾最上層有 `index.html`（它會直接取代專案頁）。其他問題（找不到檔案、讀不出尺寸、網址裡有解不開的 `%`）只在 log 警告，不能讓建置失敗。
 - 網址用硬碟上真正的檔名（`project-files.ts`）：Windows 不分大小寫，線上會分。
 - 說明的 Markdown 在 `content.config.ts` 轉成 HTML，圖片和連結可以只寫檔名；說明裡顯示過的圖不會在成果展示重複（只放連結的不算）。解不開的 `%` 會先跳脫，但程式碼區塊和行內程式碼要照原樣留著。
+- **互動模塊**：`projects.yaml` 的 `modules`，照順序放在大圖和說明中間，欄位見 `lib/types.ts` 的 `ProjectModule` 和 `GUIDE.md`。`code` 的結果是事先寫好的，瀏覽器裡不會真的執行。欄位寫錯會讓建置停下來；圖片找不到只少那個模塊並警告。用在模塊裡的圖不會在成果展示重複。後台沒有這個欄位的表單，但改其他欄位時會保留它。
 - **使用者的作品不能被改到**：`font-subset`、`image-size`、`og-image`、`thumbs` 都用 `own-files.mjs` 的 `isOwnFile()` 跳過 `projects/<slug>/` 底下的東西，只處理專案頁自己。加新的建置步驟時也要用它。上傳時也一樣：`.gitattributes` 讓 git 不改 `public/projects/` 裡的換行（這台電腦的 git 預設會把 CRLF 換成 LF，遊戲的資料檔會壞掉）。
 - `thumbs.mjs`：有 `data-fit="寬度"` 的圖（和影片封面）縮成 WebP 放到 `/thumbs/`，原圖留給放大時用（`data-full`）。GIF、SVG 不動；失敗就用原圖。開發模式直接用原圖。
 - 按鈕用全站共用的 `.pill-btn`。`aria-label` 要以畫面上的文字開頭（例如「GitHub：專案名（開新分頁）」），否則 axe 會報 label-content-name-mismatch。
@@ -305,6 +331,9 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - 型別：`src/lib/types.ts` 的 `RatingsData`。CF unrated 帳號 rating＝0、沒有 rank，元件用 `contests.length === 0` 判斷。
 - 解題紀錄在 `src/data/solves.json`（型別 `SolvesData`）：`{ codeforces: { handle, days }, atcoder: { handle, days } }`，`days` 是「日期 → [[題目代號, 題名, 比賽代號?], …]」，一天一行。每題只算第一次 AC 的那一天（台北時間）。AtCoder 的比賽代號和題目代號推得出來的一樣時省略。
 - AtCoder Problems 題名清單裡的 `problem_index` 不可靠（abc288_a 標成 B），題號一律從題目代號最後一段取。題名清單 1 MB 以上，有新題目時才下載。
+- **TIOJ 系列**（TIOJ、NTUCPC、Sprout 同一套程式，沒有 API，`judges.mjs` 讀網頁）：先看個人頁寫的解題數，和 `solves.json` 的 `seen` 一樣就停，平常一次只發一個請求。變了才翻提交紀錄；還有找不到的才翻比賽的提交紀錄（比賽裡的提交不在一般清單裡，Sprout 的 42 題有 36 題是這樣）。原本的題目不會因為抓不到而消失。都是學生維護的小站，請求之間隔 0.7 秒，不要改快。
+- **LeetCode**：公開 API 只給最近 20 題，而且是最近一次 AC 的時間，所以每次加進原本的紀錄、日期留比較早的。目前 16 題裡只看得到 14 題。
+- **其他 judge（2026-12-26 查過）**：CSES、ZeroJudge、洛谷要登入（ZeroJudge 的 robots.txt 也不讓程式讀提交紀錄；洛谷的帳號還沒實名，個人頁看不到）。DMOJ、Kattis、oj.uz、CodeChef、BOJ、TOJ、NTUJ、VJudge 等沒有 `friedturtleee`／`friedturtle` 這個帳號。不要叫使用者給密碼或 cookie。要加這些就用匯出檔：放進 `src/data/imports/<judge>.json`（`{ "handle": "", "days": { "2026-01-02": [["題號", "題名"]] } }`），新的 judge 要先在 `JUDGES` 加一筆。
 - 解題紀錄抓失敗、資料不完整時保留舊的（換帳號時不沿用），也不影響腳本的結束代碼。怎麼判斷：AtCoder 看題數有沒有變少；Codeforces 逐題比對（`restore()`），原本記在那一天的題目，**那天的提交都有結果、而且沒有 AC**（被 hack、重測沒過）才移除，**查不到提交或還在重測**的保留，新解的照樣加進去。不要改回只比題數、也不要因為少了一題就整份不更新：被 hack 一題、或一場 gym 被設成不公開之後，新解的題目會一直存不進去。`update-ratings.yml` 會 commit `ratings.json` 和 `solves.json` 兩個檔案。
 - Claude 的沙盒連不到 codeforces.com／atcoder.jp；目前的 `ratings.json` 是用使用者電腦的內建瀏覽器抓真實資料後產生的（2026-12-21）。之後由 GitHub Actions 自動更新。
 
@@ -354,7 +383,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 ## 7. 待辦／還沒做的
 
-- [ ] 使用者看過 2026-12-26 的修改後上傳（網站和後台都會自動部署，兩邊要一起上傳：獎項的欄位改了）。
+- [ ] 使用者看過 2026-12-26 晚上的修改後上傳（後台多了四個帳號欄位，會一起部署）。
+- [ ] 使用者想放 CSES 的話，照 `GUIDE.md` 匯出一次 `cses.json`。
 - [ ] 使用者放正式專案進來（自己放，或用 `PROJECT-PACK.md` 讓其他專案的 AI 整理成 zip 再交給 Claude）。
 - [ ] 使用者要換成自己的內容：`profile.yaml`（about 還是「TODO」）、兩篇範例文章。`awards.yaml` 已是真實獎項（2026-12-22 用後台填的）。
 - [x] 部署已正常：2026-12-21 使用者用 `upload-to-github.cmd` 上傳（commit 5a1d2c3「Update site」，含 workflows），friedturtleee.me 已是新網站（Pages Source = GitHub Actions）。
@@ -368,6 +398,9 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2026-12-26**｜站內換頁改用 ClientRouter，不再重新載入網頁：煙霧不中斷，看不到的段落晚一點才排版，影片捲到附近才準備；元件的程式都改成每換一頁重新啟動、離開時收掉｜新增 `src/lib/page.ts`；`Layout.astro`、`global.css`、`src/lib/heatmap.ts`、`src/components/` 的 `Activity`、`BackToTop`、`FluidCursor`、`Lightbox`、`Nav`、`Prose`、`QuickSearch`、`RatingChart`、`SmoothScroll`、`ThemeToggle`、`src/pages/{activity,blog/index,blog/[...slug],projects/[slug]}.astro`
+- **2026-12-26**｜Activity 加入 TIOJ、NTUCPC、Sprout、LeetCode（共 162 題），篩選按鈕依紀錄自動產生；CSES 可以自己匯出後合併；後台的個人資料可以改這幾個帳號｜新增 `scripts/{judges,solves-util}.mjs`、`scripts/export/cses.js`；`scripts/fetch-ratings.mjs`、`tests/fetch-ratings.test.mjs`、`src/data/{profile.yaml,solves.json}`、`src/lib/{activity,data,types}.ts`、`activity.astro`、`search.json.ts`、`admin/src/modules/site-content/sites.ts`
+- **2026-12-26**｜專案頁的互動模塊（程式碼、導覽圖、前後對照），CPH-FT 放了兩個｜新增 `src/components/modules/`；`projects.yaml`、`src/lib/{data,projects,types}.ts`、`projects/[slug].astro`、`global.css`、`GUIDE.md`、`DESIGN.md`、`PROJECT-PACK.md`
 - **2026-12-26**｜切換頁面和深淺色變順：換頁改成新頁面直接蓋上來淡入、不用會讓顯示卡臨時編譯的混色；程式不再於字型載入前量版面；熱力圖從 371 個元素變成 5 個；煙霧晚一點啟動並在背景編譯；換主題時關掉元件自己的漸變；換頁過來時標題、內容、走勢圖不再各自進場｜`src/styles/global.css`、`src/layouts/Layout.astro`、`src/lib/{after-layout,heat-cells,heatmap}.ts`、`src/components/` 的 `Activity`、`BackToTop`、`FluidCursor`、`Heatmap`、`Hero`、`Nav`、`Prose`、`RatingChart`、`SmoothScroll`、`ThemeToggle`
 - **2026-12-26**｜獎項的 `highlight`（重點獎項）改成 `type`：競程用強調色、專案用偏暗的紅色，拿掉光掃過和光暈；快速搜尋可以打「競程」「專案」；後台表單和表格跟著改，載入缺欄位的舊版本時每一筆都會標出錯誤｜`awards.yaml`、`src/lib/{data,types}.ts`、`Awards.astro`、`global.css`、`search.json.ts`、`admin/src/modules/site-content/{sites,schema,index}.ts`、`admin/public/{app.css,ui.js}`、`admin/public/modules/site-content/{form,list}.js`、`admin/test/`
 - **2026-12-25**｜放上第一個正式專案 CPH-FT，刪掉兩個範例專案（來自 `project-pack-cph-ft.zip`，兩支影片加上編號 07、08，讓「操作示範」在最上面）；提示詞寫清楚影片檔名也要編號｜`public/projects/cph-ft/`、`projects.yaml`、`PROJECT-PACK.md`、`GUIDE.md`、`HANDOFF.md`

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { imageMetadata } from 'astro/assets/utils';
 import { projects as entries } from './data';
 import { encodePath, findName, folderOf, PROJECTS_DIR, safeDecode } from './project-files';
-import type { Project } from './types';
+import type { CodeModule, CompareModule, Project, TourModule } from './types';
 
 export interface Shot {
   kind: 'image' | 'video';
@@ -30,13 +30,17 @@ export interface Download {
   size: number;
 }
 
-export interface ProjectInfo extends Project {
+/** 互動模塊，圖片已經換成網址和尺寸 */
+export type ModuleInfo = { type: 'code'; module: CodeModule } | { type: 'tour'; module: TourModule; image: Shot } | { type: 'compare'; module: CompareModule; before: Shot; after: Shot };
+
+export interface ProjectInfo extends Omit<Project, 'modules'> {
   /** 專案頁：/projects/<slug>/ */
   url: string;
   cover?: Shot;
-  /** 成果展示：影片在前，不含縮圖。有影片時縮圖只是影片的封面，所以拿來當縮圖的截圖還是會列出來（cover.* 除外） */
+  /** 成果展示：影片在前，不含縮圖和互動模塊用到的圖。有影片時縮圖只是影片的封面，所以拿來當縮圖的截圖還是會列出來（cover.* 除外） */
   shots: Shot[];
   downloads: Download[];
+  modules: ModuleInfo[];
   /** 可以直接玩的網頁作品 */
   play?: string;
 }
@@ -105,13 +109,32 @@ async function load(p: Project): Promise<ProjectInfo> {
   const start = demo && findName(await fs.readdir(path.join(dir, demo)), 'index.html');
   const play = start && (start === 'index.html' && !import.meta.env.DEV ? `${link(demo)}/` : `${link(demo)}/${start}`);
 
+  const modules: ModuleInfo[] = [];
+  for (const m of p.modules ?? []) {
+    if (m.type === 'code') {
+      modules.push({ type: 'code', module: m });
+      continue;
+    }
+    // 圖片被改名或刪掉時只少這個模塊，網站照常更新
+    const files = m.type === 'tour' ? [m.image] : [m.before, m.after];
+    const found = files.map((f) => findName(names, f));
+    if (found.some((f) => !f)) {
+      warn(`「${p.slug}」的 ${m.type} 模塊用到 ${files.join('、')}，但 public/projects/${folder}/ 裡沒有，先不顯示`);
+      continue;
+    }
+    const [a, b] = await Promise.all(found.map((f) => imageShot(link(f!), captionOf(f!))));
+    modules.push(m.type === 'tour' ? { type: 'tour', module: m, image: a } : { type: 'compare', module: m, before: a, after: b });
+  }
+  const used = new Set(modules.flatMap((m) => (m.type === 'tour' ? [m.image.url] : m.type === 'compare' ? [m.before.url, m.after.url] : [])));
+
   return {
     ...p,
+    modules,
     url,
     cover: cover ? await imageShot(cover, coverFile && captionOf(coverFile)) : undefined,
     shots: [
       ...names.filter((n) => VIDEO.test(n)).map((n): Shot => ({ kind: 'video', url: link(n), caption: captionOf(n), width: 0, height: 0, vector: false })),
-      ...(await Promise.all(images.filter((n) => !isCover(n) && (hasVideo || n !== coverFile)).map((n) => imageShot(link(n), captionOf(n))))),
+      ...(await Promise.all(images.filter((n) => !isCover(n) && (hasVideo || n !== coverFile) && !used.has(link(n))).map((n) => imageShot(link(n), captionOf(n))))),
     ],
     downloads: await Promise.all(
       names

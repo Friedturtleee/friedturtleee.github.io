@@ -67,3 +67,124 @@
 
     另一個是送出後看結果。評測網站反應慢的時候，列表上最新的那一筆可能還是上一次送出的，面板就把舊的結果當成這次的。現在送出前會先記下最新一筆的編號，不能確定是不是這次的，就不顯示。
   tags: ["TypeScript", "React", "VS Code Extension", "Chrome Extension", "C++"]
+  modules:
+    - type: code
+      title: "試試看"
+      files:
+        - name: "Range_Sum.cpp"
+          lang: cpp
+          info: "~O(n · q)"
+          code: |
+            #include <cstdio>
+            #include <vector>
+            using namespace std;
+
+            int main() {
+              int n, q;
+              scanf("%d %d", &n, &q);
+              vector<int> a(n);
+              for (auto &x : a) scanf("%d", &x);
+
+              while (q--) {
+                int l, r;
+                scanf("%d %d", &l, &r);
+                int sum = 0;
+                for (int i = l - 1; i < r; i++) {
+                  sum += a[i];
+                }
+                printf("%d\n", sum);
+              }
+            }
+          cases:
+            - name: "#3"
+              badge: "WA"
+              tone: bad
+              info: "31 ms"
+              text: "答案超過 int 的範圍，加總的時候溢位了。"
+              marks:
+                - { line: 16, text: "Possible integer overflow" }
+              output:
+                Expected: "2000000000\n4000000000\n6000000000"
+                Output: "2000000000\n-294967296\n1705032704"
+            - name: "#4"
+              badge: "TLE"
+              tone: warn
+              info: "2000 ms"
+              text: "超時，大部分的時間花在這三行。"
+              marks:
+                - { line: 9, text: "13% of the time" }
+                - { line: 15, text: "16% of the time" }
+                - { line: 16, text: "71% of the time" }
+            - name: "#1"
+              badge: "AC"
+              tone: good
+              info: "47 ms"
+              text: "這筆通過了。"
+        - name: "改好之後"
+          lang: cpp
+          info: "~O(n + q)"
+          code: |
+            #include <cstdio>
+            #include <vector>
+            using namespace std;
+
+            int main() {
+              int n, q;
+              scanf("%d %d", &n, &q);
+              vector<int> a(n);
+              for (auto &x : a) scanf("%d", &x);
+              vector<long long> s(n + 1);
+              for (int i = 0; i < n; i++) s[i + 1] = s[i] + a[i];
+
+              while (q--) {
+                int l, r;
+                scanf("%d %d", &l, &r);
+                printf("%lld\n", s[r] - s[l - 1]);
+              }
+            }
+          cases:
+            - name: "5 / 5"
+              badge: "AC"
+              tone: good
+              info: "594 ms"
+              text: "改用前綴和、加總換成 long long，五筆測資全部通過，最慢的一筆 594 ms。"
+              marks:
+                - { line: 10 }
+                - { line: 11 }
+                - { line: 16 }
+        - name: "Binary_Search.cpp"
+          lang: cpp
+          run: "檢查"
+          code: |
+            #include <iostream>
+            #include <vector>
+            using namespace std;
+
+            int main() {
+              int n, target;
+              cin >> n >> target;
+              vector<int> a(n);
+              for (auto &x : a) cin >> x;
+
+              int left = 0, right = 10;
+              while (left <= right) {
+                int mid = (left + right) / 2;
+                cout << mid << '\n';
+              }
+            }
+          cases:
+            - name: "O(∞)"
+              badge: "This program never finishes"
+              tone: bad
+              text: "不用執行就看得出來：left 一直是 0，第 12 行的條件永遠成立，迴圈裡也沒有東西會讓它停下來。"
+              marks:
+                - { line: 12, text: "The loop on line 12 never ends" }
+    - type: tour
+      title: "面板導覽"
+      image: "05-全部通過的畫面.png"
+      points:
+        - { x: 9, y: 93.3, title: "Run all", text: "按一下就把所有測資跑完，沒過的排在最前面。" }
+        - { x: 34.3, y: 88, title: "測資", text: "可以手動輸入、從資料夾或 ZIP 載入，也可以從瀏覽器匯入。" }
+        - { x: 23.2, y: 12.7, title: "複雜度", text: "不用執行，只讀程式碼就估出來的時間複雜度。" }
+        - { x: 20.6, y: 52, title: "全部通過", text: "這一題五筆測資都過了，最慢的一筆 594 ms，最多用了 7.6 MB。" }
+        - { x: 20, y: 93.3, title: "Submit", text: "直接送出到評測網站，結果會回到面板上。" }

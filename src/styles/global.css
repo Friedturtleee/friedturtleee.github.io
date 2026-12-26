@@ -35,6 +35,9 @@
   --c-accent: var(--accent-d, var(--c-text));
   /* 專案類的獎項：偏暗的紅，和競程的強調色分開 */
   --c-project: #cf5a5f;
+  /* 互動模塊裡的執行結果：超時、通過（答錯用 --c-project） */
+  --c-warn: #d1964a;
+  --c-good: #58b184;
 
   /* 字體 */
   --f-sans: 'Noto Sans TC Variable', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
@@ -88,6 +91,8 @@
   --c-grid-strong: rgb(0 0 0 / 0.16);
   --c-accent: var(--accent-l, var(--c-text));
   --c-project: #b23a40;
+  --c-warn: #8f5a00;
+  --c-good: #1c7a4b;
 }
 
 @media (max-width: 720px) {
@@ -306,59 +311,28 @@ html.theme-vt *:not(.icon) {
   transition: none !important;
 }
 
-/* 換頁（首頁 ⇄ Blogs ⇄ 文章）：新舊頁面淡入淡出，導覽列保持不動。
-   只在支援跨頁 View Transitions 的瀏覽器（Chrome、Edge、Safari 18.2 以上）且沒有設定減少動態效果時 */
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
+/* 不用瀏覽器預設的 plus-lighter 混色和獨立圖層，那會讓顯示卡臨時編譯新的程式，畫面停住 */
+::view-transition-image-pair(*) {
+  isolation: auto;
+}
 
-  html.page-vt .nav {
-    view-transition-name: site-nav;
-  }
+/* 換頁的那一刻（Layout 加上 .page-in，畫面出來就拿掉）：全部直接是最後的樣子。
+   內容跟著 <main> 一起淡入，不用再各自淡入；導覽列的底線不要從左邊長出來，模糊也不要慢慢加上去 */
+html.page-in .nav,
+html.page-in .nav-indicator {
+  transition: none;
+}
 
-  /* 一出現就是最後的樣子：底線不要從左邊長出來，模糊也不要慢慢加上去 */
-  html.page-vt .nav,
-  html.page-vt .nav-indicator {
-    transition: none;
-  }
+/* 換頁時還看不到的段落：先不排版，Layout 會在畫面出來以後補上 */
+[data-later] {
+  content-visibility: hidden;
+  contain-intrinsic-block-size: 300px;
+}
 
-  /* 舊頁面不動，新頁面蓋在上面淡入：只有一層在動，中途也不會變暗。
-     不用瀏覽器預設的 plus-lighter 混色和獨立圖層，那會讓顯示卡臨時編譯新的程式，畫面停住 */
-  ::view-transition-image-pair(*) {
-    isolation: auto;
-  }
-
-  html:not(.theme-vt)::view-transition-old(root),
-  html:not(.theme-vt)::view-transition-old(site-nav),
-  html:not(.theme-vt)::view-transition-new(site-nav),
-  html:not(.theme-vt)::view-transition-group(site-nav) {
-    animation: none;
-    mix-blend-mode: normal;
-  }
-
-  /* 導覽列直接換成新的那一份，舊的不留（半透明的字疊在一起會變粗） */
-  html:not(.theme-vt)::view-transition-old(site-nav) {
-    display: none;
-  }
-
-  html:not(.theme-vt)::view-transition-new(root) {
-    animation: page-fade 220ms ease both;
-    mix-blend-mode: normal;
-  }
-
-  /* 換頁過來時內容已經跟著整頁淡入，不用再各自淡入一次（.page-vt 由 Layout 在換頁時加上，動畫結束就拿掉） */
-  html.page-vt [data-reveal] {
-    opacity: 1 !important;
-    transform: none !important;
-    transition: none !important;
-  }
-
-  @keyframes page-fade {
-    from {
-      opacity: 0;
-    }
-  }
+html.page-in [data-reveal] {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
 }
 
 /* 捲動淡入：只有 html.motion（JS 已啟用且沒有設定減少動態效果）時才先隱藏 */

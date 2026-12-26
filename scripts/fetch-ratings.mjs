@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 抓取 Codeforces / AtCoder 的 rating 與歷史（src/data/ratings.json），以及解過的每一題（src/data/solves.json）。
+// 抓取 Codeforces / AtCoder 的 rating 與歷史（src/data/ratings.json），以及各個 judge 解過的每一題（src/data/solves.json）。
 // 輸出格式對應 src/lib/types.ts 的 RatingsData、SolvesData。
 //
 // 用法：node scripts/fetch-ratings.mjs
@@ -8,53 +8,28 @@
 // - 所有平台都失敗時 exit code 為 1，且不覆寫檔案。
 // - 解題紀錄是附加資料：抓不到只會保留舊的，不算失敗。
 //   AtCoder 官方沒有提供提交紀錄，用的是 AtCoder Problems（kenkoooo.com）的公開 API。
+//   其他 judge（TIOJ、NTUCPC、Sprout、LeetCode）在 judges.mjs。
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { parse } from 'yaml';
+import { fetchLeetCodeSolves, fetchTiojSolves, TIOJ_SITES } from './judges.mjs';
+import { countSolves, getJson, groupByDay, sleep, toDay } from './solves-util.mjs';
+
+export { countSolves, getJson, groupByDay, toDay };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PROFILE_PATH = path.join(ROOT, 'src/data/profile.yaml');
 export const RATINGS_PATH = path.join(ROOT, 'src/data/ratings.json');
 export const SOLVES_PATH = path.join(ROOT, 'src/data/solves.json');
 
-const USER_AGENT = 'friedturtleee.github.io rating fetcher';
-const TIMEOUT_MS = 20_000;
-const RETRIES = 2;
 const CF_GAP_MS = 2_100;
-/** 解題紀錄以台北時間分日 */
-const TIME_ZONE = 'Asia/Taipei';
 /** AtCoder Problems 一次最多回傳 500 筆 */
 const AC_PAGE = 500;
 const AC_MAX_PAGES = 100;
 /** 新題目的題名可能晚一點才有：解題後這幾天內會再查 */
 const NAME_RETRY_DAYS = 14;
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/* ------------------------------------------------------------------ */
-/* HTTP                                                                */
-/* ------------------------------------------------------------------ */
-
-/** GET JSON，逾時 20 秒，失敗重試 2 次。fetchImpl 可在測試時替換。 */
-export async function getJson(url, { fetchImpl = fetch, retries = RETRIES, retryDelayMs = 1_500 } = {}) {
-  let lastErr;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const res = await fetchImpl(url, {
-        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText ?? ''}`.trim());
-      return await res.json();
-    } catch (err) {
-      lastErr = err;
-      if (attempt < retries) await sleep(retryDelayMs * (attempt + 1));
-    }
-  }
-  throw new Error(`${url} 失敗：${lastErr?.message ?? lastErr}`);
-}
 
 /* ------------------------------------------------------------------ */
 /* 純轉換函式                                                          */
@@ -135,30 +110,6 @@ export function transformAtCoder(handle, history) {
 
 /* ---- 解題紀錄：每題只算第一次 AC 的那一天 ---- */
 
-const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
-
-/** 秒 → "2026-12-22"（台北時間） */
-export const toDay = (seconds) => dayFormat.format(new Date(seconds * 1000));
-
-/**
- * 所有 AC 的提交 → 每天解了哪些題（照時間順序）
- * @param {Iterable<{ id: string, name: string, contest?: string, time: number }>} accepted
- * @returns {Record<string, [id: string, name: string, contest?: string][]>}
- */
-export function groupByDay(accepted) {
-  const first = new Map();
-  for (const s of accepted) {
-    const old = first.get(s.id);
-    if (!old || s.time < old.time) first.set(s.id, s);
-  }
-  /** @type {ReturnType<typeof groupByDay>} */
-  const days = {};
-  for (const s of [...first.values()].sort((a, b) => a.time - b.time || (a.id < b.id ? -1 : 1))) {
-    (days[toDay(s.time)] ??= []).push(s.contest ? [s.id, s.name, s.contest] : [s.id, s.name]);
-  }
-  return days;
-}
-
 /** Codeforces user.status 的回應 → 每天解了哪些題，id 例如 "2303A" */
 export function transformCodeforcesSolves(res) {
   if (res?.status !== 'OK') throw new Error(`user.status 回傳 ${res?.status}: ${res?.comment ?? ''}`);
@@ -220,15 +171,13 @@ export function transformAtCoderSolves(submissions, names) {
   );
 }
 
-export const countSolves = (days) => Object.values(days).reduce((n, list) => n + list.length, 0);
-
 /** 一天一行：內容好讀，git 的差異也只有新的那幾天 */
 export function formatSolves(data) {
   const json = (list) => `[${list.map((solve) => `[${solve.map((v) => JSON.stringify(v)).join(', ')}]`).join(', ')}]`;
   const platform = (v) =>
     v === null
       ? 'null'
-      : `{\n    "handle": ${JSON.stringify(v.handle)},\n    "days": {\n${Object.entries(v.days)
+      : `{\n    "handle": ${JSON.stringify(v.handle)},\n${v.seen === undefined ? '' : `    "seen": ${v.seen},\n`}    "days": {\n${Object.entries(v.days)
           .map(([day, list]) => `      "${day}": ${json(list)}`)
           .join(',\n')}\n    }\n  }`;
   return `{\n${Object.entries(data)
@@ -413,20 +362,23 @@ export async function runSolves({
   }
 
   const names = new Map(Object.values(old.atcoder?.days ?? {}).flat().map(([id, name]) => [id, name]));
-  /** @type {[key: string, handle: string | undefined, job: (handle: string) => Promise<{ days: object, rejected?: Set<string> }>][]} */
+  /** @type {[key: string, handle: string | undefined, job: (handle: string, before: any) => Promise<{ days: object, rejected?: Set<string>, seen?: number }>][]} */
   const tasks = [
     ['codeforces', handles.codeforces, (h) => fetchCodeforcesSolves(h, opts)],
     ['atcoder', handles.atcoder, async (h) => ({ days: await fetchAtCoderSolves(h, names, opts) })],
+    ...Object.entries(TIOJ_SITES).map(([key, base]) => [key, handles[key], (h, before) => fetchTiojSolves(base, h, before, opts)]),
+    ['leetcode', handles.leetcode, (h, before) => fetchLeetCodeSolves(h, before, opts)],
   ];
   /** @type {Record<string, any>} */
   const next = {};
-  for (const [key, handle, job] of tasks) {
-    next[key] = null;
-    if (!handle) continue;
+  // 每個 judge 是不同的網站，同時抓。先照順序放好位置，檔案裡的順序才會固定
+  for (const [key, handle] of tasks) if (handle || key in old || key === 'codeforces' || key === 'atcoder') next[key] = null;
+  const update = async ([key, handle, job]) => {
+    if (!handle) return;
     // 換了帳號就不沿用舊帳號的紀錄
     const before = old[key]?.handle === handle ? old[key] : null;
     try {
-      let { days, rejected } = await job(handle);
+      let { days, rejected, seen } = await job(handle, before);
       const had = before ? countSolves(before.days) : 0;
       if (rejected && before) {
         // 原本解過、這次不是 AC 的題目：那天的提交確定沒有過（後來被 hack 或重測失敗）才移除。
@@ -446,13 +398,14 @@ export async function runSolves({
         // 沒有判決結果可以比對時只看數量：變少代表資料不完整
         throw new Error(`只拿到 ${count} 題，比原本的 ${had} 題少`);
       }
-      next[key] = { handle, days };
+      next[key] = { handle, ...(seen !== undefined && { seen }), days };
       log(`✓ ${key} 解題紀錄：${count} 題`);
     } catch (err) {
       warn(`⚠ ${key} 解題紀錄抓取失敗，保留舊資料：${err?.message ?? err}`);
       next[key] = before;
     }
-  }
+  };
+  await Promise.all(tasks.map(update));
 
   const out = formatSolves(next);
   if (out === text) return { status: 'unchanged', data: next };

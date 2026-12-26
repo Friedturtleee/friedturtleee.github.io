@@ -4,7 +4,8 @@
 // 只在有滑鼠的裝置、沒有設定「減少動態效果」、瀏覽器支援時啟用；其他情況完全不載入效果。
 ---
 
-<canvas class="fluid" data-fluid aria-hidden="true"></canvas>
+{/* transition:persist：換頁時留著同一個畫布，煙霧不會中斷，顯示卡也不用重新準備 */}
+<canvas class="fluid" data-fluid aria-hidden="true" transition:persist="fluid"></canvas>
 
 <script>
   // ---------------- 可調整的參數 ----------------

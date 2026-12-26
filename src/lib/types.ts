@@ -5,7 +5,8 @@ export interface Profile {
   tagline: string;
   about: string;
   links: { github?: string; email?: string };
-  handles: { codeforces?: string; atcoder?: string };
+  /** 各個 judge 的帳號，鍵和 lib/activity.ts 的 JUDGES 一樣 */
+  handles: { codeforces?: string; atcoder?: string; tioj?: string; ntucpc?: string; sprout?: string; leetcode?: string };
   atcoderHeuristic?: boolean;
 }
 
@@ -22,6 +23,54 @@ export interface Award {
   type: AwardType;
   link?: string;
 }
+
+/** 互動模塊：程式碼。結果都是事先寫好的，瀏覽器裡不會真的執行 */
+export interface CodeModule {
+  type: 'code';
+  title?: string;
+  files: {
+    /** 檔名；超過一個檔案時是上面的按鈕 */
+    name: string;
+    /** 語法上色："cpp"、"python"… */
+    lang: string;
+    code: string;
+    /** 執行按鈕上的字，沒填是 Run all */
+    run?: string;
+    /** 按鈕旁邊的小字 */
+    info?: string;
+    cases: {
+      name: string;
+      /** 結果："AC"、"WA"… */
+      badge: string;
+      tone: 'good' | 'warn' | 'bad';
+      info?: string;
+      text?: string;
+      /** 要標出來的行（從 1 開始）和接在那一行後面的字 */
+      marks?: { line: number; text?: string }[];
+      /** 標題 → 內容，並排顯示 */
+      output?: Record<string, string>;
+    }[];
+  }[];
+}
+
+/** 互動模塊：導覽圖。圖片是 public/projects/<slug>/ 裡的檔名，座標是百分比 */
+export interface TourModule {
+  type: 'tour';
+  title?: string;
+  image: string;
+  points: { x: number; y: number; title: string; text: string; zoom?: number }[];
+}
+
+/** 互動模塊：前後對照，兩張圖要一樣大 */
+export interface CompareModule {
+  type: 'compare';
+  title?: string;
+  before: string;
+  after: string;
+  labels?: [string, string];
+}
+
+export type ProjectModule = CodeModule | TourModule | CompareModule;
 
 export interface Project {
   name: string;
@@ -40,6 +89,8 @@ export interface Project {
   demo?: string;
   /** 縮圖；沒填就用資料夾裡的 cover.* 或第一張圖 */
   image?: string;
+  /** 互動模塊，照順序放在大圖和說明中間 */
+  modules?: ProjectModule[];
 }
 
 /** 單場比賽的 rating 變化 */
@@ -84,11 +135,11 @@ export type SolveTuple = [id: string, name: string, contest?: string];
 /** solves.json 的一個平台：每題只算第一次 AC 的那一天（台北時間） */
 export interface PlatformSolves {
   handle: string;
+  /** 上次抓的時候 judge 說解過幾題；沒變就不用重抓 */
+  seen?: number;
   /** "YYYY-MM-DD" → 那天解了哪些題（照時間順序） */
   days: Record<string, SolveTuple[]>;
 }
 
-export interface SolvesData {
-  codeforces: PlatformSolves | null;
-  atcoder: PlatformSolves | null;
-}
+/** 鍵是 lib/activity.ts 的 JUDGES */
+export type SolvesData = Record<string, PlatformSolves | null>;

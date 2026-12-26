@@ -9,77 +9,80 @@
 
 <script>
   import { afterLayout } from '../lib/after-layout';
+  import { onPage } from '../lib/page';
 
-  // 公式比畫面寬時在自己的範圍內左右捲，鍵盤也捲得動
-  afterLayout(() => {
-    const wide = Array.from(document.querySelectorAll<HTMLElement>('[data-prose] .katex-display')).filter((el) => el.scrollWidth > el.clientWidth);
-    for (const el of wide) el.tabIndex = 0;
-  });
-
-  // 表格比畫面寬時在自己的範圍內左右捲（鍵盤也捲得動），不會把整頁撐寬
-  document.querySelectorAll<HTMLTableElement>('[data-prose] table').forEach((table) => {
-    const wrap = document.createElement('div');
-    wrap.className = 'table-wrap';
-    wrap.tabIndex = 0;
-    table.parentNode?.insertBefore(wrap, table);
-    wrap.appendChild(table);
-  });
-
-  // 程式碼區塊：右上角「複製」按鈕
-  document.querySelectorAll<HTMLPreElement>('[data-prose] pre').forEach((pre) => {
-    const wrap = document.createElement('div');
-    wrap.className = 'code-wrap';
-    pre.parentNode?.insertBefore(wrap, pre);
-    wrap.appendChild(pre);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'copy-btn';
-    btn.textContent = '複製';
-    btn.setAttribute('aria-label', '複製程式碼');
-    btn.addEventListener('click', async () => {
-      const code = pre.querySelector('code')?.innerText ?? pre.innerText;
-      try {
-        await navigator.clipboard.writeText(code);
-        btn.textContent = '已複製';
-      } catch {
-        btn.textContent = '無法複製';
-      }
-      btn.classList.add('is-done');
-      setTimeout(() => {
-        btn.textContent = '複製';
-        btn.classList.remove('is-done');
-      }, 1600);
+  onPage(() => {
+    // 公式比畫面寬時在自己的範圍內左右捲，鍵盤也捲得動
+    afterLayout(() => {
+      const wide = Array.from(document.querySelectorAll<HTMLElement>('[data-prose] .katex-display')).filter((el) => el.scrollWidth > el.clientWidth);
+      for (const el of wide) el.tabIndex = 0;
     });
-    wrap.appendChild(btn);
-  });
 
-  // 段落標題：hover 時左邊出現 #，點了會複製這一段的網址
-  document.querySelectorAll<HTMLElement>('[data-prose] h2[id], [data-prose] h3[id]').forEach((h) => {
-    const a = document.createElement('a');
-    a.className = 'h-anchor';
-    a.href = `#${h.id}`;
-    a.textContent = '#';
-    const label = `複製「${h.textContent?.trim() ?? ''}」這一段的連結`;
-    a.setAttribute('aria-label', label);
-    a.addEventListener('click', async (e) => {
-      e.preventDefault();
-      const url = `${location.origin}${location.pathname}#${h.id}`;
-      history.replaceState(null, '', `#${h.id}`);
-      try {
-        await navigator.clipboard.writeText(url);
-        a.textContent = '已複製';
-        a.setAttribute('aria-label', '已複製連結');
-        a.classList.add('is-done');
+    // 表格比畫面寬時在自己的範圍內左右捲（鍵盤也捲得動），不會把整頁撐寬
+    document.querySelectorAll<HTMLTableElement>('[data-prose] table').forEach((table) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'table-wrap';
+      wrap.tabIndex = 0;
+      table.parentNode?.insertBefore(wrap, table);
+      wrap.appendChild(table);
+    });
+
+    // 程式碼區塊：右上角「複製」按鈕
+    document.querySelectorAll<HTMLPreElement>('[data-prose] pre').forEach((pre) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap';
+      pre.parentNode?.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'copy-btn';
+      btn.textContent = '複製';
+      btn.setAttribute('aria-label', '複製程式碼');
+      btn.addEventListener('click', async () => {
+        const code = pre.querySelector('code')?.innerText ?? pre.innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = '已複製';
+        } catch {
+          btn.textContent = '無法複製';
+        }
+        btn.classList.add('is-done');
         setTimeout(() => {
-          a.textContent = '#';
-          a.setAttribute('aria-label', label);
-          a.classList.remove('is-done');
-        }, 1400);
-      } catch {
-        // 無法寫入剪貼簿時至少更新網址列
-      }
+          btn.textContent = '複製';
+          btn.classList.remove('is-done');
+        }, 1600);
+      });
+      wrap.appendChild(btn);
     });
-    h.prepend(a);
+
+    // 段落標題：hover 時左邊出現 #，點了會複製這一段的網址
+    document.querySelectorAll<HTMLElement>('[data-prose] h2[id], [data-prose] h3[id]').forEach((h) => {
+      const a = document.createElement('a');
+      a.className = 'h-anchor';
+      a.href = `#${h.id}`;
+      a.textContent = '#';
+      const label = `複製「${h.textContent?.trim() ?? ''}」這一段的連結`;
+      a.setAttribute('aria-label', label);
+      a.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const url = `${location.origin}${location.pathname}#${h.id}`;
+        history.replaceState(history.state, '', `#${h.id}`);
+        try {
+          await navigator.clipboard.writeText(url);
+          a.textContent = '已複製';
+          a.setAttribute('aria-label', '已複製連結');
+          a.classList.add('is-done');
+          setTimeout(() => {
+            a.textContent = '#';
+            a.setAttribute('aria-label', label);
+            a.classList.remove('is-done');
+          }, 1400);
+        } catch {
+          // 無法寫入剪貼簿時至少更新網址列
+        }
+      });
+      h.prepend(a);
+    });
   });
 </script>
 

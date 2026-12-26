@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
 import FluidCursor from '../components/FluidCursor.astro';
 import SmoothScroll from '../components/SmoothScroll.astro';
 import { profile, ratings } from '../lib/data';
@@ -90,33 +91,19 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
           var m = document.querySelector('meta[name="theme-color"]');
           if (m) m.setAttribute('content', '#ffffff');
         }
-        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          root.classList.add('motion');
-          // 從站內其他頁換過來：整頁一起淡入就好，標題和內容不用再各自進場（見 global.css 的 .page-vt、Hero 的 .from-page）
-          // .page-vt 只在換頁時才有，換主題就不用先整頁重算一次樣式
-          window.addEventListener('pageswap', function (e) {
-            if (e.viewTransition) root.classList.add('page-vt');
-          });
-          window.addEventListener('pagereveal', function (e) {
-            if (!e.viewTransition) return root.classList.remove('page-vt');
-            root.classList.add('page-vt', 'from-page');
-            var end = function () {
-              // 已經在畫面上的就留著。下面的捲動淡入程式可能還沒載入，或那一塊剛好在它的門檻外，不然會消失再出現
-              document.querySelectorAll('[data-reveal]').forEach(function (el) {
-                var box = el.getBoundingClientRect();
-                if (box.top < window.innerHeight && box.bottom > 0) el.classList.add('is-visible');
-              });
-              root.classList.remove('page-vt');
-            };
-            e.viewTransition.finished.then(end, end);
-          });
-          // 保險：3 秒內轉場程式沒有啟動（例如載入失敗），就關掉轉場、直接顯示所有內容
-          setTimeout(function () {
-            if (!window.__revealReady) root.classList.remove('motion');
-          }, 3000);
-        }
+        root.classList.add('js');
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('motion');
+        // 保險：3 秒內程式沒有啟動（例如載入失敗），就關掉轉場、直接顯示所有內容
+        setTimeout(function () {
+          if (!window.__revealReady) root.classList.remove('motion', 'js');
+        }, 3000);
+        // 換頁不用瀏覽器的 View Transitions：它要替整個畫面拍照、整頁樣式重算兩次，第一次還會讓顯示卡臨時編譯，畫面會停住。
+        // ClientRouter 沒看到這個功能就直接換內容，淡入由下面的程式做。換主題的圓形擴散改從 Document.prototype 拿
+        document.startViewTransition = undefined;
       })();
     </script>
+    {/* 站內換頁：不重新載入網頁，只換內容（元件的程式要用 lib/page.ts 的 onPage 包起來） */}
+    <ClientRouter fallback="swap" />
   </head>
   <body>
     <FluidCursor />
@@ -124,14 +111,91 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
     <slot />
 
     <script>
-      // 捲動淡入：元素進入畫面時加上 .is-visible（只播一次，出現後就不再動）
+      import { swapFunctions } from 'astro:transitions/client';
+      import { onPage } from '../lib/page';
+
+      const root = document.documentElement;
+
+      // ---- 換頁 ----
+      // 第一次排一整頁的中文字要 100 毫秒以上，畫面會停一下。所以從最上面開始看的時候，
+      // 看不到的段落先不排（global.css 的 [data-later]），畫面出來以後再一點一點補上
+      const LATER = 'main .section, main .module, main .prose > *, main .shots > li, main .files, main [data-feed] > *, body > footer';
+      let later: HTMLElement[] = [];
+      const showLater = (budget: number) => {
+        const until = performance.now() + budget;
+        while (later.length > 0 && performance.now() < until) {
+          const el = later.shift()!;
+          el.removeAttribute('data-later');
+          void el.offsetHeight; // 現在就排好，才知道花了多少時間
+        }
+        if (later.length > 0) requestAnimationFrame(() => showLater(3));
+      };
+
+      /** 按上一頁、下一頁時，那一頁原本捲到哪裡 */
+      let backTo: number | undefined;
+
+      document.addEventListener('astro:before-swap', (e) => {
+        // 新的一頁沿用現在的主題和狀態。from-page：整頁一起淡入，標題和走勢圖不用再各自進場；
+        // page-in：換的那一刻全部直接是最後的樣子（global.css），畫面出來後就拿掉
+        const next = e.newDocument.documentElement;
+        next.dataset.theme = root.dataset.theme;
+        next.className = root.className;
+        next.classList.add('from-page', 'page-in');
+        e.newDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', root.dataset.theme === 'light' ? '#ffffff' : '#000000');
+        backTo = e.navigationType === 'traverse' ? (history.state as { scrollY?: number } | null)?.scrollY : undefined;
+        // 上一頁、下一頁和連到某一段的要先知道整頁多高，照平常排
+        later = e.navigationType === 'traverse' || e.to.hash ? [] : [...e.newDocument.querySelectorAll<HTMLElement>(LATER)];
+        later.forEach((el) => el.setAttribute('data-later', ''));
+        // 先換內容再換樣式。Astro 預設反過來：樣式一換，馬上要丟掉的舊內容會先整頁重算一次
+        e.swap = () => {
+          const doc = e.newDocument;
+          swapFunctions.deselectScripts(doc);
+          const restoreFocus = swapFunctions.saveFocus();
+          swapFunctions.swapBodyElement(doc.body, document.body);
+          swapFunctions.swapRootAttributes(doc);
+          swapFunctions.swapHeadElements(doc);
+          restoreFocus();
+        };
+      });
+      document.addEventListener('astro:after-swap', () => {
+        // 只淡入內容；導覽列和滑鼠煙霧一直都在
+        if (root.classList.contains('motion')) document.querySelector('main')?.animate({ opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
+        while (later.length > 0 && later[0].getBoundingClientRect().top < window.innerHeight) later.shift()!.removeAttribute('data-later');
+        // ClientRouter 已經捲過一次，但那時清單（/activity/）還沒產生，頁面不夠長。等元件都啟動完再捲一次
+        const y = backTo;
+        if (y !== undefined) queueMicrotask(() => Math.abs(window.scrollY - y) > 1 && window.scrollTo({ top: y, behavior: 'instant' }));
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            root.classList.remove('page-in');
+            showLater(3);
+          }),
+        );
+      });
+      // 作品（/projects/<名稱>/demo/…）和檔案不是網站自己的頁面，照一般的方式打開
+      window.addEventListener(
+        'click',
+        (e) => {
+          const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href]');
+          if (a && a.origin === location.origin && /^\/projects\/[^/]+\/.|\.\w+$/.test(a.pathname)) a.dataset.astroReload = '';
+        },
+        true,
+      );
+
+      // ---- 捲動淡入：元素進入畫面時加上 .is-visible（只播一次，出現後就不再動） ----
       (window as Window & { __revealReady?: boolean }).__revealReady = true;
-      const targets = document.querySelectorAll<HTMLElement>('[data-reveal]');
       const show = (el: Element) => el.classList.add('is-visible');
 
-      if (!document.documentElement.classList.contains('motion') || !('IntersectionObserver' in window)) {
-        targets.forEach(show);
-      } else {
+      onPage((signal) => {
+        const targets = document.querySelectorAll<HTMLElement>('[data-reveal]');
+        if (!root.classList.contains('motion') || !('IntersectionObserver' in window)) return targets.forEach(show);
+        // 換頁過來時已經在畫面上的：直接就是出現的樣子
+        if (root.classList.contains('page-in')) {
+          for (const el of targets) {
+            if (el.closest('[data-later]')) continue;
+            const box = el.getBoundingClientRect();
+            if (box.top < window.innerHeight && box.bottom > 0) show(el);
+          }
+        }
         const io = new IntersectionObserver(
           (entries) => {
             for (const e of entries) {
@@ -145,13 +209,18 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
           { rootMargin: '0px 0px -40px 0px', threshold: 0 },
         );
         targets.forEach((el) => io.observe(el));
+        signal.addEventListener('abort', () => io.disconnect());
 
         // 用 Tab 走到還沒出現的內容時，馬上顯示出來
-        document.addEventListener('focusin', (e) => {
-          const el = (e.target as Element | null)?.closest('[data-reveal]');
-          if (el) show(el);
-        });
-      }
+        document.addEventListener(
+          'focusin',
+          (e) => {
+            const el = (e.target as Element | null)?.closest('[data-reveal]');
+            if (el) show(el);
+          },
+          { signal },
+        );
+      });
     </script>
   </body>
 </html>

@@ -11,30 +11,33 @@ import Icon from './Icon.astro';
 
 <script>
   import { afterLayout } from '../lib/after-layout';
+  import { onPage } from '../lib/page';
 
-  const btn = document.querySelector<HTMLElement>('[data-to-top]');
-  if (btn) {
-    let ticking = false;
-    const update = () => {
-      ticking = false;
-      const doc = document.documentElement;
-      const show = window.scrollY > window.innerHeight * 0.9;
-      // 捲到最底時頁尾已有「回到頂端」，這裡就收起來
-      const atBottom = window.innerHeight + window.scrollY >= doc.scrollHeight - 120;
-      btn.classList.toggle('is-on', show && !atBottom);
-    };
-    window.addEventListener(
-      'scroll',
-      () => {
-        if (!ticking) {
-          ticking = true;
-          requestAnimationFrame(update);
-        }
-      },
-      { passive: true },
-    );
-    afterLayout(update);
-  }
+  onPage((signal) => {
+    const btn = document.querySelector<HTMLElement>('[data-to-top]');
+    if (btn) {
+      let ticking = false;
+      const update = () => {
+        ticking = false;
+        const doc = document.documentElement;
+        const show = window.scrollY > window.innerHeight * 0.9;
+        // 捲到最底時頁尾已有「回到頂端」，這裡就收起來
+        const atBottom = window.innerHeight + window.scrollY >= doc.scrollHeight - 120;
+        btn.classList.toggle('is-on', show && !atBottom);
+      };
+      window.addEventListener(
+        'scroll',
+        () => {
+          if (!ticking) {
+            ticking = true;
+            requestAnimationFrame(update);
+          }
+        },
+        { passive: true, signal },
+      );
+      afterLayout(update);
+    }
+  });
 </script>
 
 <style>

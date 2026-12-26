@@ -6,7 +6,9 @@ import awardsRaw from '../data/awards.yaml?raw';
 import projectsRaw from '../data/projects.yaml?raw';
 import ratingsJson from '../data/ratings.json';
 import solvesJson from '../data/solves.json';
-import type { Award, AwardType, Profile, Project, RatingsData, SolvesData } from './types';
+import { mergeDays } from '../../scripts/solves-util.mjs';
+import { JUDGES } from './activity';
+import type { Award, AwardType, PlatformSolves, Profile, Project, RatingsData, SolvesData } from './types';
 
 // ---- 檢查資料檔 ----
 // 欄位漏寫或格式錯誤時讓建置失敗（網站維持上一版），不要把壞掉的內容放上網。
@@ -27,12 +29,53 @@ const awardSchema = z
   })
   // 沒寫 type 就是漏了；只有以前的格式（有 highlight）例外，見下面的 awards
   .refine((a) => a.type || typeof a.highlight === 'boolean', { path: ['type'], message: '要是 contest（競程）或 project（專案）' });
+const percent = z.number('要是 0 到 100 的數字').min(0, '要在 0 到 100 之間').max(100, '要在 0 到 100 之間');
+const moduleSchema = z.discriminatedUnion(
+  'type',
+  [
+    z.object({
+      type: z.literal('code'),
+      title: optional(text),
+      files: z
+        .array(
+          z
+            .object({
+              name: text,
+              lang: text,
+              code: text,
+              run: optional(text),
+              info: optional(text),
+              cases: z
+                .array(
+                  z.object({
+                    name: text,
+                    badge: text,
+                    tone: z.enum(['good', 'warn', 'bad'], '只能是 good、warn 或 bad'),
+                    info: optional(text),
+                    text: optional(text),
+                    marks: optional(z.array(z.object({ line: z.int('要是第幾行').min(1), text: optional(text) }))),
+                    output: optional(z.record(z.string(), text)),
+                  }),
+                )
+                .min(1, '至少要有一筆'),
+            })
+            .refine((f) => f.cases.every((c) => (c.marks ?? []).every((m) => m.line <= f.code.trimEnd().split('\n').length)), 'marks 的 line 超過程式碼的行數'),
+        )
+        .min(1, '至少要有一個檔案'),
+    }),
+    z.object({ type: z.literal('tour'), title: optional(text), image: text, points: z.array(z.object({ x: percent, y: percent, title: text, text, zoom: optional(z.number().min(1).max(5)) })).min(1, '至少要有一個點') }),
+    z.object({ type: z.literal('compare'), title: optional(text), before: text, after: text, labels: optional(z.tuple([text, text])) }),
+  ],
+  '只能是 code、tour 或 compare',
+);
+
 const projectSchema = z.looseObject({
   name: text,
   slug: z.string('要寫資料夾名稱，例如 my-app').regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, '只能用小寫英文、數字和 -，例如 my-app').max(60, '最多 60 個字'),
   summary: text,
   date: optional(month),
   tags: optional(z.array(text, '要是清單，例如 [React, TypeScript]')),
+  modules: optional(z.array(moduleSchema, '要是清單')),
 });
 
 function check(file: string, raw: string, schema: z.ZodType) {
@@ -80,7 +123,24 @@ export const projects = byDate(check('src/data/projects.yaml', projectsRaw, proj
 
 export const ratings = ratingsJson as RatingsData;
 
-export const solves = solvesJson as unknown as SolvesData;
+/** 自己匯出的紀錄（要登入才看得到的 judge，例如 CSES）：src/data/imports/<judge>.json */
+const importSchema = z.object({
+  handle: z.string().optional(),
+  days: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期要是 YYYY-MM-DD'), z.array(z.array(z.string()).min(2, '要有題號和題名').max(3))),
+});
+const imported = import.meta.glob('../data/imports/*.json', { eager: true, import: 'default' });
+
+/** solves.json 是自動抓的，再加上自己匯出的；兩邊都有的題目留比較早的那一天 */
+export const solves: SolvesData = { ...(solvesJson as unknown as SolvesData) };
+for (const [file, json] of Object.entries(imported)) {
+  const key = /([^/]+)\.json$/.exec(file)![1];
+  const where = `src/data/imports/${key}.json`;
+  if (!(key in JUDGES)) throw new Error(`${where}：檔名要是 ${Object.keys(JUDGES).join('、')} 其中一個`);
+  const result = importSchema.safeParse(json);
+  if (!result.success) throw new Error(`${where} 的內容有問題：${result.error.issues[0].path.join(' › ')} ${result.error.issues[0].message}`);
+  const { handle = '', days } = result.data as PlatformSolves;
+  solves[key] = { handle: solves[key]?.handle ?? handle, days: mergeDays(solves[key]?.days ?? {}, days) as PlatformSolves['days'] };
+}
 
 /** "2025-12" → "2025 年 12 月"；"2025" → "2025 年" */
 export function formatYearMonth(date: string): string {

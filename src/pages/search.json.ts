@@ -1,6 +1,6 @@
 // 快速搜尋（QuickSearch.astro）用的資料；第一次打開搜尋時才下載
 import type { APIRoute } from 'astro';
-import { showDay } from '../lib/activity';
+import { JUDGES, showDay, type SolvePlatform } from '../lib/activity';
 import { PLATFORM_NAME, contests, formatDelta } from '../lib/contests';
 import { awards, awardTypeLabel, formatDate, formatYearMonth, profile, projects } from '../lib/data';
 import { getPosts, plainText, postUrl } from '../lib/blog';
@@ -21,7 +21,6 @@ export interface SearchItem {
 const MAX_BODY = 6000;
 
 export const GET: APIRoute = async () => {
-  const { codeforces, atcoder } = profile.handles;
   const items: SearchItem[] = [
     ...(await getPosts()).map((p) => ({
       group: 'Blogs' as const,
@@ -57,8 +56,10 @@ export const GET: APIRoute = async () => {
     ...(
       [
         ['GitHub', profile.links.github],
-        ['Codeforces', codeforces && `https://codeforces.com/profile/${codeforces}`],
-        ['AtCoder', atcoder && `https://atcoder.jp/users/${atcoder}`],
+        ...Object.entries(profile.handles).map(([key, handle]) => {
+          const judge: { name: string; user?: (handle: string) => string } | undefined = JUDGES[key as SolvePlatform];
+          return [judge?.name ?? key, handle && judge?.user?.(handle)] as const;
+        }),
         ['RSS', '/rss.xml'],
       ] as const
     ).flatMap(([title, url]) => (url ? [{ group: 'Links' as const, title, url }] : [])),

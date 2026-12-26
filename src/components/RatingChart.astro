@@ -448,6 +448,8 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
 </style>
 
 <script>
+  import { cameFromPage, onPage } from '../lib/page';
+
   interface Pt {
     url: string;
     x: number;
@@ -464,7 +466,7 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   }
 
-  function setup(root: HTMLElement) {
+  function setup(root: HTMLElement, signal: AbortSignal) {
     if (root.dataset.ready) return;
     root.dataset.ready = '1';
 
@@ -619,9 +621,13 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     });
 
     // 點擊圖表以外的地方時收起（觸控裝置）
-    document.addEventListener('pointerdown', (e) => {
-      if (!root.contains(e.target as Node)) hide();
-    });
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!root.contains(e.target as Node)) hide();
+      },
+      { signal },
+    );
   }
 
   // 捲到圖表時才把折線畫出來；不支援或設定減少動態效果時直接顯示
@@ -635,7 +641,7 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     const io = new IntersectionObserver(
       (entries) => {
         // 從站內其他頁換過來、圖表已經在畫面上：整頁正在淡入，直接顯示，不用再畫一次
-        const skip = first && document.documentElement.classList.contains('from-page');
+        const skip = first && cameFromPage();
         first = false;
         if (entries.some((e) => e.isIntersecting)) {
           if (skip) {
@@ -653,8 +659,10 @@ const label = `${PLATFORM_NAME[platform]} rating 走勢，共 ${contests.length}
     io.observe(plot);
   }
 
-  document.querySelectorAll<HTMLElement>('[data-chart]').forEach((el) => {
-    setupDraw(el);
-    setup(el);
+  onPage((signal) => {
+    document.querySelectorAll<HTMLElement>('[data-chart]').forEach((el) => {
+      setupDraw(el);
+      setup(el, signal);
+    });
   });
 </script>

@@ -23,9 +23,9 @@
 </button>
 
 <script>
+  import { onPage } from '../lib/page';
+
   const root = document.documentElement;
-  const btn = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
 
   type Theme = 'light' | 'dark';
   const systemQuery = window.matchMedia('(prefers-color-scheme: light)');
@@ -42,8 +42,8 @@
 
   const syncUi = () => {
     const t = current();
-    btn?.setAttribute('aria-label', t === 'light' ? '切換為深色主題' : '切換為淺色主題');
-    meta?.setAttribute('content', t === 'light' ? '#ffffff' : '#000000');
+    document.querySelector('[data-theme-toggle]')?.setAttribute('aria-label', t === 'light' ? '切換為深色主題' : '切換為淺色主題');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'light' ? '#ffffff' : '#000000');
   };
 
   const apply = (t: Theme) => {
@@ -57,8 +57,6 @@
     }
     syncUi();
   };
-
-  syncUi();
 
   // 沒有手動選過時，系統切換深淺色就跟著換
   systemQuery.addEventListener('change', () => {
@@ -74,13 +72,12 @@
     syncUi();
   });
 
-  btn?.addEventListener('click', () => {
+  const toggle = (btn: HTMLElement) => {
     const next = current() === 'light' ? 'dark' : 'light';
-    const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> };
-    };
+    // 從 prototype 拿：document 上的被 Layout 遮掉了（換頁不用 View Transitions）
+    const start = (Document.prototype as { startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> } }).startViewTransition;
 
-    if (!root.classList.contains('motion') || typeof doc.startViewTransition !== 'function') {
+    if (!root.classList.contains('motion') || typeof start !== 'function') {
       apply(next);
       return;
     }
@@ -90,12 +87,12 @@
     const y = r.top + r.height / 2;
     const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
 
-    const vt = doc.startViewTransition(() => {
+    const vt = start.call(document, () => {
       // 和主題一起換，整頁的樣式只要重算一次
       root.classList.add('theme-vt');
       apply(next);
     });
-    (vt as unknown as { finished: Promise<void> }).finished
+    vt.finished
       .finally(() => root.classList.remove('theme-vt'))
       .catch(() => {});
     vt.ready
@@ -110,6 +107,12 @@
         );
       })
       .catch(() => {});
+  };
+
+  onPage(() => {
+    syncUi();
+    const btn = document.querySelector<HTMLElement>('[data-theme-toggle]');
+    btn?.addEventListener('click', () => toggle(btn));
   });
 </script>
 

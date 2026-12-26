@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { SOLVES_PATH, countSolves, formatSolves, groupByDay, run, runSolves, toDay, transformCodeforcesSolves } from '../scripts/fetch-ratings.mjs';
+import { fetchLeetCodeSolves, fetchTiojSolves } from '../scripts/judges.mjs';
 
 const seconds = (iso) => Date.parse(iso) / 1000;
 const ok = (body) => ({ ok: true, json: async () => body });
@@ -202,4 +203,98 @@ test('rating 全部抓不到時回報失敗，檔案不動', async () => {
   site.down = true;
   assert.equal((await ratings()).status, 'all-failed');
   assert.equal(await readRatings(), before);
+});
+
+/* ---- TIOJ 系列（網頁）和 LeetCode ---- */
+
+const page = (html) => ({ ok: true, text: async () => html });
+const row = (id, pid, time, { user = 'turtle', verdict = 'AC', contest = '' } = {}) => `<tr>
+  <td><a href="${contest}/submissions/${id}">${id}</a></td><td><a href="${contest}/problems/${pid}">${pid}</a></td><td><a href="/users/${user}">${user}</a></td>
+  <td id="verdict-${id}" class="text-${verdict === 'AC' ? 'success' : 'warning'}">${verdict}</td><td>1.66 KB</td><td>${time}</td></tr>`;
+const table = (rows) => page(`<table><thead><tr><th>x</th></tr></thead><tbody>${rows.join('')}</tbody></table>`);
+
+/** 假的 TIOJ：general 是一般提交（新的在上面），contests 是比賽清單，inContest 是比賽裡的提交 */
+const tiojSite = () => ({
+  count: 3,
+  ids: ['1001', '1002', '7'],
+  names: { 1001: 'Hello &amp; World', 1002: 'A+B' },
+  contestNames: { 7: '小丑 魚' },
+  general: [row(5, 1002, '2026-02-03 00:10:00'), row(4, 1001, '2026-02-02 10:00:00'), row(3, 1002, '2026-02-01 23:59:59'), row(2, 9, '2026-01-01 00:00:00', { user: 'someone' })],
+  contests: [
+    ['8', '2026-01-10 14:00', '14d0:00'],
+    ['1', '2020-01-01 14:00', '5:00'],
+  ],
+  inContest: { 8: [row(1, 7, '2026-01-12 08:00:00', { contest: '/contests/8' }), row(0, 1001, '2026-01-11 08:00:00', { contest: '/contests/8' })] },
+  requests: [],
+  down: false,
+});
+const tiojFetch = (site) => async (url) => {
+  if (site.down) return { ok: false, status: 503 };
+  const { pathname, searchParams } = new URL(url);
+  site.requests.push(pathname);
+  const at = Number(searchParams.get('page') ?? 1);
+  if (pathname === '/users/turtle')
+    return page(`<td>Tried and accepted (+contests):</td>\n<td class="col">${site.count}</td> Signed up at: 2025-06-01 ${site.ids.map((id) => `<a class="text-success" href="/problems/${id}/submissions?filter_user_id=1">${id}</a>`).join('')}`);
+  if (pathname === '/submissions') return table(site.general.slice((at - 1) * 2, at * 2));
+  if (pathname === '/contests') return table(at > 1 ? [] : site.contests.map(([id, start, length]) => `<tr><td>名稱</td><td><a href="/contests/${id}">View</a></td><td>Ended</td><td>${start}</td><td>${length}</td></tr>`));
+  const [, contest] = /^\/contests\/(\d+)\/submissions$/.exec(pathname) ?? [];
+  if (contest) return table(at > 1 ? [] : (site.inContest[contest] ?? []));
+  const [, id] = /\/problems\/(\d+)$/.exec(pathname) ?? [];
+  const name = pathname.startsWith('/contests/') ? site.contestNames[id] : site.names[id];
+  return name ? page(`<title>${id} - ${name} | TIOJ</title>`) : { ok: false, status: 404 };
+};
+const quiet = { pageGapMs: 0, retryDelayMs: 0, retries: 0, warn() {} };
+
+test('TIOJ：一般提交和比賽裡的都算，留最早的那一天', async () => {
+  const site = tiojSite();
+  const { days, seen } = await fetchTiojSolves('https://tioj.test', 'Turtle'.toLowerCase(), null, { ...quiet, fetchImpl: tiojFetch(site) });
+  assert.equal(seen, 3);
+  // 只在比賽裡看得到的題目記下比賽編號；別人的提交不算
+  assert.deepEqual(days, { '2026-01-11': [['1001', 'Hello & World']], '2026-01-12': [['7', '小丑 魚', '8']], '2026-02-01': [['1002', 'A+B']] });
+  assert.ok(!site.requests.includes('/contests/1/submissions'), '註冊以前就結束的比賽不用看');
+});
+
+test('TIOJ：題數沒變就只看個人頁；有新題目時舊的紀錄留著', async () => {
+  const site = tiojSite();
+  const fetchImpl = tiojFetch(site);
+  const before = await fetchTiojSolves('https://tioj.test', 'turtle', null, { ...quiet, fetchImpl });
+  site.requests.length = 0;
+  assert.deepEqual(await fetchTiojSolves('https://tioj.test', 'turtle', before, { ...quiet, fetchImpl }), before);
+  assert.deepEqual(site.requests, ['/users/turtle']);
+
+  site.count = 4;
+  site.ids.push('1003');
+  site.names[1003] = '新題目';
+  site.general.unshift(row(6, 1003, '2026-03-01 12:00:00'));
+  const after = await fetchTiojSolves('https://tioj.test', 'turtle', before, { ...quiet, fetchImpl });
+  assert.deepEqual(after, { seen: 4, days: { ...before.days, '2026-03-01': [['1003', '新題目']] } });
+  assert.ok(!site.requests.some((p) => p.startsWith('/contests')), '一般提交就找得到，不用翻比賽');
+});
+
+test('TIOJ：連不上、沒有這個帳號時是錯誤，不會變成零題', async () => {
+  const site = tiojSite();
+  site.down = true;
+  await assert.rejects(fetchTiojSolves('https://tioj.test', 'turtle', null, { ...quiet, fetchImpl: tiojFetch(site) }), /503/);
+  await assert.rejects(fetchTiojSolves('https://tioj.test', 'nobody', null, { ...quiet, fetchImpl: async () => page('<title>Users</title>') }), /找不到這個帳號/);
+});
+
+test('LeetCode：只給最近幾題，所以加進原本的紀錄，日期留比較早的', async () => {
+  const recent = [
+    { title: 'Two Sum', titleSlug: 'two-sum', timestamp: String(seconds('2026-02-05T00:00:00Z')) },
+    { title: 'New', titleSlug: 'new', timestamp: String(seconds('2026-02-06T00:00:00Z')) },
+  ];
+  const fetchImpl = async () => ok({ data: { recentAcSubmissionList: recent, matchedUser: { submitStatsGlobal: { acSubmissionNum: [{ difficulty: 'All', count: 9 }] } } } });
+  const before = { days: { '2026-01-01': [['two-sum', 'Two Sum'], ['old', 'Old']] } };
+  assert.deepEqual(await fetchLeetCodeSolves('x', before, { ...quiet, fetchImpl }), { seen: 9, days: { ...before.days, '2026-02-06': [['new', 'New']] } });
+  await assert.rejects(fetchLeetCodeSolves('x', null, { ...quiet, fetchImpl: async () => ok({ data: { matchedUser: null } }) }), /找不到這個帳號/);
+});
+
+test('多個 judge：檔案裡的順序固定，一個失敗不影響其他的', async () => {
+  const { profilePath, solves, readSolves, site } = await setup();
+  await writeFile(profilePath, 'handles:\n  codeforces: x\n  atcoder: y\n  tioj: turtle\n  leetcode: z\n');
+  await solves(); // 假網站沒有準備 TIOJ 和 LeetCode 的回應，兩個都會失敗
+  const data = JSON.parse(await readSolves());
+  assert.deepEqual(Object.keys(data), ['codeforces', 'atcoder', 'tioj', 'leetcode']);
+  assert.equal(data.tioj, null);
+  assert.ok(countSolves(data.codeforces.days) > 0 && site.nameRequests === 1);
 });
