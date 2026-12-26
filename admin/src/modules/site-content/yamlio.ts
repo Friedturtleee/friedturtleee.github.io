@@ -26,7 +26,15 @@ export const sortByDate = <T extends Record<string, unknown>>(items: T[], key: s
   return [...items].sort((a, b) => (of(a) === of(b) ? 0 : of(a) < of(b) ? 1 : -1));
 };
 
-/** 換掉整個清單，保留檔案開頭的註解 */
+/** 比較內容用：不管欄位順序和文字結尾的空白。模塊的 output 照順序並排顯示，順序也算內容 */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (k, x) => {
+    if (typeof x === 'string') return x.replace(/\r\n/g, '\n').trimEnd();
+    if (typeof x === 'object' && x !== null && !Array.isArray(x)) return k === 'output' ? Object.entries(x) : Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)));
+    return x;
+  });
+
+/** 換掉整個清單。保留檔案開頭的註解；內容沒有變的項目照原本的寫法（引號、欄位順序、裡面的註解），不重新排版 */
 export const writeList = (text: string, items: Record<string, unknown>[], path: string): string => {
   const doc = parse(text, path);
   // 開頭的註解可能掛在文件、清單或第一個項目上（看有沒有空行），三個地方都收集
@@ -34,11 +42,31 @@ export const writeList = (text: string, items: Record<string, unknown>[], path: 
   const top = [doc.commentBefore, contents?.commentBefore, isSeq(doc.contents) ? contents?.items?.[0]?.commentBefore : null]
     .filter(Boolean)
     .join('\n');
+  // 有用到參照（*a）的檔案不能單獨搬動其中一筆，全部重寫
+  let linked = false;
+  visit(doc, { Alias: () => ((linked = true), visit.BREAK) });
+  const before: unknown[] = isSeq(doc.contents) && !linked ? doc.contents.items : [];
+  const kept = new Map<string, number[]>();
+  before.forEach((n, i) => {
+    const key = canonical((n as Node).toJS(doc));
+    kept.set(key, [...(kept.get(key) ?? []), i]);
+  });
+  const from = items.map((it) => kept.get(canonical(it))?.shift());
+  if (before.length > 0 && from.length === before.length && from.every((n, i) => n === i)) return text;
+  const same = new Set<unknown>();
   doc.contents = doc.createNode(items) as typeof doc.contents;
   if (isSeq(doc.contents)) {
+    const list: unknown[] = doc.contents.items;
+    from.forEach((n, i) => {
+      if (n === undefined) return;
+      const node = before[n] as Node;
+      if (n === 0) node.commentBefore = null; // 已經收在最上面了
+      list[i] = node;
+      same.add(node);
+    });
     // 純文字陣列（例如 tags）用 [a, b] 的寫法，比較好讀
-    for (const item of doc.contents.items) {
-      if (item && typeof item === 'object' && 'items' in item) {
+    for (const item of list) {
+      if (item && typeof item === 'object' && 'items' in item && !same.has(item)) {
         for (const pair of (item as { items: { value: unknown }[] }).items) {
           const v = pair.value;
           if (isSeq(v) && v.items.every((x) => isScalar(x))) v.flow = true;

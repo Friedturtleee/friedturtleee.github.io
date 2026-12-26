@@ -8,6 +8,12 @@ const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 /** 顯示用的網站名稱：網域 */
 export const siteName = (site) => site.url.replace(/^https?:\/\//, '');
 
+// 滑鼠或手指現在是不是按著
+let held = false;
+window.addEventListener('pointerdown', () => (held = true), true);
+for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, () => (held = false), true);
+export const pointerHeld = () => held;
+
 // ---------------- 部署狀態 ----------------
 // 每個網站一份狀態，畫面上的 .deploy 和側欄的圓點都跟著它更新。
 // 平常載入一次；部署中，或剛存檔在等這次的部署時，每幾秒更新一次（換到別的頁面也會繼續，好了會通知）
@@ -107,9 +113,9 @@ export function failed(app, err, form) {
 
 /**
  * 歷史版本：列出改過這個檔案的 commit，選一個就把舊內容載入編輯畫面（還要按儲存才會生效）。
- * historyPath：API 路徑；onLoad(data, commit)：把舊內容放進畫面
+ * historyPath：API 路徑；onLoad(data)：把舊內容放進畫面，可以回傳要接在提示後面的話；busy()：正在儲存時不能載入
  */
-export function metaRow(app, site, { source, historyPath, onLoad, extra = [] }) {
+export function metaRow(app, site, { source, historyPath, onLoad, busy = () => false, extra = [] }) {
   const panel = h('div', { class: 'history', id: 'history-panel', hidden: true });
   const btn = h('button', { class: 'quiet-btn', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'history-panel' }, icon('history'), '歷史版本');
   btn.addEventListener('click', async () => {
@@ -157,11 +163,12 @@ export function metaRow(app, site, { source, historyPath, onLoad, extra = [] }) 
       if (!row.isConnected) return;
       button.disabled = false;
       if (!go) return button.focus({ preventScroll: true });
+      if (busy()) return app.toast('正在儲存，請等一下再載入舊版本。', 'info');
       panel.hidden = true;
       btn.setAttribute('aria-expanded', 'false');
       btn.focus({ preventScroll: true });
-      onLoad(data);
-      app.toast(`已載入 ${shortTime(commit.date)} 的內容，確認後按「儲存」才會生效。`, 'info');
+      const extra = onLoad(data);
+      app.toast(`已載入 ${shortTime(commit.date)} 的內容${extra ? `，${extra}` : ''}。確認後按「儲存」才會生效。`, 'info');
     } catch (err) {
       button.disabled = false;
       failed(app, err);
@@ -197,7 +204,7 @@ export function filterBox(label, onFilter) {
  * 打開頁面時有上次沒存完的內容：先選要不要接回來，選之前編輯區是鎖住的，
  * 免得一打字就把舊的草稿蓋掉。draft：drafts.js 的 load() 結果；stale：檔案之後有被改過；lock：要鎖住的元素
  */
-export function draftNotice(app, draft, stale, { lock, onRestore, onDrop }) {
+export function draftNotice(app, draft, stale, { lock, blocked, onRestore, onDrop }) {
   const hold = (on) => {
     for (const x of lock) x.inert = on;
   };
@@ -205,6 +212,8 @@ export function draftNotice(app, draft, stale, { lock, onRestore, onDrop }) {
     // 剛建立的文章：等待儲存時打的字還在畫面上，不能不問就換掉
     if (replaces && app.dirty && !(await app.confirm('畫面上有剛才打的、還沒儲存的內容，接著改舊的會蓋掉它們。確定要換？', '換成舊的'))) return;
     if (!el.isConnected) return;
+    const why = replaces && blocked?.();
+    if (why) return app.toast(why, 'error', { label: '重新整理', onclick: () => location.reload() });
     hold(false);
     el.remove();
     fn();
@@ -325,6 +334,13 @@ export function saveBar(app, site, { label = '儲存', ready = false, draft, sna
   window.addEventListener('pagehide', keep);
 
   return {
+    get saving() {
+      return phase === 'saving';
+    },
+    /** 只更新草稿（檔案傳好了），不算又改了東西 */
+    keepDraft() {
+      if (draft && snapshot && app.dirty && bar.isConnected) draft.save(snapshot);
+    },
     get message() {
       return msg.value.trim();
     },

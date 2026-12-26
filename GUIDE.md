@@ -48,7 +48,6 @@ public/              靜態檔案（favicon…）
   projects/<專案>/   每個專案的縮圖、成果圖片和影片、給人下載的檔案
 scripts/
   fetch-ratings.mjs  抓取 Codeforces / AtCoder 的 rating 與各個 judge 的解題紀錄
-  export/cses.js     匯出 CSES 的解題紀錄（在自己的瀏覽器執行）
 integrations/        建置時的處理：字型裁字、專案縮圖、圖片尺寸、數學公式、分享預覽圖
 .github/workflows/
   deploy.yml         推送到 master 時自動部署
@@ -77,7 +76,9 @@ Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `np
 
 ## 修改內容
 
-所有內容都在 `src/data/`，改完存檔即可，不用動程式碼。
+最簡單的方法是用後台 <https://admin.friedturtleee.me>，所有內容都可以在那裡改，不用碰檔案。後台的說明見 [`admin/README.md`](admin/README.md)。
+
+也可以直接改檔案：內容都在 `src/data/`，改完存檔、上傳就好，不用動程式碼。
 
 - **個人資料**：`profile.yaml`。改 `handles` 會影響自動抓取的帳號（留空就不抓）；`atcoderHeuristic: true` 會一併抓 AtCoder Heuristic rating。
 - **新增獎項**：在 `awards.yaml` 照現有格式加一筆。`level` 可填 `international`、`national`、`regional`、`school`；`type` 填 `contest`（競程，藍色）或 `project`（專案，紅色；黑客松、專題競賽這類）。網站會依日期自動排序。
@@ -86,47 +87,54 @@ Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `np
 
 ### 加入 CSES 的解題紀錄
 
-CSES 要登入才看得到解了哪些題，所以不能自動抓，要自己匯出：
+CSES 要登入才看得到解了哪些題，所以不能自動抓，要自己匯出。全部在後台的 [Activity](https://admin.friedturtleee.me/#/m/site-content/personal/solves) 頁做：
 
-1. 用平常的瀏覽器登入 [cses.fi](https://cses.fi)，按 `F12` 打開主控台（Console）。
-2. 把 [`scripts/export/cses.js`](scripts/export/cses.js) 整份貼上，按 Enter。一題大約一秒，跑完會下載 `cses.json`。
-3. 建立 `src/data/imports/` 資料夾（已經有就不用），把檔案放進去，再上傳。網站上會多一個 CSES 按鈕。
+1. 按「複製腳本」。
+2. 用同一個瀏覽器登入 [cses.fi](https://cses.fi)，按 `F12` 打開 Console，貼上，按 Enter。Chrome 第一次會擋貼上，照它的提示輸入 `allow pasting` 再貼一次。一題大約一秒，跑完會自動複製結果（也會下載一份 `cses.json`）。
+3. 回到後台按「貼上結果」（或直接按 `Ctrl+V`、把 `cses.json` 拖進來），看過預覽再按「匯入」。
 
-第一次匯出後，找一題你記得日期的對一下。如果差一天，把腳本裡的 `TIME_ZONE` 改掉再跑一次。之後解了新題目，重新匯出蓋掉舊檔就好。
+第一次匯入前，找一題記得日期的對一下。差一天的話，換掉「網站上的時間是」就好，不用重跑。之後解了新題目，再做一次同樣的步驟：腳本只會查新的題目。
 
 ### 放專案
 
 一個專案＝`projects.yaml` 的一筆文字＋`public/projects/` 底下的一個資料夾。**檔案丟進資料夾就會出現在網站上**，不用登記，也不需要資料庫。
 
-1. 取一個資料夾名稱，只能用小寫英文、數字和 `-`，例如 `my-app`。它也是網址：`/projects/my-app/`。
-2. 建立 `public/projects/my-app/`，把檔案放進去：
+在後台的 [Projects](https://admin.friedturtleee.me/#/m/site-content/personal/projects) 就能做完：
 
-   | 放什麼 | 網站上會變成 |
-   |---|---|
-   | `cover.png`（或 `.jpg`、`.webp`、`.gif`） | 首頁的縮圖。沒有就用第一張圖 |
-   | 其他圖片 | 成果展示，照檔名排序。檔名有中文就會變成圖片下面的說明，例如 `01-主畫面.png` → 「主畫面」 |
-   | `.mp4`、`.webm` | 可以播放的影片。第一支放在專案頁最上面，縮圖當封面。有兩支以上時檔名加編號（`01-操作示範.mp4`），沒有編號的中文檔名會照筆畫排 |
-   | `demo/index.html` | 可以直接玩的網頁作品，多一個 Demo 按鈕。整個 `demo` 資料夾原樣放上網 |
-   | `.zip`、`.pdf`、`.exe`… | 給人下載，會顯示檔名和大小 |
+- **新的專案**：按「新增專案」，填名稱、資料夾名稱（也是網址 `/projects/名稱/`）和一句話介紹，把圖片、影片、要給人下載的檔案拖進「檔案」，按「儲存」。
+- **AI 整理好的 zip**：按「匯入 zip」，看過內容再按「儲存」。怎麼讓 AI 整理，見下面。
+- **檔案**：點檔名可以改名；右邊的圖示是當成縮圖、放進說明、刪除。說明和互動模塊用到的檔名會跟著改。
+- **網頁作品**：按「放網頁作品」，選建置好的資料夾（裡面有 `index.html`）。
+- **互動模塊**：在表單裡加程式碼、導覽圖或前後對照。導覽圖直接在圖上點位置。
 
-3. 在 `projects.yaml` 加一筆（或用後台的 Projects），`slug` 填資料夾名稱：
+文字和檔案會一起變成一次修改，沒按「儲存」之前網站不會變。照片和影片裡的拍攝地點會先拿掉。後台一個檔案最大 50 MB。
 
-   ```yaml
-   - name: 專案名稱
-     slug: my-app
-     date: 2026-12
-     summary: 一句話說明在做什麼（首頁只顯示這句）
-     description: |
-       專案頁的說明，可以用 Markdown。
-       資料夾裡的圖直接寫檔名：![主畫面](01-主畫面.png)
-     tags: [Python, Discord API]
-     github: https://github.com/…
-     link: https://…
-   ```
+檔案放進去之後會變成什麼：
 
-4. 雙擊 `upload-to-github.cmd` 上傳。
+| 放什麼 | 網站上會變成 |
+|---|---|
+| `cover.png`（或 `.jpg`、`.webp`、`.gif`） | 首頁的縮圖。沒有就用第一張圖 |
+| 其他圖片 | 成果展示，照檔名排序。檔名有中文就會變成圖片下面的說明，例如 `01-主畫面.png` → 「主畫面」 |
+| `.mp4`、`.webm` | 可以播放的影片。第一支放在專案頁最上面，縮圖當封面。有兩支以上時檔名加編號（`01-操作示範.mp4`），沒有編號的中文檔名會照筆畫排 |
+| `demo/index.html` | 可以直接玩的網頁作品，多一個 Demo 按鈕。整個 `demo` 資料夾原樣放上網 |
+| `.zip`、`.pdf`、`.exe`… | 給人下載，會顯示檔名和大小 |
 
-**互動模塊**（選用）：在 `projects.yaml` 的那一筆加 `modules`，會放在大圖和說明中間。三種可以混著用，照順序排：
+**不用後台，直接改檔案也可以**：建立 `public/projects/my-app/`，把檔案放進去；在 `projects.yaml` 加一筆，`slug` 填資料夾名稱；再雙擊 `upload-to-github.cmd` 上傳。
+
+```yaml
+- name: 專案名稱
+  slug: my-app
+  date: 2026-12
+  summary: 一句話說明在做什麼（首頁只顯示這句）
+  description: |
+    專案頁的說明，可以用 Markdown。
+    資料夾裡的圖直接寫檔名：![主畫面](01-主畫面.png)
+  tags: [Python, Discord API]
+  github: https://github.com/…
+  link: https://…
+```
+
+**互動模塊**（選用）：用後台編輯，或在 `projects.yaml` 的那一筆加 `modules`，會放在大圖和說明中間。三種可以混著用，照順序排：
 
 ```yaml
   modules:
@@ -159,9 +167,9 @@ CSES 要登入才看得到解了哪些題，所以不能自動抓，要自己匯
       labels: [舊版, 新版]
 ```
 
-**讓 AI 幫忙整理**：在你的其他專案裡打開 AI（例如 Claude Code），把 [`PROJECT-PACK.md`](PROJECT-PACK.md) 整份貼給它，它會整理出一份 `project-pack-<slug>.zip`。再把 zip 交給維護這個網站的 Claude，說「把這個專案放上網站」就可以。一個專案一份 zip，好幾份可以一次交。
+**讓 AI 幫忙整理**：在後台的 Projects 按「複製提示詞」（就是 [`PROJECT-PACK.md`](PROJECT-PACK.md)），貼給你其他專案的 AI（例如 Claude Code），它會整理出一份 `project-pack-<slug>.zip`。再到後台按「匯入 zip」。一個專案一份 zip。
 
-不要的專案，把 `projects.yaml` 的那一筆和 `public/projects/` 裡同名的資料夾一起刪掉。
+不要的專案，在後台刪除就好，資料夾會一起刪掉。刪錯了，用標題下面的「歷史版本」載入之前的版本再儲存，文字和檔案都會回來。自己改檔案的話，`projects.yaml` 的那一筆和 `public/projects/` 裡同名的資料夾都要刪。
 
 要注意的：
 
@@ -169,11 +177,11 @@ CSES 要登入才看得到解了哪些題，所以不能自動抓，要自己匯
 - 想讓人下載整個資料夾，先壓縮成一個 zip。
 - 網頁作品一定要放在 `demo/` 裡面。`index.html` 直接放在專案資料夾最上層會取代專案頁，所以建置會停下來，上傳腳本也會先擋。作品裡的檔案要用相對路徑（`./main.js`，不是 `/main.js`）。
 - 上傳時如果出現 `Not uploaded, because a .gitignore skips it`，代表那個檔案不會上線。通常是作品裡自帶的 `.gitignore`，刪掉再上傳一次就好。
-- 改 `slug` 時資料夾也要一起改名，而且舊的網址會失效。
+- 改 `slug` 之後舊的網址會失效。用後台改時資料夾會一起搬；自己改檔案的話，資料夾也要一起改名。
 - 線上分大小寫：說明裡寫的檔名和資料夾裡的盡量完全一樣。
-- **單一檔案不能超過 100 MB**（GitHub 的限制），上傳腳本會先擋下來。更大的檔案放 [GitHub Releases](https://docs.github.com/repositories/releasing-projects-on-github) 或雲端硬碟，再把網址填在 `link`。整個網站加起來建議不超過 1 GB。
+- **單一檔案不能超過 100 MB**（GitHub 的限制；後台是 50 MB），上傳腳本會先擋下來。更大的檔案放 [GitHub Releases](https://docs.github.com/repositories/releasing-projects-on-github) 或雲端硬碟，再把網址填在 `link`。整個網站加起來建議不超過 1 GB。
 - repo 是公開的：放進去的檔案任何人都看得到，刪掉之後在 git 紀錄裡還是找得到。不要放密碼、金鑰或別人的個資。
-- 不在自己電腦上時，也可以在 GitHub 網頁打開 `public/projects`，用 **Add file → Upload files** 拖進去（一個檔案最大 25 MB）。
+- 後台不收 SVG（可以夾帶程式），先存成 PNG；網頁作品裡的不受影響。
 - `date` 寫 `YYYY-MM` 或年份：由新到舊排序，日期相同的照檔案裡的先後順序，沒寫日期的排在最後。
 
 ### 寫部落格文章

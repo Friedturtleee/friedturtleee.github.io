@@ -14,6 +14,7 @@ export function startMock({ token, repo, branch, seed, runDelay = 2000, tokenExp
   const files = new Map(); // path -> Buffer
   for (const [p, text] of Object.entries(seed)) files.set(p, Buffer.from(text, 'utf8'));
   let jwks = { keys: [] };
+  let failBlob = 0;
   let failNext = 0; // 下一次寫入回這個狀態碼（模擬 GitHub 同時有別的寫入）
   const codes = new Map(); // 假 Google：code -> { challenge, redirectUri, idToken }
   const commits = [];
@@ -24,6 +25,16 @@ export function startMock({ token, repo, branch, seed, runDelay = 2000, tokenExp
     history.push({ sha, message, date, paths, tree: new Map(files) });
     return sha;
   };
+  // git 資料：傳上來還沒用到的 blob、組好的 tree、還沒接到分支上的 commit
+  const blobs = new Map(); // sha -> Buffer
+  const trees = new Map(); // sha -> Map(path -> Buffer)
+  const pending = new Map(); // commit sha -> { tree, parents, message }
+  const treeSha = (map, key) => {
+    const sha = crypto.createHash('sha1').update(`tree ${key}`).digest('hex');
+    trees.set(sha, map);
+    return sha;
+  };
+  let onCommit = null; // 做 commit 之前跑一次（模擬剛好有別的 commit）
   record('initial import', [...files.keys()], undefined, new Date(Date.now() - 86400000).toISOString());
 
   const send = (res, status, data) => {
@@ -104,8 +115,70 @@ export function startMock({ token, repo, branch, seed, runDelay = 2000, tokenExp
       if ((url.searchParams.get('sha') ?? branch) !== branch) return send(res, 404, { message: 'Not Found' });
       const only = url.searchParams.get('path');
       const n = Number(url.searchParams.get('per_page') ?? 30);
-      const list = history.filter((c) => !only || c.paths.includes(only)).reverse().slice(0, n);
+      const list = history.filter((c) => !only || c.paths.some((p) => p === only || p.startsWith(`${only}/`))).reverse().slice(0, n);
       return send(res, 200, list.map((c) => ({ sha: c.sha, html_url: `https://github.com/${repo}/commit/${c.sha}`, commit: { message: c.message, committer: { date: c.date } } })));
+    }
+
+    // ---- git 資料 API（一次改很多檔案） ----
+    if (rest === `/git/ref/heads/${branch}` && req.method === 'GET') return send(res, 200, { object: { sha: history.at(-1).sha, type: 'commit' } });
+    if (rest === '/git/blobs' && req.method === 'POST') {
+      if (failBlob) {
+        const status = failBlob;
+        failBlob = 0;
+        return send(res, status, { message: 'simulated' });
+      }
+      const { content, encoding } = JSON.parse(body);
+      if (encoding !== 'base64') return send(res, 422, { message: 'encoding' });
+      const buf = Buffer.from(content, 'base64');
+      blobs.set(blobSha(buf), buf);
+      return send(res, 201, { sha: blobSha(buf) });
+    }
+    if (rest.startsWith('/git/commits/') && req.method === 'GET') {
+      const c = history.find((x) => x.sha === rest.slice('/git/commits/'.length));
+      return c ? send(res, 200, { sha: c.sha, tree: { sha: treeSha(c.tree, c.sha) } }) : send(res, 404, { message: 'Not Found' });
+    }
+    if (rest.startsWith('/git/trees/') && req.method === 'GET') {
+      const map = trees.get(rest.slice('/git/trees/'.length));
+      return map ? send(res, 200, { truncated: false, tree: [...map].map(([k, buf]) => ({ path: k, type: 'blob', mode: '100644', sha: blobSha(buf), size: buf.length })) }) : send(res, 404, { message: 'Not Found' });
+    }
+    if (rest === '/git/trees' && req.method === 'POST') {
+      const { base_tree: base, tree } = JSON.parse(body);
+      if (!trees.has(base)) return send(res, 404, { message: 'Not Found' });
+      const map = new Map(trees.get(base));
+      const known = new Map([...history.flatMap((c) => [...c.tree.values()]), ...map.values()].map((b) => [blobSha(b), b]));
+      for (const e of tree) {
+        if (e.content !== undefined) map.set(e.path, Buffer.from(e.content, 'utf8'));
+        else if (e.sha === null) {
+          if (!map.delete(e.path)) return send(res, 422, { message: 'GitRPC::BadObjectState' });
+        } else {
+          const buf = blobs.get(e.sha) ?? known.get(e.sha);
+          if (!buf) return send(res, 422, { message: 'tree.sha is not a valid blob' });
+          map.set(e.path, buf);
+        }
+      }
+      return send(res, 201, { sha: treeSha(map, crypto.randomUUID()) });
+    }
+    if (rest === '/git/commits' && req.method === 'POST') {
+      const { message, tree, parents } = JSON.parse(body);
+      const sha = crypto.randomBytes(20).toString('hex');
+      pending.set(sha, { tree: trees.get(tree), parents, message });
+      return send(res, 201, { sha, html_url: `https://github.com/${repo}/commit/${sha}` });
+    }
+    if (rest === `/git/refs/heads/${branch}` && req.method === 'PATCH') {
+      const { sha, force } = JSON.parse(body);
+      const c = pending.get(sha);
+      const hook = onCommit;
+      onCommit = null;
+      hook?.();
+      if (!c) return send(res, 422, { message: 'Object does not exist' });
+      if (force || c.parents[0] !== history.at(-1).sha) return send(res, 422, { message: 'Update is not a fast forward' });
+      const before = new Map(files);
+      files.clear();
+      for (const [k, v] of c.tree) files.set(k, v);
+      const paths = [...new Set([...before.keys(), ...files.keys()])].filter((k) => before.get(k) !== files.get(k));
+      record(c.message, paths, sha);
+      commits.push({ op: 'tree', paths, message: c.message });
+      return send(res, 200, { object: { sha } });
     }
 
     if (!rest.startsWith('/contents/')) return send(res, 404, { message: 'Not Found' });
@@ -121,9 +194,15 @@ export function startMock({ token, repo, branch, seed, runDelay = 2000, tokenExp
         return send(res, 200, { type: 'file', path: p, name: path.posix.basename(p), sha: blobSha(buf), encoding: 'base64', content: buf.toString('base64').replace(/(.{60})/g, '$1\n') });
       }
       const dir = `${p.replace(/\/$/, '')}/`;
-      const entries = [...files.keys()].filter((k) => k.startsWith(dir) && !k.slice(dir.length).includes('/'));
-      if (entries.length === 0) return send(res, 404, { message: 'Not Found' });
-      return send(res, 200, entries.map((k) => ({ type: 'file', name: path.posix.basename(k), path: k, sha: blobSha(files.get(k)) })));
+      const inside = [...tree.keys()].filter((k) => k.startsWith(dir));
+      if (inside.length === 0) return send(res, 404, { message: 'Not Found' });
+      const names = [...new Set(inside.map((k) => k.slice(dir.length).split('/', 1)[0]))];
+      return send(res, 200, names.map((name) => {
+        const full = dir + name;
+        if (tree.has(full)) return { type: 'file', name, path: full, sha: blobSha(tree.get(full)), size: tree.get(full).length };
+        const sub = new Map(inside.filter((k) => k.startsWith(`${full}/`)).map((k) => [k.slice(full.length + 1), tree.get(k)]));
+        return { type: 'dir', name, path: full, size: 0, sha: treeSha(sub, crypto.randomUUID()) };
+      }));
     }
 
     let data;
@@ -173,6 +252,9 @@ export function startMock({ token, repo, branch, seed, runDelay = 2000, tokenExp
         history,
         record,
         failNextPut: (status) => (failNext = status),
+        failNextBlob: (status) => (failBlob = status),
+        beforeNextCommit: (fn) => (onCommit = fn),
+        blobs,
         log,
         text: (p) => files.get(p)?.toString('utf8'),
         setJwks: (j) => (jwks = j),
@@ -185,7 +267,15 @@ export function startMock({ token, repo, branch, seed, runDelay = 2000, tokenExp
 
 /** 讀 test/fixtures（個人網站內容的複本）當作假 repo 的初始檔案 */
 export function seedFromSite(siteRoot) {
-  const seed = {};
+  const seed = {
+    'PROJECT-PACK.md': '# 專案整理說明\n',
+    'public/projects/example-visualizer/cover.png': 'cover',
+    'public/projects/example-visualizer/01-主畫面.png': 'shot',
+    'public/projects/example-visualizer/logo.svg': '<svg/>',
+    'public/projects/example-visualizer/demo/index.html': '<!doctype html>',
+    'public/projects/Old-Stuff/a.zip': 'zip',
+    'src/data/solves.json': JSON.stringify({ codeforces: { handle: 'someone', days: { '2026-01-02': [['1A', 'Theatre Square', '1']], '2026-02-03': [['4A', 'Watermelon', '4'], ['71A', 'Way Too Long Words', '71']] } } }),
+  };
   for (const f of ['src/data/awards.yaml', 'src/data/projects.yaml', 'src/data/profile.yaml']) {
     seed[f] = fs.readFileSync(path.join(siteRoot, f), 'utf8');
   }

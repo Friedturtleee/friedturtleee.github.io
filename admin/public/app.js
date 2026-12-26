@@ -84,6 +84,35 @@ async function api(method, path, body) {
   return data;
 }
 
+/** 傳一個檔案（要看得到進度，所以用 XMLHttpRequest）；body 是已經做好的 JSON Blob，onProgress(0–1) */
+function upload(path, body, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `/api${path}`);
+    x.setRequestHeader('accept', 'application/json');
+    x.setRequestHeader('content-type', 'application/json');
+    x.setRequestHeader('x-csrf-token', session?.csrf ?? '');
+    x.responseType = 'json';
+    x.upload.addEventListener('progress', (e) => e.lengthComputable && onProgress?.(e.loaded / e.total));
+    x.addEventListener('load', () => {
+      if (x.status >= 200 && x.status < 300 && x.response) return resolve(x.response);
+      if (!x.response && (x.status < 400 || x.status === 401 || x.status === 403)) return reject(new ApiError(401, EXPIRED));
+      reject(new ApiError(x.status, x.response?.error ?? (x.status === 413 ? '檔案太大了。' : `發生錯誤（${x.status}）`), x.response?.details));
+    });
+    x.addEventListener('error', () => reject(new ApiError(0, '連不到伺服器，請檢查網路。')));
+    x.send(body);
+  });
+}
+
+// 檔案拖到放置區以外的地方時，不要讓瀏覽器打開它（會離開這一頁）
+for (const type of ['dragover', 'drop']) {
+  addEventListener(type, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'none';
+  });
+}
+
 function setDirty(value) {
   dirty = Boolean(value);
   document.documentElement.classList.toggle('is-dirty', dirty);
@@ -131,6 +160,7 @@ const app = {
     return session;
   },
   api,
+  upload,
   h,
   toast,
   confirm: confirmDialog,

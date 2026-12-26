@@ -1,10 +1,12 @@
 // 依欄位設定產生表單
 import { h, icon } from '../../ui.js';
 import { ACCEPT, previewUrl, uploadImage } from '../../upload.js';
+import { modulesEditor } from './modules.js';
 
 let uid = 0;
 
 const valueOf = (f, control) => {
+  if (f.type === 'modules') return control.data;
   if (f.type === 'boolean') return control.checked;
   if (f.type === 'tags') return control.value.split(/[,，、]/).map((s) => s.trim()).filter(Boolean);
   if (f.type === 'month') return tidyMonth(control.value);
@@ -45,16 +47,19 @@ export function tidyMonth(v) {
 export const tidySlug = (v) => v.trim().toLowerCase().replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
 
 /** 圖片欄位：縮圖、選檔案上傳（也可以直接拖進來）、路徑 */
-function imageField(app, site, col, f, id, value) {
+/** folder：這一筆自己的資料夾（專案）。有的話選的圖直接放進去當 cover，不另外傳到別的地方 */
+function imageField({ app, site, col, folder }, f, id, value) {
   const input = h('input', { class: 'input mono', id, type: 'text', value: value ?? '', placeholder: '/projects/檔名.webp 或 https://…', spellcheck: 'false' });
   const thumb = h('img', { class: 'thumb', alt: '', hidden: true });
   const file = h('input', { type: 'file', accept: ACCEPT, hidden: true, tabindex: '-1' });
   const pick = h('button', { class: 'btn', type: 'button' }, icon('image'), h('span', {}, '選擇圖片'));
   const clear = h('button', { class: 'text-btn is-quiet', type: 'button' }, '移除');
   const show = () => {
-    const src = previewUrl(input.value.trim(), site);
+    // 沒有指定時，網站用的是資料夾裡的 cover 或第一張圖
+    const inside = folder && (input.value ? folder.match(input.value) : folder.cover());
+    const src = (inside && folder.url(inside)) || previewUrl(input.value.trim(), site);
     thumb.hidden = !src;
-    if (src) thumb.src = src;
+    if (src && thumb.src !== src) thumb.src = src;
     clear.hidden = !input.value;
   };
   thumb.addEventListener('error', () => (thumb.hidden = true));
@@ -64,6 +69,10 @@ function imageField(app, site, col, f, id, value) {
   };
   const upload = async (blob) => {
     if (!blob || pick.disabled) return;
+    if (folder) {
+      if ((await folder.setCover(blob)) && input.value) change('');
+      return show();
+    }
     pick.disabled = true;
     pick.lastChild.textContent = '上傳中…';
     try {
@@ -86,17 +95,20 @@ function imageField(app, site, col, f, id, value) {
   });
   input.addEventListener('input', show);
   input.addEventListener('sync', show);
-  const box = h('div', { class: 'image-field' }, thumb, h('div', { class: 'image-row' }, input, col.uploads && pick, clear, file));
-  if (col.uploads) {
+  const can = Boolean(col.uploads || folder);
+  const box = h('div', { class: 'image-field' }, thumb, h('div', { class: 'image-row' }, input, can && pick, clear, file));
+  if (can) {
     box.addEventListener('dragover', (e) => {
       if (![...e.dataTransfer.items].some((i) => i.kind === 'file')) return;
       e.preventDefault();
+      e.stopPropagation();
       box.classList.add('is-over');
     });
     box.addEventListener('dragleave', (e) => !box.contains(e.relatedTarget) && box.classList.remove('is-over'));
     box.addEventListener('drop', (e) => {
       if (!e.dataTransfer.files.length) return;
       e.preventDefault();
+      e.stopPropagation();
       box.classList.remove('is-over');
       upload(e.dataTransfer.files[0]);
     });
@@ -106,7 +118,7 @@ function imageField(app, site, col, f, id, value) {
 }
 
 /**
- * 回傳 { el, get(), set(key, value), control(key), field(key), clearErrors(), showErrors(details) }；ctx：{ app, site, col }
+ * 回傳 { el, get(), set(key, value), control(key), field(key), clearErrors(), showErrors(details) }；ctx：{ app, site, col, folder（專案才有，files.js） }
  * onChange(f, { value, changed, committed })：只回報那一個欄位，沒動過的欄位不會被改寫
  * （例如標籤裡本來就有逗號、選項清單裡沒有的值）。committed＝離開欄位時；changed＝和上次回報的不一樣。
  */
@@ -146,8 +158,25 @@ export function fieldsForm(ctx, fields, values, onChange) {
         control = h('input', { class: 'input mono', id, type: 'date', value: v ?? '' });
         break;
       case 'image':
-        ({ control, el: body } = imageField(ctx.app, ctx.site, ctx.col, f, id, v));
+        ({ control, el: body } = imageField(ctx, f, id, v));
         break;
+      case 'modules': {
+        // 看不見的欄位只用來存值，畫面是另外做的
+        control = h('input', { type: 'hidden', id });
+        control.data = v ?? [];
+        const editor = modulesEditor({
+          value: v,
+          images: () => ctx.folder?.images() ?? [],
+          url: (name) => ctx.folder?.url(ctx.folder.images().find((n) => n.toLowerCase() === name.toLowerCase())) ?? null,
+          onChange: (data) => {
+            control.data = data;
+            control.dispatchEvent(new Event('input', { bubbles: true }));
+          },
+        });
+        control.editor = editor;
+        body = h('div', {}, control, editor.el);
+        break;
+      }
       default:
         control = h('input', {
           class: `input${f.type === 'month' || f.type === 'slug' ? ' mono' : ''}`,
@@ -185,7 +214,7 @@ export function fieldsForm(ctx, fields, values, onChange) {
     const help = f.help ? h('p', { class: 'field-help', id: `${id}-help` }, f.help) : null;
     control.setAttribute('aria-describedby', [help && `${id}-help`, `${id}-err`].filter(Boolean).join(' '));
     if (f.required) control.setAttribute('aria-required', 'true');
-    const wide = f.wide || f.type === 'textarea' || f.type === 'image' ? ' is-wide' : '';
+    const wide = f.wide || f.type === 'textarea' || f.type === 'image' || f.type === 'modules' ? ' is-wide' : '';
 
     if (f.type === 'boolean') {
       return h('div', { class: `field field-check${wide}` }, h('label', { class: 'check-label', for: id }, control, h('span', {}, f.label)), help, err);
@@ -204,7 +233,7 @@ export function fieldsForm(ctx, fields, values, onChange) {
     return h(
       'div',
       { class: `field${wide}` },
-      h('div', { class: 'field-head' }, h('label', { class: 'field-label', for: id }, f.label, f.required && h('span', { class: 'req', 'aria-hidden': 'true' }, ' *')), counter),
+      h('div', { class: 'field-head' }, h(f.type === 'modules' ? 'span' : 'label', { class: 'field-label', for: f.type === 'modules' ? undefined : id }, f.label, f.required && h('span', { class: 'req', 'aria-hidden': 'true' }, ' *')), counter),
       body ?? control,
       help,
       err,
@@ -227,7 +256,10 @@ export function fieldsForm(ctx, fields, values, onChange) {
     set(key, value) {
       const c = controls.get(key)?.control;
       if (!c) return;
-      c.value = value;
+      if (c.editor) {
+        c.data = value ?? [];
+        c.editor.set(value);
+      } else c.value = value;
       c.dispatchEvent(new Event('sync'));
     },
     clearErrors() {
@@ -249,7 +281,8 @@ export function fieldsForm(ctx, fields, values, onChange) {
         if (text.startsWith(`${hit.label}：`)) text = text.slice(hit.label.length + 1);
         hit.err.textContent = text;
         hit.control.setAttribute('aria-invalid', 'true');
-        first ??= hit.control;
+        // 互動模塊的欄位看不見：打開有錯的那一個
+        first ??= hit.control.editor ? { focus: () => hit.control.editor.reveal(text) } : hit.control;
       }
       return first;
     },

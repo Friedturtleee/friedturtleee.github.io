@@ -1,5 +1,6 @@
 // 依欄位設定檢查與整理資料（伺服器端一定要再檢查一次，不能只靠介面）
 import type { Field } from './schema';
+import { checkModules } from './modules';
 
 export interface FieldError {
   path: string;
@@ -44,6 +45,8 @@ const checkField = (f: Field, raw: unknown): { value?: unknown; error?: string }
     if (f.required && tags.length === 0) return { error: '必填' };
     return { value: [...new Set(tags)] };
   }
+
+  if (f.type === 'modules') return checkModules(raw);
 
   // 其他都是字串。YAML 裡手寫的 `date: 2026` 讀進來會是數字，先轉成文字
   if (raw === undefined || raw === null) raw = '';

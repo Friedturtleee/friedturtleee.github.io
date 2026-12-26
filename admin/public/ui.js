@@ -52,6 +52,14 @@ const ICONS = {
   logout: 'M13 4.5H5v15h8M10 12h10.5M17 8.5l3.5 3.5-3.5 3.5',
   history: 'M4 5v4.5h4.5M4.6 9.5A8 8 0 1 1 4 12M12 8v4.2l2.8 1.8',
   file: 'M6 3.5h8l4 4v13H6zM14 3.5v4h4',
+  copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
+  paste: 'M8 5.5H5V20h14V5.5h-3M8.5 4h7v3.5h-7zM9 13l2.2 2.2L15.5 11',
+  upload: 'M12 15.5V4.5M7.5 9 12 4.5 16.5 9M4.5 15.5v4h15v-4',
+  play: 'M8 5.5v13l10.5-6.5z',
+  cover: 'M4 5h16v14H4zM12 8.6l1.05 2.2 2.4.3-1.75 1.65.45 2.4L12 14l-2.15 1.15.45-2.4-1.75-1.65 2.4-.3z',
+  insert: 'M4 6h16M4 18h16M4 12h7M17 8.8v6.4M13.8 12h6.4',
+  up: 'm7 14 5-5 5 5',
+  down: 'm7 10 5 5 5-5',
   trash: 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.5v5.5M13.8 10.5v5.5',
   sun: 'M12 7.8a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.55 1.55M17.15 17.15l1.55 1.55M5.3 18.7l1.55-1.55M17.15 6.85l1.55-1.55',
 };
@@ -207,7 +215,7 @@ const INLINE_RE = new RegExp(
     /\\(?<esc>[!-/:-@[-`{-~])/.source,
     /(?<tick>`+)(?<code>[\s\S]*?[^`])\k<tick>(?!`)/.source,
     /(?<!\$)(?<dollar>\${1,2})(?!\$)(?<tex>(?:\\[\s\S]|[^$\\])+)\k<dollar>(?!\$)/.source,
-    /(?<img>!)?\[(?<label>[^\]\n]*)\]\(\s*<?(?<href>[^()\s<>]*)>?(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/.source,
+    /(?<img>!)?\[(?<label>[^\]\n]*)\]\(\s*(?:<(?<spaced>[^<>\n]*)>|(?<href>[^()\s<>]*))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/.source,
     /\*\*(?=\S)(?<strongA>[\s\S]*?\S)\*\*/.source,
     /(?<![\p{L}\p{N}_])__(?=\S)(?<strongU>[\s\S]*?\S)__(?![\p{L}\p{N}_])/.source,
     /\*(?=[^\s*])(?<emA>[\s\S]*?[^\s*])\*(?!\*)/.source,
@@ -220,6 +228,7 @@ const INLINE_RE = new RegExp(
 
 /** 圖片網址 → 可以在後台顯示的網址，不能顯示時回傳 null（renderMarkdown 的 image 選項） */
 let resolveImage = () => null;
+let inFolder = false;
 
 /** 公式先放原文，由 math.js 畫出來 */
 const math = (tex, display) => h(display ? 'div' : 'span', { class: 'math', dataset: { display: String(display) } }, tex.trim());
@@ -242,6 +251,8 @@ function inline(src, parent) {
   const re = new RegExp(INLINE_RE);
   for (let m = re.exec(src); m; m = re.exec(src)) {
     const g = m.groups;
+    // <有空格的 檔名.png>：空格換成 %20，不然下面會被拿掉
+    const target = g.spaced === undefined ? g.href : g.spaced.trim().replaceAll(' ', '%20');
     if (g.tex !== undefined && !isMath(g.tex)) {
       re.lastIndex = m.index + g.dollar.length; // 只有 $ 是文字，後面的粗體、連結、真正的公式照常解析
       continue;
@@ -252,15 +263,15 @@ function inline(src, parent) {
     else if (g.tick !== undefined) parent.append(h('code', {}, g.code.replace(/^ ([\s\S]*) $/, '$1')));
     else if (g.label !== undefined) {
       if (g.img) {
-        const href = safeHref(g.href);
+        const href = safeHref(target);
         const shown = href && resolveImage(href);
-        const text = `圖片：${g.label || g.href}`;
+        const text = `圖片：${g.label || target}`;
         // 相對路徑的圖片存檔時會被擋下來（src/modules/site-content/images.ts），預覽先標出來
-        const wrong = href && (!/^(?:\/|https?:)/i.test(href) ? '圖片要用 / 開頭的路徑或完整網址' : !canDecode(href) ? '網址裡的 % 寫法不對，單獨的 % 要寫成 %25' : '');
+        const wrong = href && !(inFolder && shown) && (!/^(?:\/|https?:)/i.test(href) ? (inFolder ? '專案的檔案裡沒有這張圖' : '圖片要用 / 開頭的路徑或完整網址') : !canDecode(href) ? '網址裡的 % 寫法不對，單獨的 % 要寫成 %25' : '');
         if (wrong) parent.append(h('span', { class: 'md-badlink', title: wrong }, text));
         else parent.append(shown ? h('img', { src: shown, alt: g.label, loading: 'lazy' }) : href ? h('a', { class: 'md-img', href, target: '_blank', rel: 'noopener noreferrer' }, text) : h('span', { class: 'md-img' }, text));
       } else {
-        const href = safeHref(g.href);
+        const href = safeHref(target);
         const a = href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer' }) : h('span', { class: 'md-badlink', title: '不支援的連結' });
         inline(g.label, a);
         parent.append(a);
@@ -464,10 +475,11 @@ function list(lines, i, parent, off) {
 /**
  * 把 Markdown 轉成 DocumentFragment（只用於預覽）。
  * headingOffset：標題往下降幾級，讓預覽裡的 ## 不會和頁面本身的標題層級衝突。
- * image：(src) => 可以顯示的網址或 null。
+ * image：(src) => 可以顯示的網址或 null。folder：圖片可以只寫檔名（專案的說明）。
  */
-export function renderMarkdown(src, { headingOffset = 0, image = () => null } = {}) {
+export function renderMarkdown(src, { headingOffset = 0, image = () => null, folder = false } = {}) {
   resolveImage = image;
+  inFolder = folder;
   const frag = document.createDocumentFragment();
   const text = String(src ?? '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
   blocks(text.split('\n'), frag, headingOffset);

@@ -4,7 +4,7 @@ friedturtleee 的管理後台，跑在 Cloudflare Worker 上。它由一個個�
 
 | 模組 | 內容 |
 | --- | --- |
-| Websites | 管理的網站。目前有個人網站（https://friedturtleee.me）：獎項、專案、文章、個人資料。按下儲存，後台會透過 GitHub API 在 repo 建立一個 commit，網站的 GitHub Actions 接著自動重新部署 |
+| Websites | 管理的網站。目前有個人網站（https://friedturtleee.me）：獎項、專案（含圖片、影片、下載檔案和互動模塊）、文章、解題紀錄、個人資料。按下儲存，後台會透過 GitHub API 在 repo 建立一個 commit，網站的 GitHub Actions 接著自動重新部署 |
 | Deployments | 所有網站的自動工作（部署、更新 rating…）成功或失敗、花了多久 |
 | System | GitHub token 到期日與連線、登入設定、這台電腦的草稿 |
 
@@ -244,10 +244,15 @@ npx.cmd wrangler deploy
 
 - **Awards（獎項）**、**Projects（專案）**：依日期由新到舊的表格，點一列就在原地展開編輯；項目多的時候上面可以篩選。改日期後會自動移到對的位置；**同日期有兩筆以上時，左邊會出現拖曳把手**，按住拖曳（或用鍵盤上下鍵、展開後的「上移／下移」）調整先後。日期寫 `YYYY-MM`，或只寫年份；`2026/5`、`2026年5月` 會自動整理成 `2026-05`。專案沒填日期的排在最後。
   - 獎項的「類型」選競程或專案，網站上競程是藍色、專案是紅色。
-  - 專案的「資料夾名稱」是必填，也是網址 `/projects/名稱/`，對應 repo 的 `public/projects/名稱/`。存過之後再改名會先問你：後台不會搬 repo 裡的資料夾，要自己一起改名，舊網址也會失效。
-  - 後台改的是文字和縮圖。其他截圖、影片、Demo、給人下載的檔案直接放進 repo 的 `public/projects/名稱/`（見 `GUIDE.md` 的「放專案」），放進去就會出現在專案頁。
+  - 專案的「資料夾名稱」是必填，也是網址 `/projects/名稱/`，對應 repo 的 `public/projects/名稱/`。存過之後再改名會先問你：檔案會一起搬過去，但舊網址會失效。
+  - **檔案**：展開專案，把圖片、影片、給人下載的檔案拖進「檔案」（或按「加檔案」）。點檔名改名，右邊的圖示是當成縮圖、放進說明、刪除。網頁作品按「放網頁作品」選整個資料夾。檔案會先在背景傳好，按「儲存」時和文字一起變成一個 commit；沒儲存就離開，網站不會變。檔案怎麼顯示見 `GUIDE.md` 的「放專案」。
+  - 一個檔案最大 50 MB。最上層不收 SVG 和網頁檔案（要放在網頁作品裡）。JPEG、PNG、MP4 裡的拍攝地點、手機型號會先拿掉，畫面不重新壓縮。
+  - **互動模塊**：在表單裡加程式碼、導覽圖（在圖上點位置，拖曳或用方向鍵移動）、前後對照。
+  - **匯入 zip**：先用「複製提示詞」把整理說明貼給其他專案的 AI，再把它做好的 `project-pack-<slug>.zip` 匯入（或拖進頁面）。文字、檔案、互動模塊會一次填好，看過再按「儲存」。
+  - 刪除專案時資料夾會一起刪掉。沒有專案在用的資料夾會列在最下面，可以刪除。
   - 專案的 `GitHub` 和 `Link` 留空就不顯示那個按鈕。
 - **Blogs（文章）**：「寫新文章」→ 左邊寫標題和內文，右邊是設定：檔名（就是網址 `/blog/檔名/`，只能小寫英文、數字和 `-`，建立後不能改）、日期、摘要、標籤、草稿。內文是 Markdown，支援數學公式：行內 `$O(n \log n)$`，自己一段的 `$$ … $$` 會置中；金額的錢字號寫成 `\$`。預覽和網站的排版一樣。按「建立文章」後會留在同一個畫面，可以接著寫。勾選「草稿」就不會出現在網站上；「更新日期」是選填，有大幅修改再填。刪除文章會直接從 GitHub 刪掉檔案（還能從 git 紀錄找回）。
+- **Activity（解題紀錄）**：每個 judge 抓到幾題、最近一題是哪天。CSES 要登入才看得到，所以在這裡複製腳本、到 cses.fi 執行、再貼回結果；預覽會列出多了哪些題，確認後按「匯入」。之後的腳本只查新的題目。「立即更新」會打開 GitHub 上的 Update ratings，按 **Run workflow**（後台的 token 沒有執行工作的權限）。
 - **Profile（個人資料）**：只會改畫面上的欄位，`profile.yaml` 裡的其他設定和註解保持不動。改了 Codeforces／AtCoder 帳號後，rating 會在下次自動更新（每 6 小時）時重抓，也可以到 GitHub → **Actions** → **Update ratings** → **Run workflow** 手動跑。
 
 內文編輯區的快捷鍵（Mac 把 Ctrl 換成 ⌘），上方的工具列也有同樣的按鈕：
@@ -260,22 +265,22 @@ npx.cmd wrangler deploy
 | Enter | 在清單、引用裡自動接下一項，空的項目再按一次就結束；程式碼裡沿用上一行的縮排 |
 | Tab／Shift+Tab | 只在程式碼區塊、清單、選了好幾行時縮排；其他地方照常跳到下一個欄位。在程式碼裡想離開時先按 Esc 再按 Tab |
 
-圖片（專案縮圖、文章插圖）：上傳前會在瀏覽器裡縮到最長邊 1600px、轉成 WebP，並去掉照片裡的拍攝地點等資訊。專案縮圖放在 repo 的 `public/projects/`，文章圖片放在 `public/images/blog/`，檔名後面會加一段內容的雜湊，不會蓋掉別張。上傳本身不觸發部署，等內容存檔時一起上線。文章編輯區也可以直接貼上截圖（剪貼簿同時有文字時會當成一般貼上），圖片會插在游標或選取範圍的後面。自己寫圖片網址時，站內圖片要用 `/` 開頭的路徑（`/images/blog/x.webp`），其他網站的要用完整網址；相對路徑（`images/x.png`）會讓網站無法更新，存檔時會被擋下來；網址裡單獨的 `%` 也一樣，要寫成 `%25`。動態 GIF 會變成靜態圖，SVG 不能上傳（可以夾帶程式碼）。
+文章插圖：上傳前會在瀏覽器裡縮到最長邊 1600px、轉成 WebP，並去掉照片裡的拍攝地點等資訊。放在 repo 的 `public/images/blog/`，檔名後面會加一段內容的雜湊，不會蓋掉別張。上傳本身不觸發部署，等內容存檔時一起上線。文章編輯區也可以直接貼上截圖（剪貼簿同時有文字時會當成一般貼上），圖片會插在游標或選取範圍的後面。自己寫圖片網址時，站內圖片要用 `/` 開頭的路徑（`/images/blog/x.webp`），其他網站的要用完整網址；相對路徑（`images/x.png`）會讓網站無法更新，存檔時會被擋下來；網址裡單獨的 `%` 也一樣，要寫成 `%25`。動態 GIF 會變成靜態圖，SVG 不能上傳（可以夾帶程式碼）。
 
 存檔：
 
 - 有修改時底部會出現存檔列。按「儲存」（或 Ctrl+S）＝ 一個 commit。改多筆獎項再存一次，就只有一個 commit。
-- 內容差不多的項目（例如每年都有的比賽）：打開那一筆，按「複製」再改。
+- 內容差不多的項目（例如每年都有的比賽）：打開那一筆，按「複製」再改。專案的檔案也會一起複製。
 - 下方可以寫這次改了什麼（選填），會變成 commit 說明，固定以 `admin:` 開頭。
 - 存檔後網站約 1–2 分鐘更新。標題下方的部署狀態會跟著這一次存檔更新（等待部署 → 部署中 → 已部署／部署失敗），上線時右上角會通知（換到別的頁面也會），點它可以看 GitHub Actions 的詳細 log。
 - 內容沒變就不會產生 commit。
 - 有沒存的修改時，切換頁面或關分頁會先提醒你。沒存的內容也會暫存在這台電腦的瀏覽器（14 天），下次打開同一頁會問要不要接著改；存檔、按「捨棄」或登出就會刪掉。
-- **改錯了要復原**：標題下方的「歷史版本」列出這個檔案最近 20 次修改，按「載入這個版本」把舊內容放回畫面，確認後再按儲存。
+- **改錯了要復原**：標題下方的「歷史版本」列出這個檔案最近 20 次修改，按「載入這個版本」把舊內容放回畫面，確認後再按儲存。專案會連檔案一起放回來（誤刪的圖、整個刪掉的專案都可以），之後才加的檔案會留著。
 
 注意：
 
 - 後台直接改 GitHub 上的 `master`，所以**本機的 repo 會落後**。在本機修改前先 `git pull`（`upload-to-github.cmd` 推送前也會自動合併）。不要同時在本機和後台改同一個檔案；真的衝突時 `upload-to-github.cmd` 會停下來說明，不會上傳。
-- 文章 frontmatter 裡的註解、獎項／專案 YAML 項目之間的註解，經過後台存檔後會消失（檔案開頭的註解會保留）。
+- 文章 frontmatter 裡的註解，經過後台存檔後會消失。獎項、專案的 YAML 只有改到的那一筆會重寫（裡面的註解會消失），其他的照原樣。
 - 文章清單用 GitHub GraphQL 一次讀完所有文章，篇數沒有限制；GraphQL 暫時不能用時會改成一篇一篇讀，只列出前 40 篇（免費方案每個請求的子請求數有限制），畫面上會註明。
 - 草稿和 commit 說明在公開 repo 上看得到。
 
@@ -313,11 +318,11 @@ npm.cmd run dev
 測試與型別檢查：
 
 ```powershell
-npm.cmd test         # 256 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
+npm.cmd test         # 384 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
 npm.cmd run typecheck
 ```
 
-測試會啟動假 GitHub＋假 Google，以及兩個本機 Worker：一個用本機開發登入，一個和正式版一樣（`__DEV__` 是 false）走完整的 Google 登入流程。`npm.cmd test` 結尾應該是 `255 通過，0 失敗`。兩個 Worker 的暫存資料分開放在 `.wrangler/test/`。電腦很忙、Worker 一分鐘內開不起來時會停在「48 通過，1 失敗」並印出原因，等電腦閒一點再跑。測試會用到 8791、8792、9331、9332 埠，請先關掉佔用這些埠的程式（包括另一個 `npm.cmd test`）。
+測試會啟動假 GitHub＋假 Google，以及兩個本機 Worker：一個用本機開發登入，一個和正式版一樣（`__DEV__` 是 false）走完整的 Google 登入流程。`npm.cmd test` 結尾應該是 `384 通過，0 失敗`。兩個 Worker 的暫存資料分開放在 `.wrangler/test/`。電腦很忙、Worker 一分鐘內開不起來時會停在「48 通過，1 失敗」並印出原因，等電腦閒一點再跑。測試會用到 8791、8792、9331、9332 埠，請先關掉佔用這些埠的程式（包括另一個 `npm.cmd test`）。
 
 ## 6. 擴充：加網站、加功能
 
@@ -354,8 +359,8 @@ npm.cmd run typecheck
    },
    ```
 
-   - 內容類型（`type`）：`yaml-list`（YAML 清單，要 `path`、`titleField`；可加 `summaryField`（標題下面的灰字）、`metaFields`（表格的其他欄位）、`sortField`（依日期排序，同日期可手動調整；沒設定就整份手動排序））、`yaml-object`（YAML 物件，要 `path`；只改列出的欄位，巢狀欄位用 `links.github` 這種寫法）、`markdown-folder`（如上）。
-   - 欄位類型：`text`、`textarea`、`url`、`image`（可上傳，類別要設定 `uploads: { dir, publicPath }`）、`email`、`month`（YYYY-MM 或 YYYY）、`date`（YYYY-MM-DD）、`select`（要 `options`）、`boolean`、`tags`。可加 `required`、`help`、`placeholder`、`max`、`default`、`wide`（表單上佔整列）。
+   - 內容類型（`type`）：`yaml-list`（YAML 清單，要 `path`、`titleField`；可加 `summaryField`（標題下面的灰字）、`metaFields`（表格的其他欄位）、`sortField`（依日期排序，同日期可手動調整；沒設定就整份手動排序）、`files: { dir, publicPath }`（每一筆有自己的資料夾，資料夾名稱是 `slug` 欄位）、`packGuide`（整理成 zip 的說明檔））、`yaml-object`（YAML 物件，要 `path`；只改列出的欄位，巢狀欄位用 `links.github` 這種寫法）、`markdown-folder`（如上）、`solves`（解題紀錄：`auto` 只讀，`dir` 底下一個 judge 一個 JSON）。
+   - 欄位類型：`text`、`textarea`、`url`、`image`（可上傳，類別要設定 `uploads: { dir, publicPath }` 或 `files`）、`modules`（互動模塊）、`email`、`month`（YYYY-MM 或 YYYY）、`date`（YYYY-MM-DD）、`select`（要 `options`）、`boolean`、`tags`。可加 `required`、`help`、`placeholder`、`max`、`default`、`wide`（表單上佔整列）。
    - 完整定義在 `src/modules/site-content/schema.ts`，個人網站的設定可以當範例。
 2. 讓 token 也能存取那個 repo：GitHub → **Settings** → **Developer settings** → **Fine-grained tokens** → `friedturtleee-admin` → 編輯 **Repository access**，加入那個 repo（權限一樣是 Contents 讀寫、Actions 唯讀）。token 本身不用換。
 3. `npm.cmd test`、`npm.cmd run typecheck`，再 `npx.cmd wrangler deploy`。

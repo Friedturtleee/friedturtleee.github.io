@@ -8,6 +8,7 @@ import { listDrafts } from '../drafts.js';
 import { BASE, collectionApi, deployStatus, refreshDeploys, siteName } from './site-content/shared.js';
 import { itemKey, listEditor, objectEditor } from './site-content/list.js';
 import { postList, postEditor } from './site-content/posts.js';
+import { solvesPage } from './site-content/solves.js';
 
 let sitesCache = null;
 const getSites = async (app) => (sitesCache ??= (await app.api('GET', '/m/site-content/sites')).sites);
@@ -114,6 +115,8 @@ export async function attention(app) {
 export const commands = () =>
   (sitesCache ?? []).flatMap((s) => [
     ...s.collections.filter((c) => c.type === 'markdown-folder').map((c) => ({ label: '寫新文章', hint: siteName(s), icon: 'plus', keywords: 'new post blog', href: `${BASE}/${s.id}/${c.id}/new` })),
+    ...s.collections.filter((c) => c.packGuide).map((c) => ({ label: `匯入${c.label} zip`, hint: siteName(s), icon: 'upload', keywords: 'import zip pack 提示詞 上傳 檔案', href: `${BASE}/${s.id}/${c.id}` })),
+    ...s.collections.flatMap((c) => (c.judges ?? []).filter((j) => j.import).map((j) => ({ label: `匯入 ${j.name}`, hint: siteName(s), icon: 'upload', keywords: 'import activity 解題紀錄 腳本 匯出', href: `${BASE}/${s.id}/${c.id}` }))),
     { label: `打開 ${siteName(s)}`, icon: 'external', keywords: 'open website 網站', href: s.url },
   ]);
 
@@ -126,7 +129,7 @@ export async function search(app) {
   const lists = await Promise.all(
     sites.flatMap((s) =>
       s.collections
-        .filter((c) => c.type !== 'yaml-object')
+        .filter((c) => c.type === 'yaml-list' || c.type === 'markdown-folder')
         .map(async (c) => {
           const res = await app.api('GET', collectionApi(s, c)).catch(() => void (failed = true));
           const rows = c.type === 'markdown-folder' ? (res?.entries ?? []).map((e) => ({ key: e.slug, data: e.data })) : (res?.items ?? []).map((data) => ({ key: itemKey(c, data), data }));
@@ -227,6 +230,7 @@ export async function mount(el, app, route, alive) {
 
   if (col.type === 'yaml-list') return listEditor(page, app, site, col, alive, slug);
   if (col.type === 'yaml-object') return objectEditor(page, app, site, col, alive);
+  if (col.type === 'solves') return solvesPage(page, app, site, col, alive);
   if (isPost) return postEditor(page, app, site, col, slug, alive, (title) => app.setCrumbs([...trail, { label: title }]));
   return postList(page, app, site, col, alive);
 }

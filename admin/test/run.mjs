@@ -3,12 +3,17 @@
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { parse as parseYaml, parseDocument } from 'yaml';
 import { startMock, seedFromSite } from './mock-github.mjs';
 import { commands } from '../public/modules/site-content/markdown.js';
+import { mergeExport, parseExport, toDay, withKnown } from '../public/modules/site-content/solves-data.js';
+import { decodeNames, readZip } from '../public/zip.js';
+import { stripJpeg, stripMp4, stripPng } from '../public/strip-metadata.js';
+import { makeZip } from './make-zip.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -93,6 +98,86 @@ const check = (name, cond, extra = '') => {
   md('pasteUrl', '看‹', null, 'https://a.b');
 }
 
+// ---------------- 匯入解題紀錄（純函式） ----------------
+{
+  console.log('\n[匯入解題紀錄]');
+  const throws = (fn) => {
+    try {
+      fn();
+      return '';
+    } catch (err) {
+      return err.message;
+    }
+  };
+  check('芬蘭冬天的時間換成台北（+6）', toDay('2026-01-01 17:59:59', 'Europe/Helsinki') === '2026-01-01' && toDay('2026-01-01 18:00:00', 'Europe/Helsinki') === '2026-01-02');
+  check('芬蘭夏天的時間換成台北（+5）', toDay('2026-07-01 18:59:59', 'Europe/Helsinki') === '2026-07-01' && toDay('2026-07-01 19:00:00', 'Europe/Helsinki') === '2026-07-02');
+  check('台北、UTC', toDay('2026-07-01 23:59:59', 'Asia/Taipei') === '2026-07-01' && toDay('2026-07-01 16:00:00', 'UTC') === '2026-07-02');
+  const S = (partial, ...solves) => ({ handle: 'a', partial, solves });
+  const old = { '2026-01-01': [['1', 'A']], '2026-01-05': [['2', 'B']] };
+  let m = mergeExport(S(true, { id: '3', name: 'C', time: '2026-01-05 10:00:00' }), old, 'Asia/Taipei');
+  check('只查新題目：和原本的合在一起', m.total === 3 && m.added.length === 1 && m.lost.length === 0 && m.days['2026-01-05'].length === 2, JSON.stringify(m));
+  m = mergeExport(S(false, { id: '3', name: 'C', time: '2026-01-06 10:00:00' }, { id: '2', name: 'B', time: '2026-01-04 10:00:00' }), old, 'Asia/Taipei');
+  check('全部重查：少了的、日期變了的都算出來', m.total === 2 && m.lost.length === 1 && m.lost[0].solve[1] === 'A' && m.moved === 1);
+  m = mergeExport(S(false, { id: '9', name: 'I', time: '2026-01-06 12:00:00' }, { id: '8', name: 'H', time: '2026-01-06 09:00:00' }), {}, 'Asia/Taipei');
+  check('同一天的照時間排', m.days['2026-01-06'].map((s) => s[0]).join() === '8,9');
+  check('以前的匯出格式也能用', mergeExport(parseExport('{"handle":"a","days":{"2026-01-01":[["1","A"]]}}'), {}, 'UTC').days['2026-01-01'][0][1] === 'A');
+  check('貼到腳本本身、空的、別的文字都有說明', throws(() => parseExport('// CSES…')).includes('腳本本身') && throws(() => parseExport(' ')).includes('空的') && throws(() => parseExport('hello')) !== '');
+  const script = fs.readFileSync(path.join(root, 'public/export/cses.js'), 'utf8');
+  check('題號填進腳本', withKnown(script, ['1068', '1083']).includes('const KNOWN = new Set(["1068","1083"]);') && withKnown(script, []).includes('new Set([])'));
+}
+
+// ---------------- zip 與隱藏資訊（純函式） ----------------
+{
+  console.log('\n[zip 與照片資訊]');
+  const zip = makeZip([['projects.yaml', '- name: a\n'], ['projects/a/01-主畫面.png', 'x'.repeat(5000)], ['projects/a/', ''], ['__MACOSX/a', 'junk'], ['projects/a/.DS_Store', 'junk'], ['projects/a/stored.bin', 'raw', { store: true }]]);
+  const list = await readZip(new Blob([zip]));
+  check('讀 zip：略過資料夾和系統檔案、中文檔名正確', list.map((e) => e.path).join() === 'projects.yaml,projects/a/01-主畫面.png,projects/a/stored.bin', list.map((e) => e.path).join());
+  check('解開壓縮和沒壓縮的內容', (await (await list[1].file()).text()) === 'x'.repeat(5000) && (await (await list[2].file()).text()) === 'raw');
+  const big5 = Buffer.from([0xa5, 0x44, 0xb5, 0x65, 0xad, 0xb1, 0x2e, 0x70, 0x6e, 0x67]); // 主畫面.png
+  check('Big5 檔名', (await readZip(new Blob([makeZip([[big5, 'x']])])))[0].path === '主畫面.png');
+  // 系統語言是簡體中文的 Windows：檔案總管和 7-Zip 用 GBK
+  const gbk = (hex) => Buffer.concat([Buffer.from(hex, 'hex'), Buffer.from('.png')]);
+  check('GBK 檔名', (await readZip(new Blob([makeZip([[gbk('d6f7ae8bc3e6'), 'x']])])))[0].path === '主畫面.png');
+  check('兩種編碼都解得開：出現罕用字就是 GBK（主页）', decodeNames([gbk('d6f7d2b3')])[0] === '主页.png', decodeNames([gbk('d6f7d2b3')])[0]);
+  check('兩種編碼都解得開：看清單裡寫的是哪一個（功能）', decodeNames([gbk('b9a6c4dc')], '![x](功能.png)')[0] === '功能.png' && decodeNames([Buffer.from([0xac, 0x5b, 0xba, 0x63, 0xb9, 0xcf])])[0] === '架構圖');
+  // 03-設定（深色）.png：全形標點在兩種編碼都有，不能因此當成 GBK
+  check('Big5 檔名有全形標點', decodeNames([big5, Buffer.from('30332db35da977a15db260a6e2a15e2e706e67', 'hex')]).join() === '主畫面.png,03-設定（深色）.png', decodeNames([big5, Buffer.from('30332db35da977a15db260a6e2a15e2e706e67', 'hex')]).join());
+  const fails = async (buf) => {
+    try {
+      for (const e of await readZip(new Blob([buf]))) await e.file();
+      return '';
+    } catch (err) {
+      return err.message;
+    }
+  };
+  check('不是 zip', (await fails(Buffer.from('hello'))).includes('不是 zip'));
+  check('有密碼的 zip', (await fails(makeZip([['a.txt', 'x', { flags: 1 }]]))).includes('密碼'));
+  check('標示的大小是假的（解壓縮炸彈）', (await fails(makeZip([['a.txt', 'x'.repeat(100000), { size: 10 }]]))).includes('壞掉'));
+  check('標示的大小太大', (await fails(makeZip([['a.txt', 'x', { size: 500_000_000 }]]))).includes('太大'));
+
+  const seg = (marker, body) => Buffer.concat([Buffer.from([0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 255]), body]);
+  const exif = (o) => Buffer.concat([Buffer.from('Exif\0\0II*\0\x08\0\0\0\x01\0', 'latin1'), Buffer.from([0x12, 0x01, 3, 0, 1, 0, 0, 0, o, 0, 0, 0, 0, 0, 0, 0]), Buffer.from('GPS-SECRET')]);
+  const jpg = (o) => Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xe1, exif(o)), seg(0xe2, Buffer.from('ICC')), seg(0xfe, Buffer.from('note')), seg(0xda, Buffer.from('s')), Buffer.from('PIXELS\xff\xd9', 'latin1')]);
+  const outJpg = Buffer.from(stripJpeg(new Uint8Array(jpg(1))));
+  check('JPEG：地點拿掉、色彩設定和畫面留著', !outJpg.includes('GPS') && !outJpg.includes('note') && outJpg.includes('ICC') && outJpg.includes('PIXELS'));
+  check('JPEG：需要轉向的要重新存', stripJpeg(new Uint8Array(jpg(6))) === null);
+  const chunk = (type, body) => Buffer.concat([Buffer.from([0, 0, 0, body.length]), Buffer.from(type), Buffer.from(body), Buffer.alloc(4)]);
+  const outPng = Buffer.from(stripPng(new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', 'h'), chunk('eXIf', 'GPS'), chunk('tEXt', 'who'), chunk('IDAT', 'PIXELS'), chunk('IEND', '')]))));
+  const turned = (o) => stripPng(new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('eXIf', exif(o).subarray(6)), chunk('IDAT', 'PIXELS')])));
+  check('PNG：需要轉向的要重新存', turned(6) === null && turned(1)?.length > 0);
+  check('PNG：Exif 和文字拿掉、畫面留著', !outPng.includes('GPS') && !outPng.includes('who') && outPng.includes('PIXELS') && outPng.includes('IEND'));
+  const box = (type, ...body) => {
+    const b = Buffer.concat(body);
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(b.length + 8);
+    head.write(type, 4, 'latin1');
+    return Buffer.concat([head, b]);
+  };
+  const mp4 = Buffer.concat([box('ftyp', Buffer.from('isom')), box('moov', box('mvhd', Buffer.from('H')), box('trak', box('tkhd', Buffer.from('T')), box('udta', Buffer.from('CAM'))), box('udta', box('\xa9xyz', Buffer.from('+25.0+121.5')))), box('mdat', Buffer.from('udta VIDEO'))]);
+  const outMp4 = Buffer.from(stripMp4(new Uint8Array(mp4)));
+  check('MP4：地點拿掉、長度不變、影片內容不動', outMp4.length === mp4.length && !outMp4.includes('+25.0') && !outMp4.includes('CAM') && outMp4.includes('udta VIDEO') && outMp4.includes('mvhd'));
+}
+
 const mock = await startMock({ token: TOKEN, repo: REPO, branch: 'master', seed: seedFromSite(path.join(here, 'fixtures')), tokenExpires: '2027-03-21 21:00:00 +0800', extraRuns: [{ name: 'Update ratings', status: 'completed', conclusion: 'failure', event: 'schedule', created_at: '2026-01-01T00:00:00Z', run_started_at: '2026-01-01T00:00:05Z', updated_at: '2026-01-01T00:00:35Z', html_url: 'https://github.com/x/y/actions/runs/1', display_title: 'Update ratings', head_sha: 'a'.repeat(40) }], google: { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET } });
 const MOCK = `http://127.0.0.1:${mock.port}`;
 
@@ -148,7 +233,7 @@ try {
   for (const m of mods.modules) check(`模組 ${m.id} 有介面檔`, (await fetch(`${A}/modules/${m.id}.js`)).status === 200);
 
   const sites = await (await fetch(`${A}/api/m/site-content/sites`)).json();
-  check('網站設定：個人網站有 4 個類別', sites.sites[0]?.collections.length === 4);
+  check('網站設定：個人網站有 5 個類別', sites.sites[0]?.collections.length === 5);
 
   const SC = '/m/site-content/sites/personal/collections';
   let awards = await (await fetch(`${A}/api${SC}/awards`)).json();
@@ -391,11 +476,11 @@ try {
   // ---- 上傳圖片 ----
   console.log('\n[上傳圖片]');
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), crypto.randomBytes(200)]);
-  const up = (body, headers) => api('POST', `${SC}/projects/uploads`, body, headers);
+  const up = (body, headers) => api('POST', `${SC}/blog/uploads`, body, headers);
   r = await up({ name: '../../Evil Name.SVG', data: png.toString('base64') });
   j = await r.json();
-  check('上傳 PNG，檔名只留安全字元、副檔名看內容', r.status === 200 && /^\/projects\/evil-name-[0-9a-f]{8}\.png$/.test(j.url ?? ''), JSON.stringify(j));
-  check('圖片寫進 public/projects/，內容正確', mock.files.get(`public${j.url}`)?.equals(png));
+  check('上傳 PNG，檔名只留安全字元、副檔名看內容', r.status === 200 && /^\/images\/blog\/evil-name-[0-9a-f]{8}\.png$/.test(j.url ?? ''), JSON.stringify(j));
+  check('圖片寫進 public/images/blog/，內容正確', mock.files.get(`public${j.url}`)?.equals(png));
   check('圖片的 commit 有 [skip ci]（不單獨觸發部署）', mock.commits.at(-1).message.endsWith('[skip ci]') && mock.commits.at(-1).message.startsWith('admin: '));
   const nCommits = mock.commits.length;
   r = await up({ name: 'evil-name', data: png.toString('base64') });
@@ -416,6 +501,206 @@ try {
   check('沒開放上傳的類別 → 404', (await api('POST', `${SC}/awards/uploads`, { name: 'a', data: png.toString('base64') })).status === 404);
   check('上傳也要 CSRF token', (await up({ name: 'a', data: png.toString('base64') }, { 'x-csrf-token': 'x' })).status === 403);
   check('上傳也檢查 Origin', (await up({ name: 'a', data: png.toString('base64') }, { origin: 'https://evil.example' })).status === 403);
+
+  // ---- 專案的檔案 ----
+  console.log('\n[專案的檔案]');
+  const blob = (content, headers = {}, body) =>
+    fetch(`${A}/api${SC}/projects/blobs`, { method: 'POST', headers: { 'content-type': 'application/json', origin: A, 'x-csrf-token': session.csrf, ...headers }, body: body ?? `{"encoding":"base64","content":"${Buffer.from(content).toString('base64')}"}` });
+  const put = async (text) => (await (await blob(text)).json()).sha;
+  const DIR = 'public/projects';
+  const has = (p) => mock.files.has(`${DIR}/${p}`);
+  const saveFiles = async (folders, items) => {
+    const now = await (await fetch(`${A}/api${SC}/projects`)).json();
+    const res = await api('PUT', `${SC}/projects`, { sha: now.sha, items: items ? items(now.items) : now.items, folders });
+    return { status: res.status, ...(await res.json()) };
+  };
+  r = await api('PUT', `${SC}/projects`, { sha: (await (await fetch(`${A}/api${SC}/projects`)).json()).sha, items: [{ name: '視覺化', slug: 'example-visualizer', summary: 's', date: '2026-12' }, { name: '機器人', slug: 'bot', summary: 's' }] });
+  check('準備測試用的專案', r.status === 200);
+  let tree = (await (await fetch(`${A}/api${SC}/projects/files`)).json()).folders;
+  check('列出每個專案的檔案（含 demo 裡的）', tree['example-visualizer']?.map((f) => f.path).sort().join() === '01-主畫面.png,cover.png,demo/index.html,logo.svg' && tree['Old-Stuff']?.length === 1 && tree['example-visualizer'].every((f) => /^[0-9a-f]{40}$/.test(f.sha) && f.size > 0), JSON.stringify(tree));
+
+  const bigFile = crypto.randomBytes(3_000_000);
+  r = await blob(bigFile);
+  j = await r.json();
+  check('傳大檔案：內容完整', r.status === 200 && mock.blobs.get(j.sha)?.equals(bigFile), JSON.stringify(j));
+  const treeBefore = mock.commits.length;
+  check('傳檔案不會產生 commit', mock.commits.length === treeBefore && !has('example-visualizer/x.zip'));
+  r = await saveFiles([{ from: 'example-visualizer', to: 'example-visualizer', add: [{ path: '02-結果.png', sha: await put('new') }, { path: 'app.zip', sha: j.sha }], remove: ['01-主畫面.png'] }], (its) => its.map((it, i) => (i === 0 ? { ...it, summary: '改過' } : it)));
+  check('文字和檔案變成一個 commit', r.status === 200 && mock.commits.length === treeBefore + 1 && has('example-visualizer/02-結果.png') && mock.files.get(`${DIR}/example-visualizer/app.zip`).equals(bigFile) && !has('example-visualizer/01-主畫面.png') && mock.text('src/data/projects.yaml').includes('改過'), JSON.stringify(r));
+  check('commit 訊息以 admin: 開頭，會觸發部署', mock.commits.at(-1).message === 'admin: 更新專案（3 個檔案）', mock.commits.at(-1).message);
+  let after = await (await fetch(`${A}/api${SC}/projects`)).json();
+  check('回傳的版本編號可以接著存', after.sha === r.sha, `${after.sha} ${r.sha}`);
+  r = await saveFiles([{ from: 'example-visualizer', to: 'example-visualizer', add: [{ path: 'cover.png', sha: tree['example-visualizer'].find((f) => f.path === 'cover.png').sha }], remove: [] }]);
+  check('內容沒有變就不 commit', r.status === 200 && r.unchanged === true);
+
+  // 改資料夾名稱：檔案一起搬
+  r = await saveFiles([{ from: 'example-visualizer', to: 'visualizer', add: [], remove: [] }], (its) => its.map((it, i) => (i === 0 ? { ...it, slug: 'visualizer' } : it)));
+  check('改資料夾名稱：所有檔案一起搬（含手動放的 SVG）', r.status === 200 && has('visualizer/cover.png') && has('visualizer/demo/index.html') && has('visualizer/logo.svg') && ![...mock.files.keys()].some((k) => k.startsWith(`${DIR}/example-visualizer/`)), JSON.stringify(r));
+
+  // 同時有別的 commit（自動更新 rating）
+  const moved = await put('second');
+  mock.beforeNextCommit(() => {
+    mock.files.set('src/data/ratings.json', Buffer.from('{}'));
+    mock.record('chore: update ratings', ['src/data/ratings.json']);
+  });
+  r = await saveFiles([{ from: 'visualizer', to: 'visualizer', add: [{ path: '03.png', sha: moved }], remove: [] }]);
+  check('存檔時剛好有別的 commit → 重做一次，兩邊都留著', r.status === 200 && has('visualizer/03.png') && mock.files.has('src/data/ratings.json'), JSON.stringify(r));
+  mock.beforeNextCommit(() => {
+    mock.files.set('src/data/projects.yaml', Buffer.from('- name: 別處改的\n  slug: other\n  summary: s\n'));
+    mock.record('別處改的', ['src/data/projects.yaml']);
+  });
+  const keepYaml = mock.files.get('src/data/projects.yaml');
+  r = await saveFiles([{ from: 'visualizer', to: 'visualizer', add: [{ path: '04.png', sha: moved }], remove: [] }]);
+  check('同一時間清單被別處改過 → 409，不會蓋掉', r.status === 409 && mock.text('src/data/projects.yaml').includes('別處改的') && !has('visualizer/04.png'), JSON.stringify(r));
+  mock.files.set('src/data/projects.yaml', keepYaml);
+  mock.record('還原', ['src/data/projects.yaml']);
+  r = await saveFiles([{ from: 'visualizer', to: 'visualizer', add: [{ path: '05.png', sha: 'a'.repeat(40) }], remove: [] }]);
+  check('GitHub 上沒有這個檔案內容（過期）→ 409 並說明', r.status === 409 && r.error.includes('重新載入'));
+
+  // 不能放的檔案、不能寫的地方
+  const tiny = await put('tiny');
+  const count = mock.commits.length;
+  const refused = async (name, folders, status = 400) => check(name, (await saveFiles(folders)).status === status);
+  const into = (path) => [{ from: 'visualizer', to: 'visualizer', add: [{ path, sha: tiny }], remove: [] }];
+  for (const p of ['../../../src/data/profile.yaml', 'demo/../../x.png', 'demo\\..\\x.png', '/etc.png', 'a/b.png', '.env', 'demo/.htaccess', 'x.svg', 'X.SVG', 'index.html', 'page.htm', 'evil.js', 'data.xml', 'noext', 'con.png', 'a\u202egnp.zip', 'a .', 'demo/node_modules/a.js', 'demo/run.php5', 'demo//a.js', 'VISUAL.PNG/../a.png']) await refused(`不能放：${JSON.stringify(p)}`, into(p));
+  await refused('只差大小寫的檔名', into('COVER.png'));
+  await refused('檔名超過 Linux 的長度上限（中文一個字 3 bytes）', into(`${'圖'.repeat(100)}.png`));
+  await refused('資料夾名稱要和專案一樣', [{ from: null, to: 'nobody', add: [{ path: 'a.png', sha: tiny }], remove: [] }]);
+  await refused('不能刪掉還有專案在用的資料夾', [{ from: 'visualizer', to: null }]);
+  await refused('不能把別的專案的資料夾搬走', [{ from: 'visualizer', to: 'bot', add: [], remove: [] }]);
+  await refused('資料夾名稱不能是路徑', [{ from: '..', to: 'bot', add: [], remove: [] }]);
+  await refused('資料夾名稱不能是路徑（二）', [{ from: '../src', to: null }]);
+  await refused('同一個資料夾改兩次', [into('a.png')[0], into('b.png')[0]]);
+  await refused('格式不對', { from: 'x' });
+  await refused('不是合法的內容編號', [{ from: 'visualizer', to: 'visualizer', add: [{ path: 'a.png', sha: '../x' }], remove: [] }]);
+  check('以上都沒有寫入 GitHub', mock.commits.length === count);
+  r = await saveFiles(into('demo/main.js'));
+  check('demo/ 裡可以放網頁檔案', r.status === 200 && has('visualizer/demo/main.js'));
+  r = await saveFiles([{ from: 'Old-Stuff', to: null }]);
+  check('刪掉沒有專案在用的資料夾', r.status === 200 && !has('Old-Stuff/a.zip'));
+  r = await saveFiles([{ from: null, to: 'bot', add: [{ path: 'cover.png', sha: tiny }], remove: [] }]);
+  check('幫還沒有資料夾的專案放檔案', r.status === 200 && has('bot/cover.png'));
+  r = await saveFiles([{ from: 'bot', to: null }], (its) => its.filter((it) => it.slug !== 'bot'));
+  check('刪除專案時一起刪掉資料夾', r.status === 200 && !has('bot/cover.png') && !mock.text('src/data/projects.yaml').includes('slug: bot'));
+
+  // 空出來的資料夾名稱，同一次存檔就可以給別的專案用
+  const botCover = await put('other');
+  r = await saveFiles([{ from: null, to: 'bot', add: [{ path: 'cover.png', sha: botCover }], remove: [] }], (its) => [...its, { name: '機器人', slug: 'bot', summary: 's' }]);
+  check('準備對調用的專案', r.status === 200 && has('bot/cover.png'));
+  const swapNames = (its) => its.map((it) => ({ ...it, slug: { bot: 'visualizer', visualizer: 'bot' }[it.slug] ?? it.slug }));
+  r = await saveFiles([{ from: 'bot', to: 'visualizer', add: [], remove: [] }, { from: 'visualizer', to: 'bot', add: [], remove: [] }], swapNames);
+  check('兩個專案對調資料夾名稱：檔案跟著對調', r.status === 200 && has('bot/demo/main.js') && !has('visualizer/demo/main.js') && String(mock.files.get(`${DIR}/visualizer/cover.png`)) === 'other', JSON.stringify(r));
+  r = await saveFiles([{ from: 'bot', to: 'visualizer', add: [], remove: [] }, { from: 'visualizer', to: 'bot', add: [], remove: [] }], swapNames);
+  check('再對調回來', r.status === 200 && has('visualizer/demo/main.js') && String(mock.files.get(`${DIR}/bot/cover.png`)) === 'other');
+  r = await saveFiles([{ from: null, to: 'bot', add: [{ path: '01.png', sha: tiny }], remove: [] }, { from: 'bot', to: null }]);
+  check('刪掉再用同一個名稱重建：舊檔案清掉、新檔案放進去', r.status === 200 && has('bot/01.png') && !has('bot/cover.png'), JSON.stringify(r));
+  r = await saveFiles([{ from: 'bot', to: null }], (its) => its.filter((it) => it.slug !== 'bot'));
+  check('收掉測試用的專案', r.status === 200 && !has('bot/01.png'));
+
+  // 沒動過的內容不重新排版：手寫的引號、註解、欄位順序都留著
+  const tidyYaml = mock.files.get('src/data/projects.yaml');
+  const handmade = '# 開頭的說明\n\n- slug: "visualizer" # 不要改\n  name: "視覺化"\n  tags: ["C++", "JS"]\n  summary: "s"\n  description: |\n    int &x = *a;\n\n# 第二筆的註解\n- { name: 機器人, slug: bot, summary: s }\n';
+  mock.files.set('src/data/projects.yaml', Buffer.from(handmade));
+  mock.record('手動改', ['src/data/projects.yaml']);
+  r = await saveFiles([{ from: 'visualizer', to: 'visualizer', add: [{ path: '06.png', sha: moved }], remove: [] }]);
+  check('只加檔案：清單一個字都沒變', r.status === 200 && has('visualizer/06.png') && mock.text('src/data/projects.yaml') === handmade, JSON.stringify(r));
+  r = await saveFiles(undefined, (its) => its.map((it) => (it.slug === 'bot' ? { ...it, summary: '改過' } : it)));
+  check('只改一筆：另一筆維持原本的寫法', r.status === 200 && mock.text('src/data/projects.yaml').includes('- slug: "visualizer" # 不要改\n  name: "視覺化"') && mock.text('src/data/projects.yaml').startsWith('# 開頭的說明\n') && parseYaml(mock.text('src/data/projects.yaml'))[1].summary === '改過', mock.text('src/data/projects.yaml'));
+  mock.files.set('src/data/projects.yaml', tidyYaml);
+  mock.record('還原', ['src/data/projects.yaml']);
+
+  // 誤刪的檔案：只動到檔案的那一次也列在歷史版本裡，舊版本帶著那時候的檔案清單
+  r = await saveFiles([{ from: 'visualizer', to: 'visualizer', add: [], remove: ['03.png'] }]);
+  check('刪掉一個檔案', r.status === 200 && !has('visualizer/03.png'));
+  const versions = (await (await fetch(`${A}/api${SC}/projects/history`)).json()).commits;
+  check('歷史版本：只動到檔案的也列出來，不重複、新到舊', versions[0].title === 'admin: 更新專案（1 個檔案）' && new Set(versions.map((c) => c.sha)).size === versions.length && versions.every((c, i) => i === 0 || versions[i - 1].date >= c.date), JSON.stringify(versions.slice(0, 4)));
+  const before = await (await fetch(`${A}/api${SC}/projects/history/${versions[1].sha}`)).json();
+  const lost = before.folders?.visualizer?.find((f) => f.path === '03.png');
+  check('舊版本帶著那時候的檔案清單', Boolean(lost) && before.items.some((it) => it.slug === 'visualizer'), JSON.stringify(before).slice(0, 300));
+  r = await saveFiles([{ from: 'visualizer', to: 'visualizer', add: [{ path: '03.png', sha: lost?.sha }], remove: [] }]);
+  check('用舊的內容編號就能放回來，不用重傳', r.status === 200 && String(mock.files.get(`${DIR}/visualizer/03.png`)) === 'second', JSON.stringify(r));
+
+  // 上傳端點
+  const nBlobs = mock.blobs.size;
+  check('上傳檔案要 CSRF token', (await blob('x1', { 'x-csrf-token': 'x' })).status === 403);
+  check('上傳檔案檢查 Origin', (await blob('x2', { origin: 'https://evil.example' })).status === 403);
+  check('上傳檔案檢查 Sec-Fetch-Site', (await blob('x3', { 'sec-fetch-site': 'cross-site' })).status === 403);
+  check('內容不是固定的開頭 → 400', (await blob('', {}, '{"content":"aaaa","encoding":"utf-8"}')).status === 400);
+  check('太短的內容 → 400', (await blob('', {}, '{"enc')).status === 400);
+  check('以上都沒有傳到 GitHub', mock.blobs.size === nBlobs);
+  check('沒有檔案功能的類別 → 404', (await api('POST', `${SC}/awards/blobs`, {})).status === 404 && (await fetch(`${A}/api${SC}/blog/files`)).status === 404);
+  mock.failNextBlob(422);
+  check('GitHub 說太大 → 413 並說明', (await blob('x4')).status === 413);
+  mock.failNextBlob(403);
+  check('GitHub 說太快 → 429', (await blob('x5')).status === 429);
+
+  mock.files.set('public/projects/constructor/a.zip', Buffer.from('zip'));
+  r = await fetch(`${A}/api${SC}/projects/files`);
+  check('資料夾叫 constructor 也列得出來', r.status === 200 && (await r.json()).folders.constructor?.length === 1);
+  mock.files.delete('public/projects/constructor/a.zip');
+
+  // ---- 互動模塊 ----
+  console.log('\n[互動模塊]');
+  const withModules = (modules) => saveFiles(undefined, (its) => its.map((it, i) => (i === 0 ? { ...it, modules } : it)));
+  const code = { type: 'code', title: '試試看', files: [{ name: 'a.cpp', lang: 'cpp', code: 'int main() {\n  return 0;\n}\n', cases: [{ name: '#1', badge: 'AC', tone: 'good', marks: [{ line: 2, text: '這行' }], output: { Expected: '1' }, extra: 5 }] }] };
+  const tour = { type: 'tour', image: '02-結果.png', points: [{ x: 10.5, y: 20, title: 't', text: 'x', zoom: 2 }] };
+  r = await withModules([code, tour, { type: 'compare', before: 'cover.png', after: '03.png', labels: ['前', '後'] }]);
+  const savedModules = parseYaml(mock.text('src/data/projects.yaml'))[0].modules;
+  check('存互動模塊，沒列在表單上的欄位也留著', r.status === 200 && savedModules?.length === 3 && savedModules[0].files[0].code === code.files[0].code && savedModules[0].files[0].cases[0].extra === 5, JSON.stringify(r));
+  check('程式碼在 YAML 裡是多行的寫法', /code: \|/.test(mock.text('src/data/projects.yaml')));
+  const twoOutputs = (output) => withModules([{ ...code, files: [{ ...code.files[0], cases: [{ ...code.files[0].cases[0], output }] }] }]);
+  await twoOutputs({ Expected: '1', Output: '2' });
+  r = await twoOutputs({ Output: '2', Expected: '1' });
+  check('只換輸出的先後也算有修改', r.status === 200 && Object.keys(parseYaml(mock.text('src/data/projects.yaml'))[0].modules[0].files[0].cases[0].output).join() === 'Output,Expected', JSON.stringify(r));
+  for (const [name, m] of [
+    ['沒有這種模塊', { type: 'iframe' }],
+    ['沒有圖片', { ...tour, image: '' }],
+    ['座標超過 100', { ...tour, points: [{ ...tour.points[0], x: 101 }] }],
+    ['沒有任何點', { ...tour, points: [] }],
+    ['顏色不對', { type: 'code', files: [{ ...code.files[0], cases: [{ name: 'a', badge: 'b', tone: 'pink' }] }] }],
+    ['行號不是整數', { type: 'code', files: [{ ...code.files[0], cases: [{ name: 'a', badge: 'b', tone: 'good', marks: [{ line: 1.5 }] }] }] }],
+    ['沒有結果', { type: 'code', files: [{ ...code.files[0], cases: [] }] }],
+    ['只有一張圖', { type: 'compare', before: 'a.png' }],
+  ]) check(`模塊寫錯 → 400：${name}`, (await withModules([m])).status === 400);
+  r = await withModules([]);
+  check('清空模塊', r.status === 200 && !mock.text('src/data/projects.yaml').includes('modules'), mock.text('src/data/projects.yaml').slice(-200));
+
+  // ---- 專案包 ----
+  r = await (await fetch(`${A}/api${SC}/projects/pack-guide`)).json();
+  check('拿得到給 AI 的整理說明', r.text?.startsWith('# 專案整理說明'));
+  r = await (await api('POST', `${SC}/projects/parse`, { text: '- name: 新專案\n  slug: New App\n  summary: s\n  date: 2026-12\n' })).json();
+  check('檢查 zip 裡的 projects.yaml：回傳內容和要修正的地方', r.items?.[0]?.name === '新專案' && r.errors?.[0]?.length === 1, JSON.stringify(r));
+  check('projects.yaml 格式錯誤 → 400', (await api('POST', `${SC}/projects/parse`, { text: 'a: [' })).status === 400);
+
+  // ---- 匯入解題紀錄 ----
+  console.log('\n[匯入解題紀錄 API]');
+  const solves = async () => (await (await fetch(`${A}/api${SC}/solves`)).json()).judges;
+  let js = await solves();
+  check('每個 judge 的題數', js.length === 7 && js.find((x) => x.id === 'codeforces').count === 3 && js.find((x) => x.id === 'codeforces').last === '2026-02-03' && js.find((x) => x.id === 'cses').sha === null, JSON.stringify(js));
+  const days = { '2026-02-01': [['1068', 'Weird Algorithm']], '2026-01-31': [['1083', 'Missing Number'], ['1069', 'Repetitions']] };
+  r = await api('PUT', `${SC}/solves/imports/cses`, { sha: null, handle: 'friedturtleee', days });
+  j = await r.json();
+  const written = mock.text('src/data/imports/cses.json');
+  check('匯入 CSES：一天一行、日期由舊到新', r.status === 200 && Object.keys(JSON.parse(written).days).join() === '2026-01-31,2026-02-01' && written.split('\n').length === 8, written);
+  check('匯入的 commit 訊息', mock.commits.at(-1).message === 'admin: 匯入 CSES 解題紀錄（3 題）');
+  js = (await solves()).find((x) => x.id === 'cses');
+  check('讀回來', js.count === 3 && js.sha === j.sha && js.handle === 'friedturtleee' && js.days['2026-02-01'][0][0] === '1068');
+  check('一樣的內容不再 commit', (await (await api('PUT', `${SC}/solves/imports/cses`, { sha: j.sha, handle: 'friedturtleee', days })).json()).unchanged === true);
+  check('舊的版本編號 → 409', (await api('PUT', `${SC}/solves/imports/cses`, { sha: null, handle: 'x', days })).status === 409);
+  for (const [name, d] of [
+    ['沒有題目', {}],
+    ['日期不存在', { '2026-02-31': [['1', 'a']] }],
+    ['未來的日期', { '2999-01-01': [['1', 'a']] }],
+    ['題號不對', { '2026-01-01': [['../x', 'a']] }],
+    ['重複的題目', { '2026-01-01': [['1', 'a']], '2026-01-02': [['1', 'a']] }],
+    ['格式不對', { '2026-01-01': ['1'] }],
+  ]) check(`匯入的內容不對 → 400：${name}`, (await api('PUT', `${SC}/solves/imports/cses`, { sha: j.sha, handle: 'a', days: d })).status === 400);
+  for (const id of ['codeforces', 'nope', '..%2Fprofile', '__proto__']) check(`不能匯入到 ${id} → 404`, (await api('PUT', `${SC}/solves/imports/${id}`, { sha: null, handle: 'a', days })).status === 404);
+  check('匯入也要 CSRF token', (await api('PUT', `${SC}/solves/imports/cses`, { sha: j.sha, handle: 'a', days }, { 'x-csrf-token': 'x' })).status === 403);
+  r = await api('DELETE', `${SC}/solves/imports/cses`, { sha: j.sha });
+  check('移除匯入的紀錄', r.status === 200 && !mock.files.has('src/data/imports/cses.json'));
+  r = await fetch(`${A}/export/cses.js`);
+  check('拿得到匯出腳本', r.status === 200 && (await r.text()).includes('const KNOWN = new Set([]);'));
 
   // 路徑與輸入檢查
   console.log('\n[輸入檢查]');

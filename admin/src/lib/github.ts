@@ -22,6 +22,21 @@ export interface DirEntry {
   type: 'file' | 'dir' | string;
 }
 
+/** 資料夾裡的一個檔案（含子資料夾裡的），路徑從那個資料夾算起 */
+export interface TreeFile {
+  path: string;
+  sha: string;
+  /** bytes */
+  size: number;
+}
+
+/** 分支在讀取之後又有新的 commit，要從頭再做一次 */
+export class BranchMovedError extends HttpError {
+  constructor() {
+    super(503, 'GitHub 正在處理另一個修改，請再試一次。');
+  }
+}
+
 export interface CommitResult {
   sha: string;
   commitSha: string;
@@ -66,6 +81,16 @@ export const encodeBase64 = (text: string): string => {
   return btoa(bin);
 };
 
+/** 內容的 git blob sha（和 GitHub 算的一樣） */
+export const blobSha = async (text: string): Promise<string> => {
+  const body = new TextEncoder().encode(text);
+  const head = new TextEncoder().encode(`blob ${body.length}\0`);
+  const all = new Uint8Array(head.length + body.length);
+  all.set(head);
+  all.set(body, head.length);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-1', all))].map((x) => x.toString(16).padStart(2, '0')).join('');
+};
+
 export const decodeBase64 = (b64: string): string => {
   const bin = atob(b64.replace(/\s/g, ''));
   const bytes = new Uint8Array(bin.length);
@@ -106,6 +131,7 @@ export class GitHub {
     return new GitHub(env.GITHUB_TOKEN, base);
   }
 
+  /** body：物件，或已經是 JSON 的串流（大檔案直接轉送，不讀進記憶體） */
   private async call(method: string, path: string, body?: unknown): Promise<Response> {
     const res = await fetch(`${this.base}${path}`, {
       method,
@@ -116,7 +142,7 @@ export class GitHub {
         'user-agent': 'friedturtleee-admin',
         ...(body ? { 'content-type': 'application/json' } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body instanceof ReadableStream ? body : body ? JSON.stringify(body) : undefined,
     });
     if (res.status === 401) throw new HttpError(502, 'GitHub token 無效或已過期。');
     if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') {
@@ -147,6 +173,66 @@ export class GitHub {
     if (!res.ok) throw await this.fail(res, '讀取資料夾');
     const data = (await res.json()) as DirEntry[] | object;
     return Array.isArray(data) ? data.map(({ name, path, sha, type }) => ({ name, path, sha, type })) : [];
+  }
+
+  /** 分支現在的 commit */
+  async head(repo: RepoRef): Promise<string> {
+    const res = await this.call('GET', `${this.repoPath(repo)}/git/ref/heads/${encPath(repo.branch)}`);
+    if (!res.ok) throw await this.fail(res, '讀取分支');
+    return ((await res.json()) as { object: { sha: string } }).object.sha;
+  }
+
+  /** 資料夾裡所有的檔案，含子資料夾。資料夾不存在時是空的。git 沒有空的資料夾，所以只列檔案就夠了 */
+  async listTree(repo: RepoRef, dir: string, ref: string = repo.branch): Promise<TreeFile[]> {
+    const at = dir.lastIndexOf('/');
+    const parent = at < 0 ? '' : dir.slice(0, at);
+    const up = await this.call('GET', `${this.repoPath(repo)}/contents/${encPath(parent)}?ref=${encodeURIComponent(ref)}`);
+    if (up.status === 404) return [];
+    if (!up.ok) throw await this.fail(up, '讀取資料夾');
+    const entries = (await up.json()) as DirEntry[] | object;
+    const self = Array.isArray(entries) ? entries.find((e) => e.type === 'dir' && e.name === dir.slice(at + 1)) : undefined;
+    if (!self) return [];
+    const res = await this.call('GET', `${this.repoPath(repo)}/git/trees/${self.sha}?recursive=1`);
+    if (!res.ok) throw await this.fail(res, '讀取資料夾');
+    const data = (await res.json()) as { truncated?: boolean; tree: { path: string; type: string; sha: string; size?: number }[] };
+    // 不完整的清單拿來搬資料夾會漏掉檔案
+    if (data.truncated) throw new HttpError(502, `${dir} 裡的檔案太多，後台讀不完。`);
+    return data.tree.filter((e) => e.type === 'blob').map(({ path, sha, size = 0 }) => ({ path, sha, size }));
+  }
+
+  /** 把一個檔案的內容先傳上去，還不屬於任何 commit；body 是 {"encoding":"base64","content":"…"} */
+  async createBlob(repo: RepoRef, body: ReadableStream): Promise<string> {
+    const res = await this.call('POST', `${this.repoPath(repo)}/git/blobs`, body);
+    if (res.status === 413 || res.status === 422) throw new HttpError(413, 'GitHub 不收這個檔案，可能太大了。可以改放 GitHub Releases 或雲端硬碟，再把網址填在 Link。');
+    if (res.status === 403 || res.status === 429) throw new HttpError(429, 'GitHub 說上傳得太快，請等一分鐘再試。');
+    if (!res.ok) throw await this.fail(res, '上傳檔案');
+    return ((await res.json()) as { sha: string }).sha;
+  }
+
+  /**
+   * 一次改很多檔案，變成一個 commit。parent 是讀取內容時的 commit：之後分支有新的 commit 就丟 BranchMovedError，不會蓋掉。
+   * files：sha 是 blob、text 是文字內容、都是 null 就是刪掉
+   */
+  async commitFiles(repo: RepoRef, parent: string, files: ({ path: string } & ({ sha: string | null } | { text: string }))[], message: string): Promise<{ commitSha: string; commitUrl: string }> {
+    const base = this.repoPath(repo);
+    const commitRes = await this.call('GET', `${base}/git/commits/${parent}`);
+    if (!commitRes.ok) throw await this.fail(commitRes, '讀取 commit');
+    const { tree } = (await commitRes.json()) as { tree: { sha: string } };
+    const treeRes = await this.call('POST', `${base}/git/trees`, {
+      base_tree: tree.sha,
+      tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', ...('text' in f ? { content: f.text } : { sha: f.sha }) })),
+    });
+    // 傳上去的內容沒有用到的話，GitHub 過一陣子會清掉（例如隔了很久才接著改的草稿）
+    if (treeRes.status === 404 || treeRes.status === 422) throw new HttpError(409, '有檔案在 GitHub 上已經過期或被別處改過了，請重新載入，再上傳一次檔案。');
+    if (!treeRes.ok) throw await this.fail(treeRes, '寫入檔案');
+    const next = (await treeRes.json()) as { sha: string };
+    const newRes = await this.call('POST', `${base}/git/commits`, { message, tree: next.sha, parents: [parent] });
+    if (!newRes.ok) throw await this.fail(newRes, '寫入檔案');
+    const commit = (await newRes.json()) as { sha: string; html_url: string };
+    const refRes = await this.call('PATCH', `${base}/git/refs/heads/${encPath(repo.branch)}`, { sha: commit.sha, force: false });
+    if (refRes.status === 409 || refRes.status === 422) throw new BranchMovedError();
+    if (!refRes.ok) throw await this.fail(refRes, '寫入檔案');
+    return { commitSha: commit.sha, commitUrl: commit.html_url };
   }
 
   /** 建立（sha 留空）或更新檔案；sha 不符（別處改過）時丟 409 */
