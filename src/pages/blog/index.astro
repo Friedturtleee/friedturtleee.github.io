@@ -55,9 +55,8 @@ const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
 <script>
   import { onPage } from '../../lib/page';
 
-  onPage((signal) => {
+  onPage(() => {
     // 標籤篩選：點一個標籤只顯示有那個標籤的文章；再點一次或點「全部」恢復
-    const path = location.pathname;
     if (!document.querySelector('[data-filter-status]')) return;
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.tag-btn'));
     const items = Array.from(document.querySelectorAll<HTMLElement>('[data-post]'));
@@ -117,16 +116,6 @@ const tags = [...new Set(posts.flatMap((p) => p.data.tags))];
     };
     readUrl();
     if (active || query) apply();
-    // 「回到頂端」會多一筆瀏覽紀錄，之後按上一頁時網址裡的條件可能和畫面不同
-    window.addEventListener(
-      'popstate',
-      () => {
-        if (location.pathname !== path || new URLSearchParams(location.search).toString() === toQuery()) return;
-        readUrl();
-        apply();
-      },
-      { signal },
-    );
   });
 </script>
 

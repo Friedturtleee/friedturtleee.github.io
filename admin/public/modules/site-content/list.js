@@ -508,6 +508,8 @@ export async function objectEditor(page, app, site, col, alive) {
   if (!alive()) return;
   let sha = res.sha;
   let form = null;
+  /** GitHub 上目前的內容。舊版本和舊草稿裡沒有的欄位（後來才加的）用這個補，不能變成空白存回去 */
+  let current = res.data;
   const draft = draftStore(`${site.id}/${col.id}`);
   const box = h('div', { class: 'form-narrow' });
   const setData = (data) => {
@@ -522,14 +524,17 @@ export async function objectEditor(page, app, site, col, alive) {
       const fresh = await app.api('GET', api).catch((err) => failed(app, err));
       if (!fresh) return false;
       sha = fresh.sha;
+      current = fresh.data;
       setData(fresh.data);
       return true;
     },
     onSave: async (message) => {
       form.clearErrors();
       try {
-        const out = await app.api('PUT', api, { sha, data: form.get(), message });
+        const data = form.get();
+        const out = await app.api('PUT', api, { sha, data, message });
         sha = out.sha;
+        current = data;
         return out;
       } catch (err) {
         failed(app, err, form);
@@ -544,15 +549,16 @@ export async function objectEditor(page, app, site, col, alive) {
       source: col.source,
       historyPath: `${api}/history`,
       onLoad: ({ data }) => {
-        setData(data);
+        setData({ ...current, ...data });
         bar.markDirty();
       },
     }),
   );
   setData(res.data);
   const saved = draft.load();
+  const drafted = { ...current, ...saved?.data };
   // 草稿和目前內容一樣就不用問
-  const same = !saved?.data || JSON.stringify(saved.data) === JSON.stringify(form.get());
+  const same = !saved?.data || JSON.stringify(drafted) === JSON.stringify(form.get());
   if (saved && same) draft.clear();
   page.replaceChildren(
     headBox,
@@ -561,7 +567,7 @@ export async function objectEditor(page, app, site, col, alive) {
           draftNotice(app, saved, saved.sha !== sha, {
             lock: [headBox.querySelector('.page-meta'), box],
             onRestore: () => {
-              setData(saved.data);
+              setData(drafted);
               bar.markDirty();
             },
             onDrop: draft.clear,

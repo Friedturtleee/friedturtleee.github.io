@@ -54,11 +54,13 @@ export const writeList = (text: string, items: Record<string, unknown>[], path: 
 
 const keyPath = (key: string) => key.split('.');
 
-export const readObject = (text: string, keys: string[], path: string): Record<string, unknown> => {
+/** omitMissing：檔案裡根本沒有的欄位不回傳（讀舊版本時用，才分得出「那時還沒有這個欄位」和「刻意留空」） */
+export const readObject = (text: string, keys: string[], path: string, omitMissing = false): Record<string, unknown> => {
   const doc = parse(text, path);
   const out: Record<string, unknown> = {};
   for (const k of keys) {
     const v = doc.getIn(keyPath(k));
+    if (v === undefined && omitMissing) continue;
     out[k] = v === null || v === undefined ? '' : v;
   }
   return out;

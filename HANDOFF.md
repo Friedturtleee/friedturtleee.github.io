@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
-最後更新：2026-12-26（站內換頁不再重新載入、Activity 多了 TIOJ／NTUCPC／Sprout／LeetCode、專案頁的互動模塊；已經 commit，還沒上傳）
+最後更新：2026-12-26（7e8d423 上線後的檢查與修正；已經 commit）
 
 ---
 
@@ -13,7 +13,9 @@
 
 個人網站和後台都已上線、正常運作。沒有做到一半的程式。
 
-**2026-12-26 晚上（已經 commit，還沒上傳）**：
+**2026-12-26 深夜（已經 commit；有沒有上傳用 `git status -sb` 看）**：7e8d423 上線後再檢查一次，修掉的問題列在第 8 節最上面。最重要的三個：第一次打開某種頁面時按鈕慢半拍、按上一頁／下一頁有時會跳到錯的位置、改了篩選再按「回到頂端」會整頁重新抓。
+
+**2026-12-26 晚上（commit 7e8d423，已上傳，網站和後台都部署成功）**：
 - **站內換頁不再重新載入網頁**：改用 Astro 的 ClientRouter 只換內容，滑鼠煙霧不會中斷。寫元件的程式時一定要照第 4 節「換頁」的規則。
 - **Activity 多了四個 judge**：TIOJ、NTUCPC OJ、Sprout OJ（資訊之芽）、LeetCode，自動更新。CSES 要登入才看得到，改成使用者自己匯出（`scripts/export/cses.js`）。
 - **專案頁的互動模塊**：程式碼（按執行看結果）、導覽圖（點了放大說明）、前後對照。CPH-FT 用了前兩種，內容都來自它的真實截圖。
@@ -37,7 +39,7 @@
 | friedturtleee.me | 2026-12-25 上傳了上面五項。部署結果看 GitHub 的 Actions |
 | admin.friedturtleee.me | 同一次上傳有改 `admin/`，會自動部署新的深色介面 |
 | 自動更新 | `update-ratings.yml` 持續在跑 |
-| 本機資料夾 | GitHub 上是 2026-12-26 的 096b9ec，本機多一個還沒上傳的 commit（站內換頁、judge、互動模塊）。上傳用 `upload-to-github.cmd` |
+| 本機資料夾 | 2026-12-26 的修改都 commit 了。本機有沒有比 GitHub 新，用 `git fetch` 再 `git status -sb` 看。上傳用 `upload-to-github.cmd` |
 | 排程、背景工作 | Claude 這邊沒有留下任何排程 |
 
 ### 已知問題（還沒修，依重要性）
@@ -50,7 +52,7 @@
 - **後台 System 頁的 token 到期日**：讀 GitHub 回應標頭 `github-authentication-token-expiration`，只用假 GitHub 測過。打開線上的 System 頁看有沒有日期就知道；沒有的話會顯示「沒有到期日，或 GitHub 沒有提供」。
 - **GitHub Actions 自動 commit `solves.json`**：新流程上線後還沒有新解的題目（2026-12-23 比對過 API，題數一致），所以還沒看過它真的寫入。下次解了新題目後，看「chore: update ratings」有沒有包含 `solves.json`。
 - **Codeforces 的 AC 被 hack 或重測沒過**：腳本會把那一題移除，只用假資料測過，真的 API 是否這樣改 `verdict` 還沒遇到。
-- **2026-12-26 的修改**：本機建置、測試、無頭 Chrome（深色、淺色、手機寬度、減少動態效果、關掉 JavaScript）看過也量過；沒有在線上、真的手機、Firefox、Safari 看過。
+- **2026-12-26 的修改**：7e8d423 在線上實際點過換頁、互動模塊、篩選。之後的修正只在本機看過（建置、測試、無頭 Chrome：深色、淺色、手機寬度、減少動態效果、關掉 JavaScript）。都沒有在真的手機、Firefox、Safari 看過。
 - **`scripts/export/cses.js`**：CSES 要登入，沒有實際跑過。網頁結構來自別人公開的紀錄，時區假設是芬蘭時間。使用者第一次匯出後要拿一筆記得日期的提交核對。
 - **GitHub Actions 能不能連到新的四個 judge**：只在使用者電腦上抓過。被擋的話會保留舊資料並在 log 警告，不影響其他平台。
 - **2026-12-25 的修改**：線上的網站檢查過；沒有在真的手機、Firefox、Safari 看過，登入後的後台只用假資料看過。動態頁即時更新時畫面不跳動（正在用滾輪捲動時）仍沒有在瀏覽器確認。
@@ -93,7 +95,7 @@ git pull; npm.cmd install; npm.cmd test; npm.cmd run build
 cd admin; npm.cmd install; npm.cmd run typecheck; npm.cmd test
 ```
 
-預期：根目錄 14 項通過、建置 7 頁（含 CPH-FT 的專案頁）；後台 255 項通過。本機看後台畫面的方法見 `admin/README.md` 第 5 節，用假 GitHub 才不會真的寫進 repo。
+預期：根目錄 23 項通過、建置 7 頁（含 CPH-FT 的專案頁）；後台 256 項通過。本機看後台畫面的方法見 `admin/README.md` 第 5 節，用假 GitHub 才不會真的寫進 repo。
 
 ---
 
@@ -120,7 +122,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 - 後台例外：要深色、長得像 Cloudflare 的 dashboard（2026-12-25 指定），有框的面板沒關係。
 - 這個網站是展示給別人看的：不要放「怎麼看這張圖」之類的說明文字，能用圖示就用圖示（文字留給滑鼠提示和螢幕閱讀器）。不喜歡圓點圖，不需要題目難度。
 - 顏色只用在 rating／段位相關的地方；全站強調色＝目前 CF 段位色。
-- 文字選取已關閉（輸入框、文章程式碼除外）。
+- 文字選取已關閉（輸入框、文章和程式碼模塊裡的程式碼除外）。
 
 ## 2. 技術
 
@@ -146,7 +148,7 @@ scripts/fetch-ratings.mjs  抓 CF（官方 API）與 AtCoder（/users/X/history/
 scripts/judges.mjs      其他 judge 的解題紀錄：TIOJ 系列（讀網頁）、LeetCode（GraphQL）
 scripts/solves-util.mjs 抓取共用：發請求、台北時間分日、合併紀錄（網站建置時也用 mergeDays）
 scripts/export/cses.js  使用者在登入的 cses.fi 主控台貼上執行，下載 cses.json
-integrations/           建置時的處理：font-subset（裁字）、thumbs（專案圖片縮成 WebP）、image-size（圖片尺寸）、math（公式）、og-image（分享預覽圖）；
+integrations/           建置時的處理：font-subset（裁字）、thumbs（專案圖片縮成 WebP）、image-size（圖片尺寸）、math（公式）、og-image（分享預覽圖）、page-scripts（把整個網站的程式清單寫進每一頁，見第 4 節「換頁」）；
                         own-files（判斷哪些是網站自己的檔案：專案資料夾裡的作品一律不碰）
 src/
   data/                 內容資料（使用者會改的地方）
@@ -227,7 +229,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 
 ### 動畫（全部在「減少動態效果」時關閉）
 - 原則：**不碰就不動；滑鼠移上去只變色或出現底線；捲動時內容不變形。** 剩下哪些動態列在 `DESIGN.md` 核心原則 4，加新的之前先問使用者。2026-12-25 拿掉的：捲動離開時的淡出模糊、開頭標題的波浪與視差、內頁與區塊標題的逐字進場、磁吸按鈕、hover 位移與縮圖放大、數字跑動、熱力圖逐排出現、煙霧跟著捲動和點擊。
-- `html.motion`：沒有 prefers-reduced-motion 時才加上；進場動畫以它為前提。3 秒內轉場 script 沒啟動就自動拿掉（保險）。
+- `html.motion`：沒有 prefers-reduced-motion 時才加上；進場動畫以它為前提。3 秒內轉場 script 沒啟動就自動拿掉（保險），`js` 也一起拿掉；之後 script 還是載入了就只把 `js` 加回來，互動模塊才能用。
 - **捲動淡入**：元素加 `data-reveal`。IntersectionObserver 加 `.is-visible`，只播一次。
 - **大標題**：只有 Hero 是逐字 span（進場動畫用 `backwards` fill，hover 用 `transform`，不能互相覆蓋）。
 - **平滑捲動**：`SmoothScroll.astro` 接手滾輪、`a[href^="#"]` 與鍵盤（焦點在 body 時）；有滑鼠的裝置才啟用，手機用原生捲動。`html.smooth-scroll` 時 CSS 的 `scroll-behavior` 是 auto。
@@ -237,6 +239,11 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
   - 改網址時用 `history.replaceState(history.state, …)`，不要傳 `null`：ClientRouter 把捲動位置記在裡面。要用程式換頁就用 `navigate()`（`astro:transitions/client`），不要改 `location.href`。
   - **不用瀏覽器的 View Transitions 換頁**：inline script 把 `document.startViewTransition` 遮掉，ClientRouter 就直接換內容。換主題的圓形擴散改從 `Document.prototype` 拿。
   - 換的那一刻：先換內容再換樣式（`e.swap`，順序反過來舊內容會先重算一次）；`.page-in` 讓所有東西直接是最後的樣子，兩幀後拿掉；看不到的段落先標 `data-later` 不排版，之後每一幀補一點（最多 3 ms）。上一頁、下一頁和有 `#` 的連結不這樣做，因為要先知道整頁多高。
+  - **其他頁面的程式先在背景載入**：不然換過去才開始下載，線上大約有 0.3 秒按鈕沒反應。`integrations/page-scripts.mjs` 在建置時把整個網站的程式清單寫進每一頁的 `<meta name="page-scripts">`，`Layout.astro` 等頁面閒下來就載入。所以每個元件的程式在每一頁都會執行，「找不到就 return」更不能漏。
+  - **網站更新過就整頁重新載入**：分頁開著的時候部署了新版，只換內容會讓新舊兩套程式一起跑（按一次變成按兩次）。兩頁的程式清單不一樣就交給瀏覽器重新載入。
+  - **上一頁、下一頁的位置**以 ClientRouter 捲到的為準：換內容時先把 `<body>` 撐高，讓它捲得到，元件都啟動後再拿掉。不要改用 `history.state.scrollY`，按上一頁離開時它不會更新。
+  - **「回到頂端」和「跳到主要內容」只捲動、不留瀏覽紀錄**（`SmoothScroll.astro` 開頭）。ClientRouter 不知道我們用 `replaceState` 改過網址，交給它會當成換頁，整頁重新抓。
+  - 分頁開著時改了系統的「減少動態效果」：下次點連結會整頁重新載入，重新決定要不要動畫。
   - `/projects/<slug>/` 底下的作品和檔案不經過 ClientRouter（`data-astro-reload`）。
   - Astro `prefetch`（hover 預載；會下載檔案的連結要加 `data-astro-prefetch="false"`）。
 - **`<html>` 的 class**：`js`（有 JavaScript，沒有時互動模塊全部展開）、`motion`、`from-page`（換頁過來的，首頁大標題和走勢圖不再各自進場）、`page-in`、`theme-vt`。換頁時新頁面沿用現在的 class 和主題。
@@ -247,7 +254,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
   - 瀏覽器在切換的開始和結束一定會重算整頁樣式，所以首頁的元素要少。熱力圖把同樣深淺的格子合成一條路徑（`lib/heat-cells.ts`），首頁從 1023 個元素變成 605 個；不要改回一格一個元素。
   - 滑鼠煙霧等頁面出現 0.7 秒後才啟動，shader 在背景編譯；每一幀不能讀 `clientWidth`。
   - 影片用 `preload="none"`：瀏覽器一準備影片，畫面會停 0.1 秒以上。沒有封面的影片捲到附近才改成 `metadata`（`projects/[slug].astro`）。
-  - `/activity/` 的清單先放 6 天，其餘等畫面出來再補。
+  - `/activity/` 的清單等畫面出來兩幀後才放（先 6 天，其餘再補），不要和熱力圖擠在同一幀。
   - 試過用 Speculation Rules 在背景先準備整頁（prerender）：滑鼠停很久才點時差不多，但一停就點反而要等它做完（慢電腦上 0.18 秒變 1.4 秒），所以沒有採用。
   - 量到的結果（無頭 Chrome、本機伺服器、2048×1152、1.25 倍、使用者的顯示卡，144 Hz 一幀約 7 ms）：
     - 按下去到內容換好：重新載入的版本 54–140 ms，現在約 13–25 ms（剛開瀏覽器的第一次 23–60 ms）。
@@ -284,7 +291,7 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - 熱力圖換資料時（選了一天、抓到最新紀錄、換篩選），用鍵盤移到的那一天要保留（`heatmap.ts` 的 `byKey`），不然再按 Enter 不能取消、方向鍵會跳回今天。滑鼠和觸控不保留，換資料就收起提示框。
 - 抓到新紀錄時用 `patchFeed()` 只換有變的那幾天，不要整個清單重畫：訪客可能已經往下看、或焦點在某個連結上。上面插入新的日期時會自己把畫面移回原本看的那一天；`SmoothScroll.astro` 捲到一半時發現頁面被別的程式移動過（`written`），要整段跟著平移。
 - 走勢圖提示框的日期和這裡一樣是比賽當天（`contests.ts` 的 `contests`）；橫軸的位置還是用 rating 更新的時間。
-- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&p=平台&t=solve|contest&q=關鍵字`；按上一頁時網址會變回舊的條件，要用 `popstate` 重新讀（`/blog/` 也是）。
+- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&p=平台&t=solve|contest&q=關鍵字`；清單有多長、熱力圖往前移了多少記在 `history.state.feed`，按上一頁或重新整理才會和離開時一樣；重新整理前捲到哪裡記在 sessionStorage 的 `activity-scroll`。寫 `history.state` 前要確認 `index` 還是這一頁的：按了上一頁、新的一頁還沒換上來時，網址已經是別頁的。
 
 ### 分享預覽圖
 - `integrations/og-image.mjs`：建置完成後從每頁的 JSON-LD 讀標題、日期、標籤，用網站的字型轉成 SVG 路徑（`fontkitten`）再用 `sharp` 輸出 PNG。這兩個是 Astro 帶進來的套件，沒有另外列在 package.json；升級 Astro 後如果建置 log 出現「分享預覽圖產生失敗」，會自動改用 `public/og.png`，網站照常。
@@ -331,10 +338,10 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - 型別：`src/lib/types.ts` 的 `RatingsData`。CF unrated 帳號 rating＝0、沒有 rank，元件用 `contests.length === 0` 判斷。
 - 解題紀錄在 `src/data/solves.json`（型別 `SolvesData`）：`{ codeforces: { handle, days }, atcoder: { handle, days } }`，`days` 是「日期 → [[題目代號, 題名, 比賽代號?], …]」，一天一行。每題只算第一次 AC 的那一天（台北時間）。AtCoder 的比賽代號和題目代號推得出來的一樣時省略。
 - AtCoder Problems 題名清單裡的 `problem_index` 不可靠（abc288_a 標成 B），題號一律從題目代號最後一段取。題名清單 1 MB 以上，有新題目時才下載。
-- **TIOJ 系列**（TIOJ、NTUCPC、Sprout 同一套程式，沒有 API，`judges.mjs` 讀網頁）：先看個人頁寫的解題數，和 `solves.json` 的 `seen` 一樣就停，平常一次只發一個請求。變了才翻提交紀錄；還有找不到的才翻比賽的提交紀錄（比賽裡的提交不在一般清單裡，Sprout 的 42 題有 36 題是這樣）。原本的題目不會因為抓不到而消失。都是學生維護的小站，請求之間隔 0.7 秒，不要改快。
+- **TIOJ 系列**（TIOJ、NTUCPC、Sprout 同一套程式，沒有 API，`judges.mjs` 讀網頁）：先看個人頁寫的解題數，和 `solves.json` 的 `seen` 一樣就停，平常一次只發一個請求。變了才翻提交紀錄；還有找不到的才翻比賽的提交紀錄（比賽裡的提交不在一般清單裡，Sprout 的 42 題有 36 題是這樣）。原本的題目不會因為抓不到而消失。都是學生維護的小站，請求之間隔 0.7 秒，不要改快。 有題目查不到日期時（比賽還沒結束，看不到提交紀錄）不更新 `seen`，下次會再找；如果是永遠看不到的比賽，每次更新都會重翻一遍，log 會一直有警告，那時再想辦法。
 - **LeetCode**：公開 API 只給最近 20 題，而且是最近一次 AC 的時間，所以每次加進原本的紀錄、日期留比較早的。目前 16 題裡只看得到 14 題。
 - **其他 judge（2026-12-26 查過）**：CSES、ZeroJudge、洛谷要登入（ZeroJudge 的 robots.txt 也不讓程式讀提交紀錄；洛谷的帳號還沒實名，個人頁看不到）。DMOJ、Kattis、oj.uz、CodeChef、BOJ、TOJ、NTUJ、VJudge 等沒有 `friedturtleee`／`friedturtle` 這個帳號。不要叫使用者給密碼或 cookie。要加這些就用匯出檔：放進 `src/data/imports/<judge>.json`（`{ "handle": "", "days": { "2026-01-02": [["題號", "題名"]] } }`），新的 judge 要先在 `JUDGES` 加一筆。
-- 解題紀錄抓失敗、資料不完整時保留舊的（換帳號時不沿用），也不影響腳本的結束代碼。怎麼判斷：AtCoder 看題數有沒有變少；Codeforces 逐題比對（`restore()`），原本記在那一天的題目，**那天的提交都有結果、而且沒有 AC**（被 hack、重測沒過）才移除，**查不到提交或還在重測**的保留，新解的照樣加進去。不要改回只比題數、也不要因為少了一題就整份不更新：被 hack 一題、或一場 gym 被設成不公開之後，新解的題目會一直存不進去。`update-ratings.yml` 會 commit `ratings.json` 和 `solves.json` 兩個檔案。
+- 解題紀錄抓失敗、資料不完整時保留舊的（換帳號時，新帳號抓成功以前也先留著：可能只是打錯字，而 LeetCode 只給最近 20 題，丟掉就找不回來），也不影響腳本的結束代碼。怎麼判斷：AtCoder 看題數有沒有變少；Codeforces 逐題比對（`restore()`），原本記在那一天的題目，**那天的提交都有結果、而且沒有 AC**（被 hack、重測沒過）才移除，**查不到提交或還在重測**的保留，新解的照樣加進去。不要改回只比題數、也不要因為少了一題就整份不更新：被 hack 一題、或一場 gym 被設成不公開之後，新解的題目會一直存不進去。`update-ratings.yml` 會 commit `ratings.json` 和 `solves.json` 兩個檔案。
 - Claude 的沙盒連不到 codeforces.com／atcoder.jp；目前的 `ratings.json` 是用使用者電腦的內建瀏覽器抓真實資料後產生的（2026-12-21）。之後由 GitHub Actions 自動更新。
 
 ## 5. 怎麼跑、怎麼驗證
@@ -383,7 +390,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 ## 7. 待辦／還沒做的
 
-- [ ] 使用者看過 2026-12-26 晚上的修改後上傳（後台多了四個帳號欄位，會一起部署）。
+- [ ] 使用者看過 2026-12-26 深夜的修正後上傳（後台也有改，會一起部署）。
 - [ ] 使用者想放 CSES 的話，照 `GUIDE.md` 匯出一次 `cses.json`。
 - [ ] 使用者放正式專案進來（自己放，或用 `PROJECT-PACK.md` 讓其他專案的 AI 整理成 zip 再交給 Claude）。
 - [ ] 使用者要換成自己的內容：`profile.yaml`（about 還是「TODO」）、兩篇範例文章。`awards.yaml` 已是真實獎項（2026-12-22 用後台填的）。
@@ -398,6 +405,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2026-12-26**｜7e8d423 上線後的檢查與修正。**換頁**：其他頁面的程式先在背景載入，按鈕不再慢半拍；網站更新過時整頁重新載入；上一頁／下一頁不再跳到舊的位置；「回到頂端」「跳到主要內容」不再觸發換頁；改了系統的「減少動態效果」會生效；網路很慢時互動模塊仍然能用｜新增 `integrations/page-scripts.mjs`、`tests/page-scripts.test.mjs`；`astro.config.mjs`、`Layout.astro`、`SmoothScroll.astro`、`blog/index.astro`。**Activity**：上一頁和重新整理會回到一樣的範圍、長度、位置｜`activity.astro`。**抓取**：比賽進行中解的題目不再漏掉；改錯帳號不會丟掉紀錄｜`scripts/{judges,fetch-ratings}.mjs`、`tests/fetch-ratings.test.mjs`。**後台**：載入舊版本的個人資料或舊草稿時，後來才加的欄位不會變成空白存回去｜`admin/src/modules/site-content/{index,yamlio}.ts`、`admin/public/modules/site-content/list.js`、`admin/test/run.mjs`。**互動模塊**：直的截圖不超過一個畫面高；程式碼可以選取；少一個多餘的 Tab；沒有 JavaScript 時說明跟著標題｜`src/components/modules/`、`src/lib/projects.ts`。淺色主題有五個段位色太淡，加深到對比 4.5 以上｜`src/lib/ranks.ts`
 - **2026-12-26**｜站內換頁改用 ClientRouter，不再重新載入網頁：煙霧不中斷，看不到的段落晚一點才排版，影片捲到附近才準備；元件的程式都改成每換一頁重新啟動、離開時收掉｜新增 `src/lib/page.ts`；`Layout.astro`、`global.css`、`src/lib/heatmap.ts`、`src/components/` 的 `Activity`、`BackToTop`、`FluidCursor`、`Lightbox`、`Nav`、`Prose`、`QuickSearch`、`RatingChart`、`SmoothScroll`、`ThemeToggle`、`src/pages/{activity,blog/index,blog/[...slug],projects/[slug]}.astro`
 - **2026-12-26**｜Activity 加入 TIOJ、NTUCPC、Sprout、LeetCode（共 162 題），篩選按鈕依紀錄自動產生；CSES 可以自己匯出後合併；後台的個人資料可以改這幾個帳號｜新增 `scripts/{judges,solves-util}.mjs`、`scripts/export/cses.js`；`scripts/fetch-ratings.mjs`、`tests/fetch-ratings.test.mjs`、`src/data/{profile.yaml,solves.json}`、`src/lib/{activity,data,types}.ts`、`activity.astro`、`search.json.ts`、`admin/src/modules/site-content/sites.ts`
 - **2026-12-26**｜專案頁的互動模塊（程式碼、導覽圖、前後對照），CPH-FT 放了兩個｜新增 `src/components/modules/`；`projects.yaml`、`src/lib/{data,projects,types}.ts`、`projects/[slug].astro`、`global.css`、`GUIDE.md`、`DESIGN.md`、`PROJECT-PACK.md`
@@ -464,7 +472,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 7. 機密（GOOGLE_CLIENT_SECRET、SESSION_SECRET、GITHUB_TOKEN）只用 `wrangler secret put` 設定；`GOOGLE_CLIENT_ID`、`ALLOWED_EMAILS`、`ADMIN_ORIGIN` 不是機密，寫在 `wrangler.jsonc`，絕不進 repo；`.dev.vars` 已 gitignore。repo 公開沒問題（安全不靠藏程式碼）。
 
 8. 圖片上傳（`uploads.ts`）：只收 WebP／PNG／JPEG，看檔案開頭判斷、不看副檔名；**不收 SVG**（放上網站會變成 XSS）；上限 1.5 MB；檔名只留 `a-z0-9-` 加內容雜湊，只能寫進 `sites.ts` 設定的 `uploads.dir`；commit 訊息加 `[skip ci]`，不單獨觸發部署。
-9. 歷史版本是唯讀 API（commit 要是完整 40 碼 sha）；「復原」＝把舊內容載入畫面，再走正常存檔流程。
+9. 歷史版本是唯讀 API（commit 要是完整 40 碼 sha）；「復原」＝把舊內容載入畫面，再走正常存檔流程。個人資料的舊版本裡沒有的欄位不回傳（`omitMissing`），畫面用目前的內容補，不能當成空白。
 
 **模組（功能）架構**
 - 伺服器：`src/modules/<id>/` 實作 `AdminModule`（`src/modules/types.ts`：id、name（英文）、icon、`routes(router)`），在 `src/modules/index.ts` 註冊；API 自動掛在 `/api/m/<id>/…`。
@@ -480,4 +488,4 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - Websites（`site-content`；id 不要改，草稿和書籤都用它）：`sites.ts` 設定每個網站的 repo 與可編輯的集合；集合類型 `yaml-list`（獎項、專案）、`yaml-object`（個人資料，只改列出的欄位、保留註解）、`markdown-folder`（文章，frontmatter＋內文）。欄位類型見 `schema.ts`，伺服器端驗證在 `validate.ts`（`slug` 類型同一份清單裡不能重複：`checkUnique()`），YAML 讀寫（保留開頭註解、同行註解）在 `yamlio.ts`。文章列表用 GitHub GraphQL 一次讀完（失敗時改成一篇一篇讀、最多 40 篇）。部署狀態只看 `sites.ts` 的 `deployWorkflow`。
 - **個人網站的資料格式改了（例如 awards.yaml 加欄位），要同步改 `sites.ts` 的欄位設定**，以及 `admin/test/fixtures/` 的範例檔。
 
-**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程，暫存資料各放一個資料夾（`--persist-to`），不然同時啟動會搶同一個 SQLite 檔；255 項，包含日期排序、歷史版本、圖片上傳、偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本；第三次 2026-12-22：改版後，沒有安全漏洞，修正了 10 個會弄丟或寫錯內容的操作順序）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。
+**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程，暫存資料各放一個資料夾（`--persist-to`），不然同時啟動會搶同一個 SQLite 檔；256 項，包含日期排序、歷史版本、圖片上傳、偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本；第三次 2026-12-22：改版後，沒有安全漏洞，修正了 10 個會弄丟或寫錯內容的操作順序）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。

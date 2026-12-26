@@ -15,7 +15,7 @@ import CodeModule from '../../components/modules/CodeModule.astro';
 import CompareModule from '../../components/modules/CompareModule.astro';
 import TourModule from '../../components/modules/TourModule.astro';
 import { formatYearMonth, profile } from '../../lib/data';
-import { formatSize, getProjects, isLong } from '../../lib/projects';
+import { formatSize, getProjects, isLong, sizeStyle } from '../../lib/projects';
 
 // 只回傳網址：開發模式會記住這裡的結果，資料放在這裡的話，剛放進資料夾的檔案不會出現
 export async function getStaticPaths() {
@@ -90,7 +90,7 @@ const jsonLd = {
               class:list={['hero', { long: isLong(p.cover) }]}
               data-zoom
               data-reveal
-              style={p.cover.width ? `--r:${(p.cover.width / p.cover.height).toFixed(4)}${p.cover.vector ? '' : `;--w:${p.cover.width}px`}` : undefined}
+              style={sizeStyle(p.cover)}
             >
               <img
                 src={p.cover.url}

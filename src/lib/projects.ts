@@ -23,6 +23,9 @@ export interface Shot {
   vector: boolean;
 }
 
+/** 圖片的比例和原始寬度，給 CSS 用：最多一個畫面高、點陣圖不放大。讀不出尺寸就不限制 */
+export const sizeStyle = (s: Shot) => (s.width ? `--r:${(s.width / s.height).toFixed(4)}${s.vector ? '' : `;--w:${s.width}px`}` : undefined);
+
 export interface Download {
   name: string;
   url: string;

@@ -375,6 +375,10 @@ try {
   check('歷史版本：只列改過這個檔案的 commit', hist.commits.length === 5 && hist.commits.every((c) => /^[0-9a-f]{40}$/.test(c.sha)), JSON.stringify(hist));
   const old = await (await fetch(`${A}/api${SC}/projects/history/${hist.commits.at(-1).sha}`)).json();
   check('讀舊版本的內容', old.items?.length === 2 && old.items[0].name.startsWith('範例'));
+  // 後來才加的欄位（例如 handles.tioj）：舊版本裡沒有就不能回傳空白，不然載入舊版本再儲存會把現在的帳號清掉
+  const profHist = await (await fetch(`${A}/api${SC}/profile/history`)).json();
+  const oldProfile = await (await fetch(`${A}/api${SC}/profile/history/${profHist.commits.at(-1).sha}`)).json();
+  check('舊版本的個人資料：那時還沒有的欄位不回傳，刻意留空的照樣回傳', oldProfile.data.name === 'friedturtleee' && !('handles.tioj' in oldProfile.data) && 'handles.tioj' in profile.data && Object.values(oldProfile.data).every((v) => v !== undefined), JSON.stringify(oldProfile));
   const phist = await (await fetch(`${A}/api${SC}/blog/entries/dsu-notes/history`)).json();
   const pold = await (await fetch(`${A}/api${SC}/blog/entries/dsu-notes/history/${phist.commits[0].sha}`)).json();
   check('文章的歷史版本', phist.commits.length === 1 && typeof pold.body === 'string' && pold.data.title);

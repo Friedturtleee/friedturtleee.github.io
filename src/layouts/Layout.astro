@@ -61,6 +61,8 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
     <link rel="preload" href="/fonts/noto-sans-tc.woff2" as="font" type="font/woff2" crossorigin />
 
     {math && <link rel="stylesheet" href="/katex/katex.css" />}
+    {/* 建置時填入整個網站的程式清單（integrations/page-scripts.mjs） */}
+    <meta name="page-scripts" content="" />
 
     <meta property="og:type" content={type} />
     <meta property="og:title" content={title} />
@@ -116,6 +118,43 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
 
       const root = document.documentElement;
 
+      // ---- 其他頁面的程式 ----
+      const scriptsOf = (doc: Document) => doc.querySelector<HTMLMetaElement>('meta[name="page-scripts"]')?.content ?? '';
+      const version = scriptsOf(document);
+      let loading: Promise<unknown> | undefined;
+      /** 其他頁面的程式先載入（元件不在這一頁時什麼都不做），換過去才能馬上啟動，按鈕不用等下載 */
+      const loadScripts = () => {
+        loading ??= (async () => {
+          const files = version.split(' ').filter((f) => f && !document.querySelector(`script[src="${f}"], link[href="${f}"]`));
+          // 先確定抓得到再執行：import() 失敗過的檔案，有些瀏覽器在這個分頁裡不會再試，那一頁的程式就再也不能啟動
+          const ok = await Promise.all(files.map((f) => fetch(f, { priority: 'low' }).then(async (r) => (await r.arrayBuffer(), r.ok))));
+          if (ok.includes(false)) return; // 網站更新過，舊檔案已經不在了
+          for (const f of files) await import(/* @vite-ignore */ f);
+        })().catch(() => (loading = undefined)); // 沒有網路：下次換頁再試
+      };
+      const whenIdle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 200));
+      const afterLoad = () => whenIdle(loadScripts, { timeout: 2000 });
+      if (document.readyState === 'complete') afterLoad();
+      else window.addEventListener('load', afterLoad, { once: true });
+
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const reducedAtStart = reduced.matches;
+
+      document.addEventListener('astro:before-preparation', (e) => {
+        // 分頁開著的時候改了系統的「減少動態效果」：動畫、煙霧、平滑捲動都是載入時決定的，整頁重新載入。
+        // 上一頁、下一頁的網址已經換好了，照平常走，下次點連結再處理
+        if (reduced.matches !== reducedAtStart && e.navigationType !== 'traverse') return e.preventDefault();
+        loadScripts();
+        const load = e.loader;
+        e.loader = async () => {
+          await load();
+          if (e.defaultPrevented || e.signal.aborted || scriptsOf(e.newDocument) === version) return;
+          // 分頁開著的時候網站更新了：只換內容會讓新舊兩套程式一起跑（按一次變成按兩次），所以整頁重新載入
+          e.preventDefault();
+          if (e.navigationType === 'traverse') location.reload(); // 網址已經是新的，設成同一個網址不一定會重新載入
+        };
+      });
+
       // ---- 換頁 ----
       // 第一次排一整頁的中文字要 100 毫秒以上，畫面會停一下。所以從最上面開始看的時候，
       // 看不到的段落先不排（global.css 的 [data-later]），畫面出來以後再一點一點補上
@@ -131,9 +170,6 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
         if (later.length > 0) requestAnimationFrame(() => showLater(3));
       };
 
-      /** 按上一頁、下一頁時，那一頁原本捲到哪裡 */
-      let backTo: number | undefined;
-
       document.addEventListener('astro:before-swap', (e) => {
         // 新的一頁沿用現在的主題和狀態。from-page：整頁一起淡入，標題和走勢圖不用再各自進場；
         // page-in：換的那一刻全部直接是最後的樣子（global.css），畫面出來後就拿掉
@@ -142,9 +178,12 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
         next.className = root.className;
         next.classList.add('from-page', 'page-in');
         e.newDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', root.dataset.theme === 'light' ? '#ffffff' : '#000000');
-        backTo = e.navigationType === 'traverse' ? (history.state as { scrollY?: number } | null)?.scrollY : undefined;
+        // 上一頁、下一頁：ClientRouter 換好內容就會捲回原本的位置，但那時清單（/activity/）還沒產生，頁面不夠長。
+        // 先撐到夠長，等元件都啟動完再拿掉（見 astro:after-swap）
+        const traverse = e.navigationType === 'traverse';
+        if (traverse) e.newDocument.body.style.minHeight = '1000000px';
         // 上一頁、下一頁和連到某一段的要先知道整頁多高，照平常排
-        later = e.navigationType === 'traverse' || e.to.hash ? [] : [...e.newDocument.querySelectorAll<HTMLElement>(LATER)];
+        later = traverse || e.to.hash ? [] : [...e.newDocument.querySelectorAll<HTMLElement>(LATER)];
         later.forEach((el) => el.setAttribute('data-later', ''));
         // 先換內容再換樣式。Astro 預設反過來：樣式一換，馬上要丟掉的舊內容會先整頁重算一次
         e.swap = () => {
@@ -161,9 +200,14 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
         // 只淡入內容；導覽列和滑鼠煙霧一直都在
         if (root.classList.contains('motion')) document.querySelector('main')?.animate({ opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
         while (later.length > 0 && later[0].getBoundingClientRect().top < window.innerHeight) later.shift()!.removeAttribute('data-later');
-        // ClientRouter 已經捲過一次，但那時清單（/activity/）還沒產生，頁面不夠長。等元件都啟動完再捲一次
-        const y = backTo;
-        if (y !== undefined) queueMicrotask(() => Math.abs(window.scrollY - y) > 1 && window.scrollTo({ top: y, behavior: 'instant' }));
+        // 位置要用 ClientRouter 捲到的，不能用 history.state 裡的：按上一頁離開時它不會更新，會捲到舊的位置
+        if (document.body.style.minHeight) {
+          const y = window.scrollY;
+          queueMicrotask(() => {
+            document.body.style.minHeight = '';
+            window.scrollTo({ top: y, behavior: 'instant' });
+          });
+        }
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
             root.classList.remove('page-in');
@@ -183,6 +227,7 @@ const accentStyle = accentBand ? `--accent-d:${accentBand.color};--accent-l:${ac
 
       // ---- 捲動淡入：元素進入畫面時加上 .is-visible（只播一次，出現後就不再動） ----
       (window as Window & { __revealReady?: boolean }).__revealReady = true;
+      root.classList.add('js'); // 超過 3 秒才載入時已經被拿掉了，互動模塊要靠它
       const show = (el: Element) => el.classList.add('is-visible');
 
       onPage((signal) => {

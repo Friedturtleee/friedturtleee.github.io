@@ -9,6 +9,37 @@
   const root = document.documentElement;
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
+  /** 剛才用站內連結跳到的段落 */
+  let landed: HTMLElement | null = null;
+  /** 鍵盤焦點也移到跳到的地方，接著按 Tab 才會從那裡開始（瀏覽器原本就會這樣，被 preventDefault 擋掉了） */
+  const land = (el: HTMLElement) => {
+    if (!el.matches('a[href], button, input, select, textarea, [tabindex]')) {
+      el.tabIndex = -1;
+      el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
+    }
+    el.focus({ preventScroll: true });
+    landed = el;
+  };
+  const plainClick = (e: MouseEvent) => !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+  // 「跳到主要內容」和「回到頂端」只是捲動，不是換頁，不能交給 ClientRouter：它記得的網址沒有篩選條件
+  // （/activity/、/blog/ 是自己改網址的），會當成另一頁，把整頁重新抓一次。有平滑捲動時，「回到頂端」由下面處理
+  window.addEventListener(
+    'click',
+    (e) => {
+      const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a.skip-link, a[href="#top"]');
+      if (!a || !plainClick(e)) return;
+      const skip = a.classList.contains('skip-link');
+      const el = document.getElementById(a.hash.slice(1));
+      if (!el || (!skip && root.classList.contains('smooth-scroll'))) return;
+      e.preventDefault();
+      if (skip) el.scrollIntoView();
+      else window.scrollTo({ top: 0 });
+      land(el);
+    },
+    true,
+  );
+
   if (root.classList.contains('motion') && finePointer) {
     root.classList.add('smooth-scroll');
 
@@ -132,18 +163,6 @@
       target = clamp(target);
     });
 
-    /** 剛才用站內連結跳到的段落 */
-    let landed: HTMLElement | null = null;
-    /** 鍵盤焦點也移到跳到的地方，接著按 Tab 才會從那裡開始（瀏覽器原本就會這樣，被 preventDefault 擋掉了） */
-    const land = (el: HTMLElement) => {
-      if (!el.matches('a[href], button, input, select, textarea, [tabindex]')) {
-        el.tabIndex = -1;
-        el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
-      }
-      el.focus({ preventScroll: true });
-      landed = el;
-    };
-
     // 換頁：停下來，新的一頁從它自己的位置開始
     document.addEventListener('astro:before-swap', () => {
       cancelAnimationFrame(raf);
@@ -156,10 +175,9 @@
     // 同一頁的連結由這裡捲過去，先告訴換頁的程式（ClientRouter）不要處理
     window.addEventListener('click', (e) => (e.target as Element | null)?.closest('a[href^="#"]:not(.skip-link)')?.setAttribute('data-astro-reload', ''), true);
     document.addEventListener('click', (e) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (!plainClick(e)) return;
       const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href^="#"]');
-      // 「跳到主要內容」要連鍵盤焦點一起移過去，交給瀏覽器處理
-      if (!a || a.classList.contains('skip-link')) return;
+      if (!a) return;
       const id = decodeURIComponent(a.getAttribute('href')!.slice(1));
       const el = id ? document.getElementById(id) : null;
       if (!el) return;
@@ -167,8 +185,8 @@
       const from = window.scrollY;
       const pad = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
       const to = id === 'top' ? 0 : el.getBoundingClientRect().top + from - pad;
-      // 重複點同一個連結不要一直增加「上一頁」的紀錄
-      if (location.hash !== `#${encodeURIComponent(id)}` && location.hash !== `#${id}`) {
+      // 「回到頂端」不算瀏覽紀錄；重複點同一個連結也不要一直增加
+      if (id !== 'top' && location.hash !== `#${encodeURIComponent(id)}` && location.hash !== `#${id}`) {
         // 瀏覽紀錄由換頁的程式記，按上一頁才會回到對的地方。它會直接跳過去，所以先移回來再慢慢捲
         void navigate(`#${id}`);
         window.scrollTo({ top: from, behavior: 'instant' });

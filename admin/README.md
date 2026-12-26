@@ -313,7 +313,7 @@ npm.cmd run dev
 測試與型別檢查：
 
 ```powershell
-npm.cmd test         # 255 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
+npm.cmd test         # 256 個整合測試，不需要網路、不會碰到真的 repo 或 Google 帳號
 npm.cmd run typecheck
 ```
 

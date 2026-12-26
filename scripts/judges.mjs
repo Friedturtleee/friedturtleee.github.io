@@ -5,7 +5,7 @@
 //   2. 提交紀錄：有日期，但不含比賽裡的提交
 //   3. 還有找不到日期的題目時，才去翻比賽的提交紀錄（只看還沒結束、或註冊以後才結束的）
 // LeetCode 的公開 API 只給最近 20 題，所以每次抓到的都加進原本的紀錄裡。
-import { getJson, getText, groupByDay, mergeDays, sleep, toDay } from './solves-util.mjs';
+import { countSolves, getJson, getText, groupByDay, mergeDays, sleep, toDay } from './solves-util.mjs';
 
 export const TIOJ_SITES = {
   tioj: 'https://tioj.ck.tp.edu.tw',
@@ -100,7 +100,9 @@ export async function fetchTiojSolves(base, handle, before, opts = {}) {
   const have = new Set([...Object.values(known).flat(), ...accepted.map((s) => [s.id])].map(([id]) => id));
   /** 題目 → 哪一場比賽找到的 */
   const contestOf = new Map();
-  if (have.size < count || ids.some((id) => !have.has(id))) {
+  // 有題目後來不算 AC 時我們還是留著，所以不能只比總數：網站上多了幾題，這次就要找到幾題新的
+  const gained = before?.seen === undefined ? 0 : count - before.seen;
+  if (gained > have.size - countSolves(known) || have.size < count || ids.some((id) => !have.has(id))) {
     const contests = new Map();
     for (let page = 1; page <= MAX_PAGES; page++) {
       const list = parseTiojContests(await get(`/contests?page=${page}`)).filter((c) => !contests.has(c.path));
@@ -130,7 +132,8 @@ export async function fetchTiojSolves(base, handle, before, opts = {}) {
     solve[1] = parseTiojName(await tryGet(`${contest.path}/problems/${id}`), id);
     if (solve[1]) solve[2] = contest.id;
   }
-  return { days, seen: count };
+  // 有題目還查不到（例如比賽進行中，看不到提交紀錄）：不記下新的題數，下次才會再找
+  return { days, seen: missing > 0 ? before?.seen : count };
 }
 
 export async function fetchLeetCodeSolves(handle, before, opts = {}) {

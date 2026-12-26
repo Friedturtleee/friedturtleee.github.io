@@ -138,8 +138,8 @@ const listPosts = async (gh: GitHub, site: SiteConfig, col: MarkdownFolderCollec
 };
 
 /** 讀一個 YAML 集合（清單會先依日期排好） */
-const parseYaml = (col: Exclude<Collection, MarkdownFolderCollection>, text: string) => {
-  if (col.type === 'yaml-object') return { data: readObject(text, col.fields.map((f) => f.key), col.path) };
+const parseYaml = (col: Exclude<Collection, MarkdownFolderCollection>, text: string, { omitMissing = false } = {}) => {
+  if (col.type === 'yaml-object') return { data: readObject(text, col.fields.map((f) => f.key), col.path, omitMissing) };
   const items = readList(text, col.path);
   return { items: col.sortField ? sortByDate(items, col.sortField) : items };
 };
@@ -232,7 +232,7 @@ export const siteContent: AdminModule = {
       if (col.type === 'markdown-folder') throw new HttpError(404, '文章的紀錄要一篇一篇看。');
       const file = await GitHub.fromEnv(ctx.env).getFile(site.repo, col.path, getCommit(ctx));
       if (!file) throw new HttpError(404, '那個版本裡沒有這個檔案。');
-      return json(parseYaml(col, file.text));
+      return json(parseYaml(col, file.text, { omitMissing: true }));
     });
 
     r.get('/sites/:site/collections/:col/entries/:slug/history', async (ctx) => {

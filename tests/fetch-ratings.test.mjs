@@ -50,7 +50,7 @@ const setup = async () => {
   const ratingsPath = path.join(dir, 'ratings.json');
   const solvesPath = path.join(dir, 'solves.json');
   const opts = { profilePath, ratingsPath, solvesPath, fetchImpl, gapMs: 0, retryDelayMs: 0, log() {}, warn() {} };
-  return { site, ratings: () => run(opts), solves: () => runSolves(opts), profilePath, readRatings: () => readFile(ratingsPath, 'utf8'), readSolves: () => readFile(solvesPath, 'utf8') };
+  return { site, ratings: () => run(opts), solves: () => runSolves(opts), profilePath, solvesPath, readRatings: () => readFile(ratingsPath, 'utf8'), readSolves: () => readFile(solvesPath, 'utf8') };
 };
 
 test('以台北時間分日', () => {
@@ -271,6 +271,37 @@ test('TIOJ：題數沒變就只看個人頁；有新題目時舊的紀錄留著'
   assert.ok(!site.requests.some((p) => p.startsWith('/contests')), '一般提交就找得到，不用翻比賽');
 });
 
+test('TIOJ：比賽的提交還看不到時，下次會再找；原本的題目後來不算 AC 也不影響', async () => {
+  const site = tiojSite();
+  const fetchImpl = tiojFetch(site);
+  const run = (before) => fetchTiojSolves('https://tioj.test', 'turtle', before, { ...quiet, fetchImpl });
+  let now = await run(null);
+
+  // 多了一題，但只在還沒公開提交紀錄的比賽裡
+  site.count = 4;
+  site.contests.unshift(['9', '2026-04-01 14:00', '5:00']);
+  now = await run(now);
+  assert.equal(now.seen, 3, '還沒找齊，不記下新的題數');
+  site.inContest[9] = [row(9, 70, '2026-04-01 15:00:00', { contest: '/contests/9' })];
+  site.contestNames[70] = '比賽題';
+  now = await run(now);
+  assert.equal(now.seen, 4);
+  assert.deepEqual(now.days['2026-04-01'], [['70', '比賽題', '9']]);
+
+  // 一題重測後不算 AC：題目留著。之後比賽裡又解出一題，總數看起來沒有少，還是要找到
+  site.count = 3;
+  now = await run(now);
+  assert.equal(countSolves(now.days), 4);
+  site.count = 4;
+  site.inContest[9].push(row(10, 71, '2026-04-01 16:00:00', { contest: '/contests/9' }));
+  site.contestNames[71] = '第二題';
+  now = await run(now);
+  assert.equal(countSolves(now.days), 5);
+  site.requests.length = 0;
+  assert.deepEqual(await run(now), now);
+  assert.deepEqual(site.requests, ['/users/turtle'], '找齊之後又回到一次只發一個請求');
+});
+
 test('TIOJ：連不上、沒有這個帳號時是錯誤，不會變成零題', async () => {
   const site = tiojSite();
   site.down = true;
@@ -297,4 +328,13 @@ test('多個 judge：檔案裡的順序固定，一個失敗不影響其他的',
   assert.deepEqual(Object.keys(data), ['codeforces', 'atcoder', 'tioj', 'leetcode']);
   assert.equal(data.tioj, null);
   assert.ok(countSolves(data.codeforces.days) > 0 && site.nameRequests === 1);
+});
+
+test('改了帳號但抓不到：先留著原本的紀錄，抓到新帳號才換掉', async () => {
+  const { profilePath, solves, readSolves, solvesPath } = await setup();
+  const saved = { codeforces: null, atcoder: null, leetcode: { handle: 'Turtle', seen: 60, days: { '2026-01-01': [['old', 'Old']] } } };
+  await writeFile(solvesPath, JSON.stringify(saved));
+  await writeFile(profilePath, 'handles:\n  leetcode: tutrle\n'); // 打錯字；假網站沒有準備 LeetCode 的回應，會失敗
+  await solves();
+  assert.deepEqual(JSON.parse(await readSolves()).leetcode, saved.leetcode);
 });

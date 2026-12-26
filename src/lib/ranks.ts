@@ -17,26 +17,26 @@ export interface Band {
 }
 
 export const CF_BANDS: Band[] = [
-  { min: -Infinity, max: 1200, title: 'Newbie', color: '#b8b8b8', light: '#7a7a7a' },
+  { min: -Infinity, max: 1200, title: 'Newbie', color: '#b8b8b8', light: '#757575' },
   { min: 1200, max: 1400, title: 'Pupil', color: '#3fe060', light: '#16872f' },
-  { min: 1400, max: 1600, title: 'Specialist', color: '#1fe6d4', light: '#03998f' },
+  { min: 1400, max: 1600, title: 'Specialist', color: '#1fe6d4', light: '#03837a' },
   { min: 1600, max: 1900, title: 'Expert', color: '#5c84ff', light: '#2b50e6' },
   { min: 1900, max: 2100, title: 'Candidate Master', color: '#ea5cf2', light: '#a400a4' },
-  { min: 2100, max: 2300, title: 'Master', color: '#ffa31a', light: '#d97000' },
-  { min: 2300, max: 2400, title: 'International Master', color: '#ffa31a', light: '#d97000' },
+  { min: 2100, max: 2300, title: 'Master', color: '#ffa31a', light: '#b45d00' },
+  { min: 2300, max: 2400, title: 'International Master', color: '#ffa31a', light: '#b45d00' },
   { min: 2400, max: 2600, title: 'Grandmaster', color: '#ff4848', light: '#dc1f1f' },
   { min: 2600, max: 3000, title: 'International Grandmaster', color: '#ff4848', light: '#dc1f1f' },
   { min: 3000, max: Infinity, title: 'Legendary Grandmaster', color: '#ff4848', light: '#dc1f1f' },
 ];
 
 export const AC_BANDS: Band[] = [
-  { min: -Infinity, max: 400, title: '灰', color: '#b8b8b8', light: '#7a7a7a' },
+  { min: -Infinity, max: 400, title: '灰', color: '#b8b8b8', light: '#757575' },
   { min: 400, max: 800, title: '茶', color: '#d98c48', light: '#7d4012' },
   { min: 800, max: 1200, title: '綠', color: '#3fe060', light: '#16872f' },
-  { min: 1200, max: 1600, title: '水', color: '#1fe6e6', light: '#00959a' },
+  { min: 1200, max: 1600, title: '水', color: '#1fe6e6', light: '#008287' },
   { min: 1600, max: 2000, title: '青', color: '#5c84ff', light: '#2b50e6' },
-  { min: 2000, max: 2400, title: '黃', color: '#f2f23a', light: '#8f8a00' },
-  { min: 2400, max: 2800, title: '橙', color: '#ffa31a', light: '#d97000' },
+  { min: 2000, max: 2400, title: '黃', color: '#f2f23a', light: '#7c7800' },
+  { min: 2400, max: 2800, title: '橙', color: '#ffa31a', light: '#b45d00' },
   { min: 2800, max: Infinity, title: '赤', color: '#ff4848', light: '#dc1f1f' },
 ];
 

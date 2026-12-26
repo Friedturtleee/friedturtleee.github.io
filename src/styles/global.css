@@ -137,7 +137,7 @@ summary {
   touch-action: manipulation;
 }
 
-/* 關閉文字選取；輸入框與文章裡的程式碼除外（搜尋要能打字、程式碼要能選取複製） */
+/* 關閉文字選取；輸入框、文章和程式碼模塊裡的程式碼除外（搜尋要能打字、程式碼要能選取複製） */
 body {
   -webkit-user-select: none;
   user-select: none;

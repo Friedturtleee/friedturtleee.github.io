@@ -2,13 +2,13 @@
 // 互動模塊：導覽圖。點圖上的點或下面的名稱，畫面放大到那裡並說明；再點一次回到整張圖。
 // 沒有 JavaScript 時，說明全部直接列出來。
 import type { TourModule } from '../../lib/types';
-import type { Shot } from '../../lib/projects';
+import { sizeStyle, type Shot } from '../../lib/projects';
 
 const { module: m, image, id } = Astro.props as { module: TourModule; image: Shot; id: string };
 ---
 
 <div class="tour-module" data-tour>
-  <div class="frame">
+  <div class="frame" style={sizeStyle(image)}>
     <div class="stage" data-stage>
       <img src={image.url} width={image.width || undefined} height={image.height || undefined} alt={image.caption ?? m.title ?? ''} loading="lazy" decoding="async" data-fit="2000" />
       {/* 和下面的名稱是同一組，鍵盤和螢幕閱讀器用下面的就好 */}
@@ -65,7 +65,9 @@ const { module: m, image, id } = Astro.props as { module: TourModule; image: Sho
 </script>
 
 <style>
+  /* 直的截圖不要超過一個畫面高，說明才看得到（和專案頁的大圖一樣） */
   .frame {
+    max-width: min(100%, var(--w, 100%), calc(min(80vh, 720px) * var(--r, 1.6)));
     overflow: hidden;
     border-radius: var(--r-md);
     background: var(--c-raised);
@@ -161,5 +163,10 @@ const { module: m, image, id } = Astro.props as { module: TourModule; image: Sho
 
   :global(html:not(.js)) .points {
     display: grid;
+    gap: var(--s-4);
+  }
+
+  :global(html:not(.js)) .points li {
+    display: block;
   }
 </style>

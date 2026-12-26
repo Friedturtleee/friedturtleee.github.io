@@ -25,7 +25,7 @@ const themes = { dark: 'github-dark-default', light: 'github-light-high-contrast
     m.files.map((f, i) => (
       <div class:list={['file', { later: i > 0 }]} data-file data-state="idle">
         <div class="source" data-source tabindex="0" role="region" aria-label={`${f.name} 的程式碼`}>
-          <Code code={f.code.trimEnd()} lang={f.lang as 'cpp'} themes={themes} defaultColor="dark" />
+          <Code code={f.code.trimEnd()} lang={f.lang as 'cpp'} themes={themes} defaultColor="dark" tabindex="-1" />
         </div>
         <div class="panel">
           <div class="bar">
@@ -152,6 +152,10 @@ const themes = { dark: 'github-dark-default', light: 'github-light-high-contrast
     display: none;
   }
 
+  :global(html:not(.js)) .file.later {
+    margin-top: var(--s-6);
+  }
+
   .file[data-tone='bad'],
   [data-tone='bad'] {
     --tone: var(--c-project);
@@ -181,6 +185,8 @@ const themes = { dark: 'github-dark-default', light: 'github-light-high-contrast
     padding: var(--s-4) 0;
     font-size: 0.8125rem;
     line-height: 1.75;
+    -webkit-user-select: text;
+    user-select: text;
     counter-reset: line;
   }
 
@@ -308,6 +314,8 @@ const themes = { dark: 'github-dark-default', light: 'github-light-high-contrast
     overflow-wrap: anywhere;
     white-space: pre-wrap;
     font-size: 0.8125rem;
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   @media (max-width: 800px) {

@@ -89,14 +89,20 @@ const data = { handles: profile.handles, solves: solvesData, contests };
   import { fetchLive } from '../lib/live';
   import { acRank, cfRank, rankVars } from '../lib/ranks';
   import type { Profile, SolvesData } from '../lib/types';
-  import { onPage } from '../lib/page';
+  import { cameFromPage, onPage } from '../lib/page';
 
-  /** 上一次離開時的網址和已經顯示幾天：按上一頁回來時清單要一樣長，才捲得回原本的位置 */
-  let left = { url: '', days: 0 };
+  /**
+   * 記在每一筆瀏覽紀錄裡（history.state）：清單有多長、熱力圖往前移了多少。
+   * 按上一頁或重新整理時要和原本一樣，才捲得回原本的位置；index 是 ClientRouter 給的編號
+   */
+  type Entry = { index?: number; feed?: { days: number; shift: number } } | null;
+  /** 重新整理前捲到哪裡（上一頁、下一頁由 Layout.astro 處理） */
+  const SCROLL_KEY = 'activity-scroll';
 
   onPage((signal) => {
     if (!document.querySelector('[data-feed]')) return;
-    const path = location.pathname;
+    const entry = history.state as Entry;
+    const saved = entry?.feed;
     const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
     const initial = JSON.parse($('[data-activity-data]').textContent!) as { handles: Profile['handles']; solves: SolvesData; contests: Contest[] };
     let solves: Solve[] = allSolves(initial.solves);
@@ -115,7 +121,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     const state = {
       ...readUrl(),
       /** 熱力圖往前移了幾個半年 */
-      shift: 0,
+      shift: saved?.shift ?? 0,
     };
     const toQuery = () => {
       const p = new URLSearchParams();
@@ -125,9 +131,12 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       if (state.query) p.set('q', state.query);
       return p.toString();
     };
-    const saveUrl = () => {
+    const save = () => {
+      // 按了上一頁、新的一頁還沒換上來時，網址已經是別頁的，不能動
+      if (signal.aborted || (history.state as Entry)?.index !== entry?.index) return;
       const query = toQuery();
-      history.replaceState(history.state, '', `${location.pathname}${query && `?${query}`}${location.hash}`);
+      const feedState = { days: feed.childElementCount, shift: state.shift };
+      history.replaceState({ ...(history.state as Entry), feed: feedState }, '', `${location.pathname}${query && `?${query}`}${location.hash}`);
     };
 
     const today = () => taipeiDay(new Date());
@@ -234,10 +243,16 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     const more = $('[data-more]');
     const nothing = $('[data-nothing]');
     let queue: Day[] = [];
-    /** 這一頁現在的網址（離開時 location 可能已經是別頁了） */
-    let here = '';
     const showMore = (n = PAGE) => feed.append(...queue.splice(0, n).map(dayItem));
-    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && queue.length > 0 && refill(), { rootMargin: '800px 0px' });
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting) || queue.length === 0) return;
+        refill();
+        save();
+      },
+      { rootMargin: '800px 0px' },
+    );
+    signal.addEventListener('abort', () => io.disconnect());
     const refill = (n?: number) => {
       showMore(n);
       // 放完還是沒有填滿時，observer 不會再通知一次，重新觀察就會
@@ -292,8 +307,8 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       $(`[data-stat="${key}"]`).textContent = String(n);
     };
 
-    /** live：只是抓到新紀錄，篩選條件沒有變 */
-    const render = ({ live = false } = {}) => {
+    /** live：只是抓到新紀錄，篩選條件沒有變。later：清單先空著，之後才放 */
+    const render = ({ live = false, later = false } = {}) => {
       const { contests: cs, solves: ss } = filtered();
       const now = today();
 
@@ -330,7 +345,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       } else {
         queue = list;
         feed.replaceChildren();
-        refill(FIRST);
+        if (!later) refill(FIRST);
       }
 
       document.querySelectorAll<HTMLElement>('[data-platform]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.platform === state.platform)));
@@ -340,8 +355,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
         $('[data-day-text]').textContent = showDay(state.day);
         chip.setAttribute('aria-label', `${showDay(state.day)}，取消選取這一天`);
       }
-      saveUrl();
-      here = location.pathname + location.search;
+      save();
     };
 
     document.querySelectorAll<HTMLElement>('[data-platform]').forEach((b) =>
@@ -384,24 +398,39 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       while (state.shift < 0 && state.day > end()) state.shift++;
       while (state.shift > -40 && state.day < gridStart(end())) state.shift--;
     };
-    showDayRange();
+    if (!saved) showDayRange();
     findFirstTimes();
-    render();
-    if (here === left.url) while (feed.childElementCount < left.days && queue.length > 0) showMore();
+    // 從別頁點過來的：畫面出現後再放清單，不要全部擠在同一幀（內容正在淡入，看不出先後）
+    const later = cameFromPage() && !saved;
+    render({ later });
+    if (later) {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (signal.aborted || feed.childElementCount > 0) return; // 已經按了篩選
+          refill(FIRST);
+          save();
+        }),
+      );
+    }
+    // 按上一頁或重新整理回來的：清單馬上放到原本那麼長
+    if (saved) {
+      while (feed.childElementCount < saved.days && queue.length > 0) showMore();
+      save();
+    }
 
-    // 「回到頂端」會多一筆瀏覽紀錄，之後按上一頁時網址裡的條件可能和畫面不同
-    window.addEventListener(
-      'popstate',
-      () => {
-        if (location.pathname !== path || new URLSearchParams(location.search).toString() === toQuery()) return;
-        Object.assign(state, readUrl());
-        search.value = state.query;
-        showDayRange();
-        render();
-      },
-      { signal },
-    );
-    signal.addEventListener('abort', () => (left = { url: here, days: feed.childElementCount }));
+    // 重新整理、手機把分頁收掉再打開：瀏覽器捲回去的時候清單還沒產生，自己再捲一次
+    const index = entry?.index;
+    try {
+      const last = JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? 'null') as { index?: number; y: number } | null;
+      if (saved && !cameFromPage() && last && last.index === index) window.scrollTo({ top: last.y, behavior: 'instant' });
+    } catch {}
+    const keepScroll = () => {
+      try {
+        sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ index, y: Math.round(window.scrollY) }));
+      } catch {}
+    };
+    window.addEventListener('pagehide', keepScroll, { signal });
+    document.addEventListener('visibilitychange', () => document.hidden && keepScroll(), { signal });
 
     // ---- 最新紀錄 ----
     const dot = $('[data-live]');
@@ -558,6 +587,11 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     /* 換篩選條件時清單會先變短，留點高度頁面才不會跳動 */
     min-height: 40vh;
     align-content: start;
+  }
+
+  /* 換頁過來的前兩幀清單還沒放進來：先撐開，頁尾才不會閃一下 */
+  :global(html.page-in) .feed:empty {
+    min-height: 100vh;
   }
 
   .feed[hidden] {

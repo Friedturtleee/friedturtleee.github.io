@@ -376,7 +376,7 @@ export async function runSolves({
   const update = async ([key, handle, job]) => {
     if (!handle) return;
     // 換了帳號就不沿用舊帳號的紀錄
-    const before = old[key]?.handle === handle ? old[key] : null;
+    const before = String(old[key]?.handle ?? '').toLowerCase() === String(handle).toLowerCase() ? old[key] : null;
     try {
       let { days, rejected, seen } = await job(handle, before);
       const had = before ? countSolves(before.days) : 0;
@@ -402,7 +402,8 @@ export async function runSolves({
       log(`✓ ${key} 解題紀錄：${count} 題`);
     } catch (err) {
       warn(`⚠ ${key} 解題紀錄抓取失敗，保留舊資料：${err?.message ?? err}`);
-      next[key] = before;
+      // 新帳號抓成功以前先留著原本的：可能只是打錯字，而 LeetCode 只給最近 20 題，丟掉就找不回來了
+      next[key] = before ?? old[key] ?? null;
     }
   };
   await Promise.all(tasks.map(update));
