@@ -153,7 +153,8 @@
       "2026-12-24": [["1776F", "Train Splitting"], ["1572A", "Book"], ["2305F", "Tour Guides"], ["2305E", "No Trace"], ["2305D", "Separate Lily Pads"], ["2305C", "Who Clapped?"], ["2305B", "Stable Wall"], ["2305A", "Quiet-Hour Alarm"]],
       "2026-12-25": [["1473A", "Replacing Elements"], ["1525A", "Potion-making"], ["1738A", "Glory Addicts"], ["1919B", "Plus-Minus Split"], ["1712B", "Woeful Permutation"], ["1996A", "Legs"], ["937A", "Olympiad"], ["1294A", "Collecting Coins"], ["2055A", "Two Frogs"], ["1904B", "Collecting Game"], ["106925G", "Arithmetic Series"], ["106925I", "Case Closed"], ["106925E", "Protein Folding"], ["106925C", "Halfway There"], ["106925B", "Ace Up"]],
       "2026-12-26": [["106925A", "Odd XOR Tree"], ["106925F", "Clock Synchronization"], ["2147A", "Shortest Increasing Path"], ["2300A", "Blue Candies Only"], ["2300B", "Fish Love Bottle"], ["2300C", "Between Neighbors"], ["2300E", "Pochita the Rock!"]],
-      "2026-12-27": [["2300D", "As for Me, I Like Myself Very Much"]]
+      "2026-12-27": [["2300D", "As for Me, I Like Myself Very Much"]],
+      "2026-12-28": [["1029F", "Multicolored Markers"]]
     }
   },
   "atcoder": {
