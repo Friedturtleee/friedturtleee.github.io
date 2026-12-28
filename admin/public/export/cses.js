@@ -31,22 +31,29 @@
   if (solved.length === 0) return console.error('沒有找到解過的題目：請確認已經登入 cses.fi');
   const tasks = solved.filter((t) => !KNOWN.has(t.id));
 
+  /** 提交紀錄有幾頁。頭尾的「<」「>」沒有上一頁、下一頁時沒有 href */
+  const lastPage = (doc) => Math.max(1, ...[...doc.querySelectorAll('.pager a')].map((a) => Number((a.getAttribute('href') ?? '').match(/\/view\/\d+\/(\d+)\/?$/)?.[1] ?? 1)));
   /** 第一次 AC 的時間；查不到就是空字串 */
   const firstAc = async (id) => {
-    let doc = await page(`/problemset/view/${id}/`);
-    const numbers = [...doc.querySelectorAll('.pager a')].map((a) => Number(a.getAttribute('href').match(/\/(\d+)\/?$/)?.[1])).filter((n) => n && String(n) !== id);
-    let time = '';
+    const seen = new Map();
+    const open = async (n) => {
+      if (!seen.has(n)) seen.set(n, await page(`/problemset/view/${id}/${n > 1 ? n : ''}`));
+      return seen.get(n);
+    };
+    let last = 1;
+    // 頁數很多時，第一頁不一定列得出最後一頁：到了那一頁再看一次
+    for (let next = lastPage(await open(1)); next > last; next = lastPage(await open(last))) last = next;
     // 新的在上面，所以從最後一頁往回找最舊的一次 AC
-    for (let n = Math.max(1, ...numbers); n >= 1 && !time; n--) {
-      if (n > 1) doc = await page(`/problemset/view/${id}/${n}`);
-      else if (numbers.length > 0) doc = await page(`/problemset/view/${id}/`);
-      time = [...doc.querySelectorAll('tr')].filter((tr) => tr.querySelector('.task-score.full')).map((tr) => tr.textContent.match(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/)?.[0]).filter(Boolean).sort()[0] ?? '';
+    for (let n = last; n >= 1; n--) {
+      const times = [...(await open(n)).querySelectorAll('tr')].filter((tr) => tr.querySelector('.task-score.full')).map((tr) => tr.textContent.match(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/)?.[0]);
+      const time = times.filter(Boolean).sort()[0];
+      if (time) return time;
     }
-    return time;
+    return '';
   };
 
   const solves = [];
-  let failed = 0; // 連續幾題連不上
+  let failed = 0; // 連續幾題失敗
   let missed = 0;
   for (const [i, { id, name }] of tasks.entries()) {
     console.log(`${i + 1} / ${tasks.length}　${name}`);
@@ -57,7 +64,7 @@
       else console.warn(`查不到日期，跳過：${name}`);
     } catch (err) {
       // 前面查到的不能白費：先跳過這題，連續三題都不行就停下來，把已經有的交出去
-      console.warn(`連不上，跳過：${name}（${err.message}）`);
+      console.warn(`沒查到，跳過：${name}（${err.message}）`);
       missed++;
       if (++failed === 3) {
         missed += tasks.length - i - 1;
@@ -65,7 +72,7 @@
       }
     }
   }
-  if (solves.length === 0) return console.error(tasks.length === 0 ? '沒有新的題目，不用匯入。' : '一題都沒有查到，請確認網路和登入狀態後再試一次。');
+  if (solves.length === 0) return console.error(tasks.length === 0 ? '沒有新的題目，不用匯入。' : '一題都沒有查到。上面括號裡是原因：有 HTTP 或 fetch 是網路或登入的問題，其他的是腳本看不懂網頁，要修腳本。');
 
   // 日期換算（時區）在後台做，換一個時區不用重跑
   const result = JSON.stringify({ judge: 'cses', handle, partial: KNOWN.size > 0 || missed > 0, solves }, null, 1);

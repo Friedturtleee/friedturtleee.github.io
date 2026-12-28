@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
-最後更新：2026-12-28（熱力圖改成一年一張，已上傳）
+最後更新：2026-12-28（修正 CSES 匯出腳本，已上傳）
 
 ---
 
@@ -64,7 +64,7 @@
 - **Codeforces 的 AC 被 hack 或重測沒過**：腳本會把那一題移除，只用假資料測過，真的 API 是否這樣改 `verdict` 還沒遇到。
 - **2026-12-26 的網站修改**（7e8d423、43966cd）：在線上實際點過換頁、互動模塊、篩選。沒有在真的手機、Firefox、Safari 看過。
 - **後台的檔案上傳、匯入 zip、CSES 匯入**：只用假的 GitHub 測過。GitHub 沒有寫明建立檔案（git blob）的大小上限，後台設成 50 MB；真的太大時 GitHub 會拒絕，後台會說明，不會存到一半。
-- **CSES 匯出腳本**（`admin/public/export/cses.js`）：CSES 要登入，沒有實際跑過。網頁結構來自別人公開的紀錄。時區在後台匯入時選（預設芬蘭時間），第一次匯入前要拿一筆記得日期的提交核對。
+- **CSES 匯出腳本**（`admin/public/export/cses.js`）：2026-12-28 使用者第一次實際執行就失敗（分頁的「<」「>」沒有 `href`），已照兩份別人存下來的真實提交頁修正，等使用者再跑一次。提交超過一頁的樣子還沒看過真的。時區在後台匯入時選（預設芬蘭時間），第一次匯入前要拿一筆記得日期的提交核對。
 - **2026-12-25 的修改**：線上的網站檢查過；沒有在真的手機、Firefox、Safari 看過，登入後的後台只用假資料看過。動態頁即時更新時畫面不跳動（正在用滾輪捲動時）仍沒有在瀏覽器確認。
 - **`update-ratings.yml` 的重試和補部署**（2026-12-23 新增）：只用假的 `gh` 和本機的 git 測過，還沒在 GitHub 上跑過。上傳後手動跑一次 Update ratings，看「Check whether the last update was deployed」有沒有錯誤。
 - Firefox、真的 iPhone、真的注音輸入法、在線上後台上傳大圖。
@@ -417,6 +417,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2026-12-28**｜修正 CSES 匯出腳本每一題都失敗：提交頁頭尾的「<」「>」沒有 `href`；只有一頁的題目不再多抓一次；失敗時不再一律說「連不上」｜`admin/public/export/cses.js`
 - **2026-12-28**｜解題熱力圖改成一年一張圖（1 月到 12 月），上面用年份按鈕切換，取代「最近 53 週」和往前半年的箭頭；手機改成上、下半年兩排，不再藏起左半年；年份寫進網址 `?y=`｜`src/lib/{activity,heat-cells,heatmap}.ts`、`src/components/{Heatmap,Activity}.astro`、`src/pages/activity.astro`、`DESIGN.md`、`GUIDE.md`
 - **2026-12-26**｜後台可以做完所有操作，不用手動放檔案。**專案**：上傳、改名、刪除檔案，和文字一起變成一個 commit；匯入 zip、複製提示詞；互動模塊編輯器；詳細說明的工具列和預覽；歷史版本連檔案一起放回來。**Activity 頁**：每個 judge 的狀況，複製 CSES 腳本、貼回、預覽、匯入。**清單存檔**：沒改到的項目不重新排版｜新增 `admin/src/modules/site-content/{files,modules,solves}.ts`、`admin/public/{zip,strip-metadata}.js`、`admin/public/modules/site-content/{files,modules,solves,solves-data}.js`、`admin/test/make-zip.mjs`；`scripts/export/cses.js` 搬到 `admin/public/export/`；`admin/src/lib/github.ts`、`admin/src/modules/site-content/{index,schema,sites,validate,yamlio}.ts`、`admin/public/{app,ui}.js`、`app.css`、`admin/public/modules/site-content/{form,list,shared}.js`、`admin/public/modules/site-content.js`、`admin/test/{mock-github,run}.mjs`、`GUIDE.md`、`PROJECT-PACK.md`、`DESIGN.md`、`admin/README.md`。**審查後修正的重點**：改名或新增後在同一頁刪除，檔案會留在網站上；載入舊版本時檔案跟丟；檔案總管和 7-Zip 壓的 zip 中文檔名變亂碼；縮圖指到不存在的資料夾；刪掉重建同名專案存不了；CSES 查到一半斷線會全部白費；缺欄位的模塊讓編輯器卡死；太長的中文檔名會讓網站無法更新；存檔成功但回應斷線時，接著改草稿會和資料夾脫鉤（可能刪到檔案）；複製專案後縮圖指到原本的專案；只換輸出的先後存不進去；兩個專案對調名稱後載入舊版本會混在一起
 - **2026-12-26**｜7e8d423 上線後的檢查與修正。**換頁**：其他頁面的程式先在背景載入，按鈕不再慢半拍；網站更新過時整頁重新載入；上一頁／下一頁不再跳到舊的位置；「回到頂端」「跳到主要內容」不再觸發換頁；改了系統的「減少動態效果」會生效；網路很慢時互動模塊仍然能用｜新增 `integrations/page-scripts.mjs`、`tests/page-scripts.test.mjs`；`astro.config.mjs`、`Layout.astro`、`SmoothScroll.astro`、`blog/index.astro`。**Activity**：上一頁和重新整理會回到一樣的範圍、長度、位置｜`activity.astro`。**抓取**：比賽進行中解的題目不再漏掉；改錯帳號不會丟掉紀錄｜`scripts/{judges,fetch-ratings}.mjs`、`tests/fetch-ratings.test.mjs`。**後台**：載入舊版本的個人資料或舊草稿時，後來才加的欄位不會變成空白存回去｜`admin/src/modules/site-content/{index,yamlio}.ts`、`admin/public/modules/site-content/list.js`、`admin/test/run.mjs`。**互動模塊**：直的截圖不超過一個畫面高；程式碼可以選取；少一個多餘的 Tab；沒有 JavaScript 時說明跟著標題｜`src/components/modules/`、`src/lib/projects.ts`。淺色主題有五個段位色太淡，加深到對比 4.5 以上｜`src/lib/ranks.ts`
