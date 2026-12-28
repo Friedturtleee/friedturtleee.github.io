@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
-最後更新：2026-12-27（後台可以做完所有操作，已上傳）
+最後更新：2026-12-28（熱力圖改成一年一張，已上傳）
 
 ---
 
@@ -12,6 +12,8 @@
 ### 一句話
 
 個人網站和後台都已上線、正常運作。後台現在可以做完所有操作，不用手動放檔案。
+
+**2026-12-28（已上傳）**：解題熱力圖改成一年一張圖，用年份按鈕切換（首頁和 `/activity/`）。規則在第 4 節「動態頁（/activity/）與熱力圖」。
 
 **2026-12-26 深夜（12-27 上傳）：不用再手動放檔案**，以前要放進 repo 的東西都能在後台做：
 - **專案的檔案**：上傳、改名、刪除、換縮圖、網頁作品，和文字一起變成一個 commit；改資料夾名稱、刪除專案時檔案跟著搬或刪。
@@ -178,8 +180,8 @@ src/
     ranks.ts            段位與段位色（color＝深色主題、light＝淺色主題）、rankVars()
     blog.ts             getPosts()、readingMinutes()、postUrl()、lastModified()、relatedPosts()、plainText()（搜尋用）
     activity.ts         認得哪些 judge（JUDGES：名稱、題目網址）；解題與比賽紀錄的計算（網址、日期、熱力圖深淺、連續天數、比賽當天是哪天）；純函式，建置時和瀏覽器共用
-    heat-cells.ts       熱力圖格子的畫法：同樣深淺的合成一條路徑（建置時和瀏覽器共用）
-    heatmap.ts          熱力圖在瀏覽器裡的部分（提示框、鍵盤、點選、換資料）
+    heat-cells.ts       熱力圖格子的畫法：上、下半年兩塊，同樣深淺的合成一條路徑（建置時和瀏覽器共用）
+    heatmap.ts          熱力圖在瀏覽器裡的部分（提示框、鍵盤、點選、換資料、換年份）
     page.ts             onPage()：每換到一頁就啟動元件，離開時收掉監聽（見第 4 節「換頁」）
     after-layout.ts     第一次排版後才執行（一開始就要量位置的程式用，避免換頁卡頓）
     live.ts             /activity/ 打開時直接向 Codeforces、AtCoder Problems 抓最新紀錄
@@ -295,11 +297,13 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - **Judge**：`lib/activity.ts` 的 `JUDGES` 列出所有認得的 judge，順序就是篩選按鈕的順序，有紀錄的才有按鈕。只有 CF 和 AtCoder 有比賽和即時更新，其他的網站不讓瀏覽器跨站讀取，每 6 小時由 GitHub Actions 更新。
 - 資料先內嵌在頁面裡（`solves.json`、`ratings.json`），`live.ts` 再補上最新的（暫存 5 分鐘在 sessionStorage）。抓不到就維持內嵌的資料，頁面照常；只抓到一部分時照用，但不暫存、也不顯示「已更新到最新」（`complete`）。Codeforces 每 2 秒只收一個請求，所以兩個請求錯開 2.1 秒。訪客的瀏覽器會直接連到 codeforces.com 和 kenkoooo.com。AtCoder 的 rating 和題名不開放跨網站讀取，所以新的 AtCoder 題目先只顯示題號，rating 等 GitHub Actions 更新。
 - CF 的比賽日期是 rating 更新的時間，常常已經是隔天；`placeContests()` 用「往前三天內第一次解出這場題目的那天」當比賽日。
-- 熱力圖的「今天」是訪客打開網頁那一刻的台北日期，不是建置日期。深淺門檻在 `heatLevel()`（1、3、5、7 題）。
+- **熱力圖一年一張**：格子的位置由 `yearGrid(年份)` 算，圖分成上、下半年兩個 SVG（`heat-cells.ts`）：寬螢幕左右相接，手機上下兩排，所以沒有藏起來的日子。通常 53 直排，2028 年是 54，寬度不要寫死。年份按鈕列的是有紀錄的年份（`yearsOf()`），新的一年還沒解題之前停在前一年，不會一打開就是空的圖。
+- 看哪一年寫在網址 `?y=2025`；最近一年不寫，選了某一天（`?d=`）時就用那一天的年份。換年份會取消選到的那一天。清單從那一年的最後一天開始，捲下去會接著更早的年份。
+- 熱力圖的「今天」是訪客打開網頁那一刻的台北日期，不是建置日期，之後的日子不能選。深淺門檻在 `heatLevel()`（1、3、5、7 題）。
 - 熱力圖換資料時（選了一天、抓到最新紀錄、換篩選），用鍵盤移到的那一天要保留（`heatmap.ts` 的 `byKey`），不然再按 Enter 不能取消、方向鍵會跳回今天。滑鼠和觸控不保留，換資料就收起提示框。
 - 抓到新紀錄時用 `patchFeed()` 只換有變的那幾天，不要整個清單重畫：訪客可能已經往下看、或焦點在某個連結上。上面插入新的日期時會自己把畫面移回原本看的那一天；`SmoothScroll.astro` 捲到一半時發現頁面被別的程式移動過（`written`），要整段跟著平移。
 - 走勢圖提示框的日期和這裡一樣是比賽當天（`contests.ts` 的 `contests`）；橫軸的位置還是用 rating 更新的時間。
-- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&p=平台&t=solve|contest&q=關鍵字`；清單有多長、熱力圖往前移了多少記在 `history.state.feed`，按上一頁或重新整理才會和離開時一樣；重新整理前捲到哪裡記在 sessionStorage 的 `activity-scroll`。寫 `history.state` 前要確認 `index` 還是這一頁的：按了上一頁、新的一頁還沒換上來時，網址已經是別頁的。
+- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&y=年份&p=平台&t=solve|contest&q=關鍵字`；清單有多長記在 `history.state.feed`，按上一頁或重新整理才會和離開時一樣；重新整理前捲到哪裡記在 sessionStorage 的 `activity-scroll`。寫 `history.state` 前要確認 `index` 還是這一頁的：按了上一頁、新的一頁還沒換上來時，網址已經是別頁的。
 
 ### 分享預覽圖
 - `integrations/og-image.mjs`：建置完成後從每頁的 JSON-LD 讀標題、日期、標籤，用網站的字型轉成 SVG 路徑（`fontkitten`）再用 `sharp` 輸出 PNG。這兩個是 Astro 帶進來的套件，沒有另外列在 package.json；升級 Astro 後如果建置 log 出現「分享預覽圖產生失敗」，會自動改用 `public/og.png`，網站照常。
@@ -413,6 +417,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2026-12-28**｜解題熱力圖改成一年一張圖（1 月到 12 月），上面用年份按鈕切換，取代「最近 53 週」和往前半年的箭頭；手機改成上、下半年兩排，不再藏起左半年；年份寫進網址 `?y=`｜`src/lib/{activity,heat-cells,heatmap}.ts`、`src/components/{Heatmap,Activity}.astro`、`src/pages/activity.astro`、`DESIGN.md`、`GUIDE.md`
 - **2026-12-26**｜後台可以做完所有操作，不用手動放檔案。**專案**：上傳、改名、刪除檔案，和文字一起變成一個 commit；匯入 zip、複製提示詞；互動模塊編輯器；詳細說明的工具列和預覽；歷史版本連檔案一起放回來。**Activity 頁**：每個 judge 的狀況，複製 CSES 腳本、貼回、預覽、匯入。**清單存檔**：沒改到的項目不重新排版｜新增 `admin/src/modules/site-content/{files,modules,solves}.ts`、`admin/public/{zip,strip-metadata}.js`、`admin/public/modules/site-content/{files,modules,solves,solves-data}.js`、`admin/test/make-zip.mjs`；`scripts/export/cses.js` 搬到 `admin/public/export/`；`admin/src/lib/github.ts`、`admin/src/modules/site-content/{index,schema,sites,validate,yamlio}.ts`、`admin/public/{app,ui}.js`、`app.css`、`admin/public/modules/site-content/{form,list,shared}.js`、`admin/public/modules/site-content.js`、`admin/test/{mock-github,run}.mjs`、`GUIDE.md`、`PROJECT-PACK.md`、`DESIGN.md`、`admin/README.md`。**審查後修正的重點**：改名或新增後在同一頁刪除，檔案會留在網站上；載入舊版本時檔案跟丟；檔案總管和 7-Zip 壓的 zip 中文檔名變亂碼；縮圖指到不存在的資料夾；刪掉重建同名專案存不了；CSES 查到一半斷線會全部白費；缺欄位的模塊讓編輯器卡死；太長的中文檔名會讓網站無法更新；存檔成功但回應斷線時，接著改草稿會和資料夾脫鉤（可能刪到檔案）；複製專案後縮圖指到原本的專案；只換輸出的先後存不進去；兩個專案對調名稱後載入舊版本會混在一起
 - **2026-12-26**｜7e8d423 上線後的檢查與修正。**換頁**：其他頁面的程式先在背景載入，按鈕不再慢半拍；網站更新過時整頁重新載入；上一頁／下一頁不再跳到舊的位置；「回到頂端」「跳到主要內容」不再觸發換頁；改了系統的「減少動態效果」會生效；網路很慢時互動模塊仍然能用｜新增 `integrations/page-scripts.mjs`、`tests/page-scripts.test.mjs`；`astro.config.mjs`、`Layout.astro`、`SmoothScroll.astro`、`blog/index.astro`。**Activity**：上一頁和重新整理會回到一樣的範圍、長度、位置｜`activity.astro`。**抓取**：比賽進行中解的題目不再漏掉；改錯帳號不會丟掉紀錄｜`scripts/{judges,fetch-ratings}.mjs`、`tests/fetch-ratings.test.mjs`。**後台**：載入舊版本的個人資料或舊草稿時，後來才加的欄位不會變成空白存回去｜`admin/src/modules/site-content/{index,yamlio}.ts`、`admin/public/modules/site-content/list.js`、`admin/test/run.mjs`。**互動模塊**：直的截圖不超過一個畫面高；程式碼可以選取；少一個多餘的 Tab；沒有 JavaScript 時說明跟著標題｜`src/components/modules/`、`src/lib/projects.ts`。淺色主題有五個段位色太淡，加深到對比 4.5 以上｜`src/lib/ranks.ts`
 - **2026-12-26**｜站內換頁改用 ClientRouter，不再重新載入網頁：煙霧不中斷，看不到的段落晚一點才排版，影片捲到附近才準備；元件的程式都改成每換一頁重新啟動、離開時收掉｜新增 `src/lib/page.ts`；`Layout.astro`、`global.css`、`src/lib/heatmap.ts`、`src/components/` 的 `Activity`、`BackToTop`、`FluidCursor`、`Lightbox`、`Nav`、`Prose`、`QuickSearch`、`RatingChart`、`SmoothScroll`、`ThemeToggle`、`src/pages/{activity,blog/index,blog/[...slug],projects/[slug]}.astro`

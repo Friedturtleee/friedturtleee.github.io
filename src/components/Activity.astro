@@ -3,7 +3,7 @@
 import Heatmap from './Heatmap.astro';
 import Icon from './Icon.astro';
 import Stats from './Stats.astro';
-import { countByDay, solveStats, taipeiDay } from '../lib/activity';
+import { countByDay, solveStats, yearsOf } from '../lib/activity';
 import { contests, solves } from '../lib/contests';
 
 const stats = solveStats(solves);
@@ -25,12 +25,12 @@ const data = { solves: countByDay(solves), contests: countByDay(contests) };
       { icon: 'flame', label: '最長連續解題天數', value: String(stats.streak) },
     ]}
   />
-  <Heatmap counts={data.solves} end={taipeiDay(new Date())} label="每天的解題數，可用方向鍵逐日查看，按 Enter 看那天的紀錄" />
+  <Heatmap {...data} years={yearsOf([...Object.keys(data.solves), ...Object.keys(data.contests)])} label="每天的解題數，可用方向鍵逐日查看，按 Enter 看那天的紀錄" />
   <script type="application/json" data-activity-data set:html={JSON.stringify(data)} />
 </article>
 
 <script>
-  import { taipeiDay } from '../lib/activity';
+  import { taipeiDay, yearsOf } from '../lib/activity';
   import { setupHeatmap } from '../lib/heatmap';
   import { onPage } from '../lib/page';
   import { navigate } from 'astro:transitions/client';
@@ -40,15 +40,21 @@ const data = { solves: countByDay(solves), contests: countByDay(contests) };
     const el = root?.querySelector<HTMLElement>('[data-heatmap]');
     const json = root?.querySelector('[data-activity-data]')?.textContent;
     if (el && json) {
-      const heat = setupHeatmap(
-        el,
-        (day) => {
-          void navigate(`/activity/?d=${day}`);
+      const data = JSON.parse(json) as { solves: Record<string, number>; contests: Record<string, number> };
+      const years = yearsOf([...Object.keys(data.solves), ...Object.keys(data.contests)]);
+      let year = years[0];
+      if (!year) return;
+      const heat = setupHeatmap(el, {
+        onPick: (day) => void navigate(`/activity/?d=${day}`),
+        onYear: (y) => {
+          year = y;
+          update();
         },
-        { tapTwice: true, signal },
-      );
-      // 用訪客打開網頁的這一天，不是建置的那一天。格子建置時就畫好了，等瀏覽器有空再對日期，不要擠在換頁的時候
-      const update = () => heat.update({ end: taipeiDay(new Date()), ...JSON.parse(json) });
+        tapTwice: true,
+        signal,
+      });
+      // 今天是訪客打開網頁的這一天，不是建置的那一天。格子建置時就畫好了，等瀏覽器有空再啟動，不要擠在換頁的時候
+      const update = () => heat.update({ today: taipeiDay(new Date()), year, years, ...data });
       if ('requestIdleCallback' in window) requestIdleCallback(update, { timeout: 1000 });
       else setTimeout(update, 200);
     }

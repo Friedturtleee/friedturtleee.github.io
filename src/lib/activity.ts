@@ -100,15 +100,25 @@ export const addDays = (day: string, n: number) => new Date(toMs(day) + n * DAY_
 /** "2026-12-22" → "2026/12/22" */
 export const showDay = (day: string) => day.replaceAll('-', '/');
 
-/** 熱力圖有幾直排（一排一週，星期日在最上面） */
-export const WEEKS = 53;
-/** 最後一排是 end 那一週時，左上角是哪一天 */
-export const gridStart = (end: string) => addDays(end, -new Date(toMs(end)).getUTCDay() - (WEEKS - 1) * 7);
-/** 每個月的標籤放在哪一直排（1 號所在的那一週） */
-export const monthLabels = (start: string) =>
-  Array.from({ length: WEEKS * 7 }, (_, i) => ({ col: Math.floor(i / 7), day: addDays(start, i) }))
-    .filter(({ day }) => day.endsWith('-01'))
-    .map(({ col, day }) => ({ col, month: Number(day.slice(5, 7)) }));
+/** 熱力圖一張圖是一個年度：一直排是一週，星期日在最上面 */
+export interface YearGrid {
+  year: number;
+  /** 左上角那一格是哪一天（可能是前一年的） */
+  start: string;
+  /** 1 月 1 日、12 月 31 日是第幾格 */
+  first: number;
+  last: number;
+  /** 有幾直排：通常 53，閏年從星期六開始時 54（例如 2028） */
+  weeks: number;
+}
+export const yearGrid = (year: number): YearGrid => {
+  const first = new Date(toMs(`${year}-01-01`)).getUTCDay();
+  const last = first + (toMs(`${year}-12-31`) - toMs(`${year}-01-01`)) / DAY_MS;
+  return { year, start: addDays(`${year}-01-01`, -first), first, last, weeks: Math.floor(last / 7) + 1 };
+};
+
+/** 有紀錄的年份，新的在前面。新的一年還沒有紀錄時不列，才不會一打開就是空的圖 */
+export const yearsOf = (days: Iterable<string>) => [...new Set(Array.from(days, (d) => Number(d.slice(0, 4))))].sort((a, b) => b - a);
 
 /** 一天的數量 → 熱力圖深淺（0–4） */
 export const heatLevel = (n: number) => (n >= 7 ? 4 : n >= 5 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0);

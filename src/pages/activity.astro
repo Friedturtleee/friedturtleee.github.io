@@ -9,7 +9,7 @@ import Stats from '../components/Stats.astro';
 import Icon from '../components/Icon.astro';
 import Footer from '../components/Footer.astro';
 import BackToTop from '../components/BackToTop.astro';
-import { countByDay, JUDGE_KEYS, JUDGES, solveStats, taipeiDay } from '../lib/activity';
+import { countByDay, JUDGE_KEYS, JUDGES, solveStats, yearsOf } from '../lib/activity';
 import { contests, solves } from '../lib/contests';
 import { profile, solves as solvesData } from '../lib/data';
 
@@ -38,12 +38,8 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     </header>
 
     <section class="container" aria-label="熱力圖" data-reveal>
-      <Heatmap counts={countByDay(solves)} end={taipeiDay(new Date())} label="每天的解題數，可用方向鍵逐日查看，按 Enter 只看那一天">
-        <div slot="controls" class="range">
-          <button type="button" class="icon-btn" data-shift="-1" aria-label="往前半年"><Icon name="left" size={18} /></button>
-          <button type="button" class="icon-btn" data-shift="1" aria-label="往後半年"><Icon name="right" size={18} /></button>
-          <span class="live" data-live="loading" title="即時更新中"></span>
-        </div>
+      <Heatmap solves={countByDay(solves)} contests={countByDay(contests)} years={yearsOf([...solves, ...contests].map((x) => x.day))} label="每天的解題數，可用方向鍵逐日查看，按 Enter 只看那一天">
+        <span slot="controls" class="live" data-live="loading" title="即時更新中"></span>
       </Heatmap>
     </section>
 
@@ -84,7 +80,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
 </Layout>
 
 <script>
-  import { addDays, allSolves, countByDay, gridStart, placeContests, showDay, solveStats, taipeiDay, type Contest, type Solve } from '../lib/activity';
+  import { allSolves, countByDay, placeContests, showDay, solveStats, taipeiDay, yearsOf, type Contest, type Solve } from '../lib/activity';
   import { setupHeatmap } from '../lib/heatmap';
   import { fetchLive } from '../lib/live';
   import { acRank, cfRank, rankVars } from '../lib/ranks';
@@ -92,10 +88,10 @@ const data = { handles: profile.handles, solves: solvesData, contests };
   import { cameFromPage, onPage } from '../lib/page';
 
   /**
-   * 記在每一筆瀏覽紀錄裡（history.state）：清單有多長、熱力圖往前移了多少。
+   * 記在每一筆瀏覽紀錄裡（history.state）：清單有多長。
    * 按上一頁或重新整理時要和原本一樣，才捲得回原本的位置；index 是 ClientRouter 給的編號
    */
-  type Entry = { index?: number; feed?: { days: number; shift: number } } | null;
+  type Entry = { index?: number; feed?: { days: number } } | null;
   /** 重新整理前捲到哪裡（上一頁、下一頁由 Layout.astro 處理） */
   const SCROLL_KEY = 'activity-scroll';
 
@@ -116,16 +112,15 @@ const data = { handles: profile.handles, solves: solvesData, contests };
         kind: ['solve', 'contest'].includes(params.get('t') ?? '') ? params.get('t')! : '',
         query: params.get('q') ?? '',
         day: /^\d{4}-\d{2}-\d{2}$/.test(params.get('d') ?? '') ? params.get('d') : null,
+        /** 看哪一年；null 是最近一年。選了某一天時就是那一天的年份 */
+        year: Number(params.get('d')?.slice(0, 4) ?? params.get('y')) || null,
       };
     };
-    const state = {
-      ...readUrl(),
-      /** 熱力圖往前移了幾個半年 */
-      shift: saved?.shift ?? 0,
-    };
+    const state = readUrl();
     const toQuery = () => {
       const p = new URLSearchParams();
       if (state.day) p.set('d', state.day);
+      else if (state.year) p.set('y', String(state.year));
       if (state.platform) p.set('p', state.platform);
       if (state.kind) p.set('t', state.kind);
       if (state.query) p.set('q', state.query);
@@ -135,12 +130,11 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       // 按了上一頁、新的一頁還沒換上來時，網址已經是別頁的，不能動
       if (signal.aborted || (history.state as Entry)?.index !== entry?.index) return;
       const query = toQuery();
-      const feedState = { days: feed.childElementCount, shift: state.shift };
+      const feedState = { days: feed.childElementCount };
       history.replaceState({ ...(history.state as Entry), feed: feedState }, '', `${location.pathname}${query && `?${query}`}${location.hash}`);
     };
 
     const today = () => taipeiDay(new Date());
-    const HALF_YEAR = 26 * 7;
 
     // ---- 建立畫面 ----
     const icon = (name: string) => $<HTMLTemplateElement>('[data-icons]').content.querySelector(`[data-icon="${name}"] svg`)!.cloneNode(true) as SVGElement;
@@ -296,10 +290,18 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       setTimeout(() => (root.style.overflowAnchor = ''), 200);
     };
 
-    const heat = setupHeatmap($('[data-heatmap]'), (day) => {
-      state.day = state.day === day ? null : day;
-      render();
-    }, { signal });
+    const heat = setupHeatmap($('[data-heatmap]'), {
+      onPick: (day) => {
+        state.day = state.day === day ? null : day;
+        render();
+      },
+      onYear: (year) => {
+        state.year = year;
+        state.day = null; // 選到的那一天不在這張圖上了
+        render();
+      },
+      signal,
+    });
     const chip = $<HTMLButtonElement>('[data-day-chip]');
     const search = $<HTMLInputElement>('[data-search]');
 
@@ -321,14 +323,14 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       setStat('contests', contests.filter(onPlatform).length);
 
       // 熱力圖
-      const end = addDays(now, state.shift * HALF_YEAR);
-      heat.update({ end, solves: countByDay(ss), contests: countByDay(cs) });
+      const years = yearsOf([...solves, ...contests].map((x) => x.day));
+      if (!years.includes(state.year ?? 0) || state.year === years[0]) state.year = null; // 網址亂填的；最近一年不用寫進網址
+      const year = state.year ?? years[0] ?? Number(now.slice(0, 4));
+      heat.update({ today: now, year, years, solves: countByDay(ss), contests: countByDay(cs) });
       heat.select(state.day);
-      const first = [...solves, ...contests].reduce((m, x) => (x.day < m ? x.day : m), now);
-      $<HTMLButtonElement>('[data-shift="-1"]').disabled = gridStart(end) <= first;
-      $<HTMLButtonElement>('[data-shift="1"]').disabled = state.shift >= 0;
 
-      // 清單：新的在上面
+      // 清單：從這一年的最後一天開始，新的在上面，捲下去會接著更早的年份
+      const end = `${year}-12-31`;
       const days = new Map<string, Day>();
       const at = (day: string) => days.get(day) ?? days.set(day, { day, contests: [], solves: [] }).get(day)!;
       const inRange = (x: { day: string }) => (state.day ? x.day === state.day : x.day <= end);
@@ -370,12 +372,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
         render();
       }),
     );
-    document.querySelectorAll<HTMLElement>('[data-shift]').forEach((b) =>
-      b.addEventListener('click', () => {
-        state.shift = Math.min(0, state.shift + Number(b.dataset.shift));
-        render();
-      }),
-    );
     chip.addEventListener('click', (e) => {
       state.day = null;
       render();
@@ -391,14 +387,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     search.addEventListener('input', (e) => (e as InputEvent).isComposing || onSearch());
     search.addEventListener('compositionend', onSearch);
 
-    /** 從首頁點某一天過來、或按上一頁：熱力圖要移到看得到那一天的範圍 */
-    const showDayRange = () => {
-      if (!state.day) return;
-      const end = () => addDays(today(), state.shift * HALF_YEAR);
-      while (state.shift < 0 && state.day > end()) state.shift++;
-      while (state.shift > -40 && state.day < gridStart(end())) state.shift--;
-    };
-    if (!saved) showDayRange();
     findFirstTimes();
     // 從別頁點過來的：畫面出現後再放清單，不要全部擠在同一幀（內容正在淡入，看不出先後）
     const later = cameFromPage() && !saved;
@@ -462,23 +450,10 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     margin-top: var(--s-6);
   }
 
-  .range {
-    display: flex;
-    align-items: center;
-    /* 圖示和格子的左邊對齊 */
-    margin-left: -9px;
-  }
-
-  .range button:disabled {
-    opacity: 0.3;
-    pointer-events: none;
-  }
-
   /* 即時資料：抓的時候呼吸，抓到了是實心的強調色 */
   .live {
     width: 7px;
     height: 7px;
-    margin-left: var(--s-2);
     border-radius: 50%;
     background: var(--c-line-strong);
     transition:

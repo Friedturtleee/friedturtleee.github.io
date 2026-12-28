@@ -1,52 +1,55 @@
 ---
-// 熱力圖：最近 53 週每天的解題數，顏色越深解越多（所有 judge 合在一起算）。
-// 建置時先畫好；日期對齊、提示框、鍵盤、點選由 lib/heatmap.ts 處理（呼叫 setupHeatmap）。
+// 熱力圖：一年一張，每天的解題數，顏色越深解越多（所有 judge 合在一起算）。上面的年份按鈕切換是哪一年。
+// 建置時先畫好最近一年；提示框、鍵盤、點選、換年份由 lib/heatmap.ts 處理（呼叫 setupHeatmap）。
 import Icon from './Icon.astro';
-import { WEEKS, addDays, gridStart, heatLevel, monthLabels } from '../lib/activity';
-import { CELLS, LEVELS, RADIUS, VIEW_H, VIEW_W, levelPaths } from '../lib/heat-cells';
+import { yearGrid } from '../lib/activity';
+import { LEVELS, RADIUS, VIEW_H, halfWidths, levelPaths, monthLabels, yearLevels } from '../lib/heat-cells';
 
 interface Props {
-  /** 每天的解題數 */
-  counts: Record<string, number>;
-  /** 最後一天 */
-  end: string;
+  /** 每天的解題數、比賽數 */
+  solves: Record<string, number>;
+  contests: Record<string, number>;
+  /** 有紀錄的年份，新的在前面 */
+  years: number[];
   /** 給螢幕閱讀器的說明 */
   label: string;
 }
 
-const { counts, end, label } = Astro.props;
-const start = gridStart(end);
-const paths = levelPaths(
-  Array.from({ length: CELLS }, (_, i) => {
-    const day = addDays(start, i);
-    return day > end ? 'x' : heatLevel(counts[day] ?? 0);
-  }),
-);
+const { solves, contests, years, label } = Astro.props;
+const grid = yearGrid(years[0] ?? new Date().getFullYear());
+const paths = levelPaths(yearLevels(grid, solves, contests, 1));
+const widths = halfWidths(grid);
+const months = monthLabels(grid);
 ---
 
 <div class="heat" data-heatmap>
+  <div class="heat-head">
+    <div class="heat-years mono" role="group" aria-label="年份" data-heat-years>{years.map((y) => <button type="button" class="tag-btn" aria-pressed={String(y === grid.year)}>{y}</button>)}</div>
+    <slot name="controls" />
+  </div>
   <div class="heat-focus" data-heat-focus tabindex="0" role="group" aria-label={label}>
-    <div class="heat-clip">
-      <div class="heat-body">
-        <div class="heat-months mono" data-heat-months aria-hidden="true">
-          {monthLabels(start).map((m) => <span style={`left:${(m.col / WEEKS) * 100}%`}>{m.month}</span>)}
-        </div>
-        <svg data-heat-cells viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} aria-hidden="true" focusable="false">
-          <g class="levels">
-            {LEVELS.map((l) => <path data-l={l} d={paths[l]} />)}
-          </g>
-          <rect data-heat-picked rx={RADIUS} />
-          <rect data-heat-on rx={RADIUS} />
-        </svg>
-      </div>
+    <div class="heat-body" data-heat-body style={`--w:${widths[1]}`}>
+      {
+        widths.map((w, half) => (
+          <div class="heat-half" data-heat-half>
+            <div class="heat-months mono" data-heat-months aria-hidden="true">
+              {months.filter((m) => m.half === half).map((m) => <span style={`left:${m.left}`}>{m.month}</span>)}
+            </div>
+            <svg viewBox={`0 0 ${w} ${VIEW_H}`} aria-hidden="true" focusable="false">
+              <g class="levels">
+                {LEVELS.map((l) => <path data-l={l} d={paths[half][l]} />)}
+              </g>
+              <rect data-heat-picked rx={RADIUS} />
+              <rect data-heat-on rx={RADIUS} />
+            </svg>
+          </div>
+        ))
+      }
     </div>
     <div class="chart-tip heat-tip" data-heat-tip role="status" aria-live="polite"></div>
   </div>
-  <div class="heat-foot">
-    <slot name="controls" />
-    <div class="heat-legend" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map((l) => <i data-l={l} />)}
-    </div>
+  <div class="heat-legend" aria-hidden="true">
+    {LEVELS.map((l) => <i data-l={l} />)}
   </div>
   <template data-heat-icons>
     <Icon name="check" size={15} />
@@ -55,6 +58,33 @@ const paths = levelPaths(
 </div>
 
 <style>
+  .heat-head {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    margin-bottom: var(--s-4);
+  }
+
+  .heat-years {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  /* 上半年和下半年左右相接；520 是上半年的寬度，--w 是下半年的（lib/heat-cells.ts 的 halfWidths） */
+  .heat-body {
+    display: flex;
+  }
+
+  .heat-half {
+    flex: 520 1 0;
+    min-width: 0;
+  }
+
+  .heat-half:last-child {
+    flex-grow: var(--w);
+  }
+
   .heat-focus {
     position: relative;
     border-radius: var(--r-md);
@@ -74,7 +104,7 @@ const paths = levelPaths(
     top: 0;
   }
 
-  svg[data-heat-cells] {
+  .heat-half svg {
     display: block;
     width: 100%;
     height: auto;
@@ -118,7 +148,7 @@ const paths = levelPaths(
   }
 
   /* 選了某一天：其他天淡下來，那一天照原本的深淺 */
-  svg:global(.has-pick) .levels {
+  .heat-body:global(.has-pick) .levels {
     opacity: 0.35;
   }
 
@@ -126,22 +156,15 @@ const paths = levelPaths(
     fill: var(--c-accent);
   }
 
-  .heat:global(.can-pick) svg {
+  .heat:global(.can-pick) .heat-half svg {
     cursor: pointer;
-  }
-
-  .heat-foot {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--s-4);
-    margin-top: var(--s-3);
   }
 
   .heat-legend {
     display: flex;
+    justify-content: flex-end;
     gap: 4px;
-    margin-left: auto;
+    margin-top: var(--s-3);
   }
 
   .heat-legend i {
@@ -167,20 +190,15 @@ const paths = levelPaths(
     margin-left: var(--s-2);
   }
 
-  /* 手機放不下一整年：只露出最近半年，格子才看得清楚 */
+  /* 手機放不下一整年：上半年、下半年各一排，格子一樣大 */
   @media (max-width: 720px) {
-    .heat-clip {
-      overflow: hidden;
-      /* 選到最邊邊的格子時，外框不要被裁掉 */
-      margin: -3px;
-      padding: 3px;
-      -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
-      mask-image: linear-gradient(to right, transparent, #000 28px);
+    .heat-body {
+      display: grid;
+      gap: var(--s-4);
     }
 
-    .heat-body {
-      width: 200%;
-      margin-left: -100%;
+    .heat-half:first-child {
+      width: calc(520 / var(--w) * 100%);
     }
   }
 
