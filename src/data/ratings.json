@@ -1,8 +1,8 @@
 {
-  "updatedAt": "2026-12-26T21:52:24.843Z",
+  "updatedAt": "2026-12-29T19:59:09.203Z",
   "codeforces": {
     "handle": "friedturtleee",
-    "rating": 1852,
+    "rating": 1810,
     "maxRating": 1910,
     "rank": "expert",
     "maxRank": "candidate master",
@@ -654,6 +654,14 @@
         "oldRating": 1802,
         "newRating": 1852,
         "place": 333
+      },
+      {
+        "id": 2301,
+        "name": "Good Bye 2026",
+        "date": "2026-12-29T17:35:00.000Z",
+        "oldRating": 1852,
+        "newRating": 1810,
+        "place": 2172
       }
     ]
   },
