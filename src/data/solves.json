@@ -155,7 +155,8 @@
       "2026-12-26": [["106925A", "Odd XOR Tree"], ["106925F", "Clock Synchronization"], ["2147A", "Shortest Increasing Path"], ["2300A", "Blue Candies Only"], ["2300B", "Fish Love Bottle"], ["2300C", "Between Neighbors"], ["2300E", "Pochita the Rock!"]],
       "2026-12-27": [["2300D", "As for Me, I Like Myself Very Much"]],
       "2026-12-28": [["1029F", "Multicolored Markers"], ["1420D", "Rescue Nibel!"], ["1451E2", "Bitwise Queries (Hard Version)"], ["1451E1", "Bitwise Queries (Easy Version)"], ["4A", "Watermelon"], ["1761A", "Two Permutations"], ["1520F2", "Guess the K-th Zero (Hard version)"]],
-      "2026-12-29": [["1486C1", "Guessing the Greatest (easy version)"], ["1486C2", "Guessing the Greatest (hard version)"], ["2301A", "Deletion Game"], ["2301B", "Eating Contest"], ["2301C", "Learning Bitwise Operations"], ["2301E", "Mooclear War"]]
+      "2026-12-29": [["1486C1", "Guessing the Greatest (easy version)"], ["1486C2", "Guessing the Greatest (hard version)"], ["2301A", "Deletion Game"], ["2301B", "Eating Contest"], ["2301C", "Learning Bitwise Operations"], ["2301E", "Mooclear War"]],
+      "2026-12-31": [["1088D", "Ehab and another another xor problem"], ["1729E", "Guess the Cycle Size"], ["730B", "Minimum and Maximum"]]
     }
   },
   "atcoder": {
@@ -398,7 +399,8 @@
       "2026-02-15": [["toggle-light-bulbs", "Toggle Light Bulbs"], ["first-element-with-unique-frequency", "First Element with Unique Frequency"]],
       "2026-02-22": [["check-digitorial-permutation", "Check Digitorial Permutation"]],
       "2026-04-11": [["kth-largest-element-in-an-array", "Kth Largest Element in an Array"]],
-      "2026-11-11": [["maximum-gap", "Maximum Gap"]]
+      "2026-11-11": [["maximum-gap", "Maximum Gap"]],
+      "2026-12-31": [["two-sum", "Two Sum"]]
     }
   }
 }
