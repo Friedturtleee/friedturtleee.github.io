@@ -232,6 +232,26 @@ a:hover {
   color: var(--rc-l);
 }
 
+/* 難度 2400 以上的數字：--t 從 0 到 1，紅色漸漸變成紅黑色，斜斜的一道亮光。黑底上不能真的用黑字，所以暗到深紅為止 */
+.ember-text {
+  --base: color-mix(in oklab, #d5323a calc(var(--t) * 100%), var(--rc));
+  --shine: color-mix(in oklab, #ffe0d8 calc(var(--t) * 75% + 15%), var(--rc));
+  background: linear-gradient(105deg, var(--base) 30%, var(--shine) 50%, var(--base) 70%) text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme='light'] .ember-text {
+  --base: color-mix(in oklab, #1d0305 calc(var(--t) * 100%), var(--rc-l));
+  --shine: color-mix(in oklab, #e0262c calc(var(--t) * 100%), var(--rc-l));
+}
+
+@media (forced-colors: active) {
+  .ember-text {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
 .mono {
   font-family: var(--f-mono);
   font-variant-numeric: tabular-nums;

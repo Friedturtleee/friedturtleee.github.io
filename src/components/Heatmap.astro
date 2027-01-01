@@ -5,7 +5,7 @@
 import Icon from './Icon.astro';
 import { WEEKS, spanOf, timeline, yearLabels } from '../lib/activity';
 import { rankVars } from '../lib/ranks';
-import { HALF, LEVELS, RADIUS, RATED_LEVELS, WIDTHS, dayLevels, levelPaths, monthLabels, viewBox } from '../lib/heat-cells';
+import { HALF, LEVELS, PITCH, RADIUS, RATED_LEVELS, WIDTHS, dayLevels, emberFill, levelPaths, monthLabels, viewBox } from '../lib/heat-cells';
 
 interface Props {
   /** 每天的解題數、比賽數 */
@@ -29,6 +29,9 @@ const paths = [levelPaths(levels, at, at + HALF), levelPaths(levels, at + HALF)]
 /** 時間條在寬螢幕上的寬度；手機打開後會重新排 */
 const BAR = 382;
 const months = monthLabels(time, at);
+/** 圖例：紅色以後合成一條漸層 */
+const plain = RATED_LEVELS.filter(({ band }) => band.ember === undefined);
+const embers = RATED_LEVELS.filter(({ band }) => band.ember);
 ---
 
 <div class:list={['heat', rated && 'is-rated']} data-heatmap>
@@ -54,9 +57,33 @@ const months = monthLabels(time, at);
               {months.filter((m) => m.half === half).map((m) => <span style={`left:${m.left}`}>{m.text}</span>)}
             </div>
             <svg viewBox={viewBox(half, at)} aria-hidden="true" focusable="false">
+              {half === 0 && (
+                <defs>
+                  {embers.map(({ level, band }) => (
+                    <g class="rank-color ember" style={`${rankVars(band)};--t:${band.ember!.toFixed(3)}`}>
+                      {/* 一格一個圖樣，每一格的亮光才會在同樣的位置 */}
+                      <linearGradient id={`ember-rim-${level}`} x2="1" y2="1">
+                        <stop class="rim-a" />
+                        <stop class="rim-b" offset="0.5" />
+                        <stop class="rim-c" offset="1" />
+                      </linearGradient>
+                      <linearGradient id={`ember-core-${level}`} x2="1" y2="1">
+                        <stop class="core" offset="0.3" />
+                        <stop class="shine" offset="0.46" />
+                        <stop class="core" offset="0.62" />
+                        <stop class="deep" offset="1" />
+                      </linearGradient>
+                      <pattern id={`ember-${level}`} width={PITCH} height={PITCH} patternUnits="userSpaceOnUse">
+                        <rect width="16" height="16" fill={`url(#ember-rim-${level})`} />
+                        <rect x="1.3" y="1.3" width="13.4" height="13.4" rx="2.4" fill={`url(#ember-core-${level})`} />
+                      </pattern>
+                    </g>
+                  ))}
+                </defs>
+              )}
               <g class="levels">
                 {LEVELS.map((l) => <path data-l={l} d={paths[half][l]} />)}
-                {RATED_LEVELS.map(({ level, band }) => <path data-l={level} class="rank-color" style={rankVars(band)} d={paths[half][level]} />)}
+                {RATED_LEVELS.map(({ level, band }) => <path data-l={level} class="rank-color" style={`${rankVars(band)}${emberFill(level) && `;fill:${emberFill(level)}`}`} d={paths[half][level]} />)}
               </g>
               <rect data-heat-picked rx={RADIUS} />
               <rect data-heat-on rx={RADIUS} />
@@ -71,12 +98,16 @@ const months = monthLabels(time, at);
     {LEVELS.map((l) => <i data-l={l} />)}
   </div>
   <div class="heat-legend by-rating mono" aria-hidden="true">
-    {RATED_LEVELS.map(({ level, band }) => (
+    {plain.map(({ level, band }) => (
       <span>
         <i data-l={level} class="rank-color" style={rankVars(band)} />
         {Number.isFinite(band.min) ? band.min : 0}
       </span>
     ))}
+    <span>
+      <i class="ember-bar rank-color" style={rankVars(embers[0].band)} />
+      2400–5000
+    </span>
   </div>
   <template data-heat-icons>
     <Icon name="check" size={15} />
@@ -234,6 +265,31 @@ const months = monthLabels(time, at);
     --heat: var(--c-grid);
   }
 
+  /* 難度 2400 以後：--t 從 0 到 1，紅色漸漸變成紅黑色，像黑金一樣有亮邊和斜斜的一道反光 */
+  .ember .core {
+    stop-color: color-mix(in oklab, #1c0306 calc(var(--t) * 100%), currentColor);
+  }
+
+  .ember .deep {
+    stop-color: color-mix(in oklab, #060001 calc(var(--t) * 100%), currentColor);
+  }
+
+  .ember .shine {
+    stop-color: color-mix(in oklab, #d12a35 calc(var(--t) * 100%), #ff7a6e);
+  }
+
+  .ember .rim-a {
+    stop-color: color-mix(in oklab, #ffc2b3 calc(var(--t) * 60% + 30%), currentColor);
+  }
+
+  .ember .rim-b {
+    stop-color: color-mix(in oklab, #7d0d16 calc(var(--t) * 100%), currentColor);
+  }
+
+  .ember .rim-c {
+    stop-color: color-mix(in oklab, #ff5a4a calc(var(--t) * 100%), currentColor);
+  }
+
   /* 深淺用不透明度：段位色換了，熱力圖就跟著換 */
   [data-l='1'] {
     opacity: 0.32;
@@ -248,14 +304,14 @@ const months = monthLabels(time, at);
   }
 
   /* 滑鼠或鍵盤目前在的那一格、選到的那一天：疊在上面的外框 */
-  rect {
+  .heat-half svg > rect {
     display: none;
     fill: none;
     stroke: var(--c-text);
     stroke-width: 2;
   }
 
-  rect:global(.is-shown) {
+  .heat-half svg > rect:global(.is-shown) {
     display: block;
   }
 
@@ -264,11 +320,11 @@ const months = monthLabels(time, at);
     opacity: 0.35;
   }
 
-  [data-heat-picked] {
+  .heat-half svg > [data-heat-picked] {
     fill: var(--c-accent);
   }
 
-  [data-heat-picked]:global(.rank-color) {
+  .heat-half svg > [data-heat-picked]:global(.rank-color) {
     fill: currentColor;
   }
 
@@ -307,6 +363,14 @@ const months = monthLabels(time, at);
     width: 12px;
     height: 12px;
     border-radius: 3px;
+  }
+
+  .heat-legend .ember-bar {
+    width: 32px;
+    background:
+      linear-gradient(105deg, transparent 52%, rgb(255 120 104 / 0.75) 66%, transparent 80%),
+      linear-gradient(90deg, currentColor 10%, #1c0306);
+    box-shadow: inset 0 0 0 1px #c9303a;
   }
 
   .heat-tip :global(.heat-count) {
@@ -356,7 +420,11 @@ const months = monthLabels(time, at);
     .by-rating {
       justify-content: space-between;
       gap: var(--s-1);
-      font-size: 0.6875rem;
+      font-size: 0.625rem;
+    }
+
+    .heat-legend .ember-bar {
+      width: 20px;
     }
 
     .by-rating span {

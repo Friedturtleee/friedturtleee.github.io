@@ -1,6 +1,6 @@
 // 熱力圖在瀏覽器裡的部分（畫面在 components/Heatmap.astro）：時間條、提示框、鍵盤、點選某一天、換資料、換顏色
 import { WEEKS, addDays, showDay, timeline, weekOf, yearLabels, type Timeline } from './activity';
-import { cfRank, rankVars } from './ranks';
+import { difficultyText } from './ranks';
 import { HALF, PITCH, VIEW_H, WIDTHS, cellBox, dayLevels, levelPaths, monthLabels, viewBox } from './heat-cells';
 import { slideGroup } from './segment';
 
@@ -82,7 +82,7 @@ export function setupHeatmap(root: HTMLElement, { onPick, onMove, onBy, tapTwice
     place('picked', levels[i] === 'x' ? -1 : i);
     const level = Number(levels[i]) || 0;
     for (const h of halves) {
-      // 難度的顏色和那一格一樣（--rc、--rc-l）
+      // 難度的顏色和那一格一樣（--rc、--rc-l，紅黑色還有 fill）
       h.picked.classList.toggle('rank-color', level > 4);
       h.picked.setAttribute('style', `${level > 4 ? h.paths[level].getAttribute('style') : ''};fill-opacity:${[0, 0.32, 0.54, 0.77][level] ?? 1}`);
     }
@@ -278,8 +278,9 @@ export function setupHeatmap(root: HTMLElement, { onPick, onMove, onBy, tapTwice
       if (data.contests[day]) count.append(icons[1].cloneNode(true), label('比賽'), String(data.contests[day]));
       const hardest = root.classList.contains('is-rated') ? data.ratings[day] : undefined;
       if (hardest !== undefined) {
-        const el = Object.assign(document.createElement('span'), { className: 'heat-rating rank-color', textContent: String(hardest) });
-        el.setAttribute('style', rankVars(cfRank(hardest)));
+        const text = difficultyText(hardest);
+        const el = Object.assign(document.createElement('span'), { className: `heat-rating ${text.class}`, textContent: String(hardest) });
+        el.setAttribute('style', text.style);
         count.append(label('最難的一題'), el);
       }
       tip.replaceChildren(date, count);

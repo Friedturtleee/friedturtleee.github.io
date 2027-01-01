@@ -40,9 +40,27 @@ export const AC_BANDS: Band[] = [
   { min: 2800, max: Infinity, title: '赤', color: '#ff4848', light: '#dc1f1f' },
 ];
 
-/** 題目難度的顏色：照 Codeforces 的段位，同色的合併（灰、綠、青、藍、紫、橙、紅） */
-export const DIFFICULTY_BANDS: Band[] = CF_BANDS.filter((b, i) => b.color !== CF_BANDS[i - 1]?.color).map((b, i, all) => ({ ...b, max: all[i + 1]?.min ?? Infinity }));
+/** 難度 2400 是紅色，越難越接近紅黑色，到 5000 為止；中間分成這幾級 */
+const EMBER_STEPS = [2400, 2700, 3000, 3500, 4000, 4500, 5000];
+/** 0 是紅色，1 是紅黑色 */
+const ember = (rating: number) => Math.min(1, Math.max(0, (rating - 2400) / 2600));
+
+export interface DifficultyBand extends Band {
+  /** 紅色之後才有：多接近紅黑色（0–1） */
+  ember?: number;
+}
+
+/** 題目難度的顏色：照 Codeforces 的段位，同色的合併（灰、綠、青、藍、紫、橙、紅），紅色再往紅黑色分級 */
+export const DIFFICULTY_BANDS: DifficultyBand[] = CF_BANDS.filter((b, i) => b.color !== CF_BANDS[i - 1]?.color)
+  .flatMap((b): DifficultyBand[] => (b.min < 2400 ? [b] : EMBER_STEPS.map((min) => ({ ...b, min, ember: ember(min) }))))
+  .map((b, i, all) => ({ ...b, max: all[i + 1]?.min ?? Infinity }));
 export const difficultyLevel = (rating: number) => DIFFICULTY_BANDS.findLastIndex((b) => rating >= b.min);
+
+/** 寫難度數字用的 class 和 style；2400 以上是帶亮光的漸層字（global.css 的 .ember-text） */
+export const difficultyText = (rating: number) => {
+  const style = rankVars(cfRank(rating));
+  return rating > 2400 ? { class: 'rank-color ember-text', style: `${style};--t:${ember(rating).toFixed(3)}` } : { class: 'rank-color', style };
+};
 
 function findBand(bands: Band[], rating: number): Band {
   return bands.find((b) => rating >= b.min && rating < b.max) ?? bands[0];

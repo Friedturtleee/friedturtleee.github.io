@@ -24,9 +24,11 @@ export const viewBox = (half: number, at: number) => `${((at + half * HALF) * PI
 
 /** 解題數的深淺：0 是沒有，1–4 越來越深 */
 export const LEVELS = [0, 1, 2, 3, 4];
-/** 難度的顏色接在後面：5 是灰色，依序到紅色 */
+/** 難度的顏色接在後面：5 是灰色，依序到紅色、紅黑色 */
 const RATED = LEVELS.length;
 export const RATED_LEVELS = DIFFICULTY_BANDS.map((band, i) => ({ level: RATED + i, band }));
+/** 紅色以後的格子用的圖樣（Heatmap.astro 的 <defs>）；其他的是單色，沒有圖樣 */
+export const emberFill = (level: number) => (RATED_LEVELS[level - RATED]?.band.ember ? `url(#ember-${level})` : '');
 
 /** 第 i 格在時間軸上的位置（由上往下、再由左往右） */
 export const cellBox = (i: number) => ({ x: Math.floor(i / 7) * PITCH, y: (i % 7) * PITCH, size: SIZE });

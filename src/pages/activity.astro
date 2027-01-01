@@ -83,7 +83,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
   import { allSolves, countByDay, hardestByDay, placeContests, showDay, solveStats, spanOf, type Contest, type Solve } from '../lib/activity';
   import { setupHeatmap, type HeatBy } from '../lib/heatmap';
   import { fetchLive } from '../lib/live';
-  import { acRank, cfRank, rankVars } from '../lib/ranks';
+  import { acRank, cfRank, difficultyText, rankVars } from '../lib/ranks';
   import type { Profile, SolvesData } from '../lib/types';
   import { cameFromPage, onPage } from '../lib/page';
   import { slideGroup } from '../lib/segment';
@@ -206,7 +206,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
           'span',
           { class: 'label mono' },
           s.name !== s.label && s.label,
-          s.rating !== undefined && h('span', { class: 'difficulty rank-color', style: rankVars(cfRank(s.rating)) }, hidden('難度 '), String(s.rating)),
+          s.rating !== undefined && h('span', { class: 'difficulty' }, hidden('難度 '), h('span', difficultyText(s.rating), String(s.rating))),
         ),
       );
 
