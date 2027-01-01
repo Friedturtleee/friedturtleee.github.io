@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
-最後更新：2027-01-01（難度熱力圖、更多 judge、後台帳號可以新增，已上傳）
+最後更新：2027-01-01（熱力圖改成可以拖的時間條、首頁也能切換難度；已 commit，還沒上傳）
 
 ---
 
@@ -13,8 +13,10 @@
 
 個人網站和後台都已上線、正常運作。後台現在可以做完所有操作，不用手動放檔案。
 
+**2027-01-01 晚上（已 commit，還沒上傳）**：熱力圖的年份按鈕改成可以拖的時間條，能看任何一段一年（預設最後一筆紀錄在最右邊）；首頁也能切換「難度」和「解題數」；切換和篩選按鈕的底色改成會滑動、可以拖的滑塊。規則在第 4 節「動態頁（/activity/）與熱力圖」。
+
 **2027-01-01（已上傳）**：
-- `/activity/` 的熱力圖可以切換「難度」和「解題數」。難度**只用 clist**（使用者決定，不要再加別的來源），Codeforces 和 AtCoder 合在一起，顏色是那天最難的一題。**clist 的 API 要金鑰**：使用者還沒設定以前沒有難度資料，按鈕不能按，只顯示解題數。設定方法在 `GUIDE.md`「題目難度」；`.github/` 要使用者自己改。
+- `/activity/` 的熱力圖可以切換「難度」和「解題數」。難度**只用 clist**（使用者決定，不要再加別的來源），Codeforces 和 AtCoder 合在一起，顏色是那天最難的一題。clist 的金鑰使用者已經設定好（secret `CLIST_API_KEY`），第一次抓到 Codeforces 362／408 題、AtCoder 213／409 題。
 - 自動抓的 judge 多了 DOJ（doj.kr）、CodeChef、DMOJ、yukicoder；ZeroJudge 比照 CSES，用腳本自己匯出。
 - 後台的 Judge 帳號改成一列一個，從選單選了再新增。
 
@@ -71,7 +73,7 @@
 - **後台的檔案上傳、匯入 zip、CSES 匯入**：只用假的 GitHub 測過。GitHub 沒有寫明建立檔案（git blob）的大小上限，後台設成 50 MB；真的太大時 GitHub 會拒絕，後台會說明，不會存到一半。
 - **CSES 匯出腳本**：使用者 2026-12-28 已經用它匯入 126 題。提交超過一頁的樣子還沒看過真的。
 - **ZeroJudge 匯出腳本**（`admin/public/export/zerojudge.js`）：只用假的回應測過，欄位（`problemid`、`problemTitle`、`judgement`、`submittimeMs`）是照兩份別人的程式寫的，還沒在登入的 zerojudge.tw 上跑過。
-- **clist 難度**（`scripts/difficulty.mjs`）：沒有金鑰，只用假的回應測過。設定好以後看 Update ratings 的 log 有沒有「✓ codeforces 難度（clist）」。
+- **clist 難度**：2027-01-01 已經在 GitHub Actions 上實際抓到。AtCoder 有將近一半的題目 clist 沒有給難度（還沒查是哪些題）。
 - **CodeChef、DMOJ**：使用者沒有 `friedturtleee` 這個帳號，CodeChef 用別人的帳號實際抓過，DMOJ 有題目的情況只用假的回應測過。DOJ 的帳號存在但還沒有解題。
 - **2026-12-25 的修改**：線上的網站檢查過；沒有在真的手機、Firefox、Safari 看過，登入後的後台只用假資料看過。動態頁即時更新時畫面不跳動（正在用滾輪捲動時）仍沒有在瀏覽器確認。
 - **`update-ratings.yml` 的重試和補部署**（2026-12-23 新增）：只用假的 `gh` 和本機的 git 測過，還沒在 GitHub 上跑過。上傳後手動跑一次 Update ratings，看「Check whether the last update was deployed」有沒有錯誤。
@@ -113,7 +115,7 @@ git pull; npm.cmd install; npm.cmd test; npm.cmd run build
 cd admin; npm.cmd install; npm.cmd run typecheck; npm.cmd test
 ```
 
-預期：根目錄 27 項通過、建置 7 頁（含 CPH-FT 的專案頁）；後台 386 項通過。本機看後台畫面的方法見 `admin/README.md` 第 5 節，用假 GitHub 才不會真的寫進 repo。
+預期：根目錄 29 項通過、建置 7 頁（含 CPH-FT 的專案頁）；後台 386 項通過。本機看後台畫面的方法見 `admin/README.md` 第 5 節，用假 GitHub 才不會真的寫進 repo。
 
 ---
 
@@ -190,8 +192,9 @@ src/
     ranks.ts            段位與段位色（color＝深色主題、light＝淺色主題）、rankVars()
     blog.ts             getPosts()、readingMinutes()、postUrl()、lastModified()、relatedPosts()、plainText()（搜尋用）
     activity.ts         認得哪些 judge（JUDGES：名稱、題目網址）；解題與比賽紀錄的計算（網址、日期、熱力圖深淺、連續天數、比賽當天是哪天）；純函式，建置時和瀏覽器共用
-    heat-cells.ts       熱力圖格子的畫法：上、下半年兩塊，同樣深淺的合成一條路徑（建置時和瀏覽器共用）
-    heatmap.ts          熱力圖在瀏覽器裡的部分（提示框、鍵盤、點選、換資料、換年份）
+    heat-cells.ts       熱力圖格子的畫法：一條長的時間軸，露出 53 週；同樣深淺的合成一條路徑（建置時和瀏覽器共用）
+    heatmap.ts          熱力圖在瀏覽器裡的部分（時間條、切換難度、提示框、鍵盤、點選、換資料）
+    segment.ts          一組按鈕的滑塊（`.seg`）：滑到選到的那一個，也可以拖
     page.ts             onPage()：每換到一頁就啟動元件，離開時收掉監聽（見第 4 節「換頁」）
     after-layout.ts     第一次排版後才執行（一開始就要量位置的程式用，避免換頁卡頓）
     live.ts             /activity/ 打開時直接向 Codeforces、AtCoder Problems 抓最新紀錄
@@ -208,7 +211,7 @@ src/
     CompetitiveProgramming.astro  Rating 區（兩平台並排、Profile 按鈕）
     RatingStats.astro   三個數字（目前／最高 rating 用段位色、參賽場數）
     Stats.astro         一列大數字的共用樣式（RatingStats、Activity 共用；有 icon 時用圖示代替文字標籤）
-    Activity.astro      首頁的練習紀錄：三個數字＋熱力圖，點某一天到 /activity/
+    Activity.astro      首頁的練習紀錄：三個數字＋熱力圖，點某一天到 /activity/（選的是解題數時會帶 ?m=count）
     Heatmap.astro       熱力圖（首頁和 /activity/ 共用）
     QuickSearch.astro   快速搜尋（Ctrl+K、/、導覽列放大鏡；放在 Nav 裡，每頁都有）
     RatingChart.astro   走勢圖（建置時產生 SVG；捲到時畫出；提示框、鍵盤操作）
@@ -307,16 +310,17 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - **Judge**：`lib/activity.ts` 的 `JUDGES` 列出所有認得的 judge，順序就是篩選按鈕的順序，有紀錄的才有按鈕。只有 CF 和 AtCoder 有比賽和即時更新，其他的網站不讓瀏覽器跨站讀取，每 6 小時由 GitHub Actions 更新。
 - 資料先內嵌在頁面裡（`solves.json`、`ratings.json`），`live.ts` 再補上最新的（暫存 5 分鐘在 sessionStorage）。抓不到就維持內嵌的資料，頁面照常；只抓到一部分時照用，但不暫存、也不顯示「已更新到最新」（`complete`）。Codeforces 每 2 秒只收一個請求，所以兩個請求錯開 2.1 秒。訪客的瀏覽器會直接連到 codeforces.com 和 kenkoooo.com。AtCoder 的 rating 和題名不開放跨網站讀取，所以新的 AtCoder 題目先只顯示題號，rating 等 GitHub Actions 更新。
 - CF 的比賽日期是 rating 更新的時間，常常已經是隔天；`placeContests()` 用「往前三天內第一次解出這場題目的那天」當比賽日。
-- **熱力圖一年一張**：格子的位置由 `yearGrid(年份)` 算，圖分成上、下半年兩個 SVG（`heat-cells.ts`）：寬螢幕左右相接，手機上下兩排，所以沒有藏起來的日子。通常 53 直排，2028 年是 54，寬度不要寫死。年份按鈕列的是有紀錄的年份（`yearsOf()`），新的一年還沒解題之前停在前一年，不會一打開就是空的圖。
-- 看哪一年寫在網址 `?y=2025`；最近一年不寫，選了某一天（`?d=`）時就用那一天的年份。換年份會取消選到的那一天。清單從那一年的最後一天開始，捲下去會接著更早的年份。
-- 熱力圖的「今天」是訪客打開網頁那一刻的台北日期，不是建置日期，之後的日子不能選。深淺門檻在 `heatLevel()`（1、3、5、7 題）。
-- **難度模式**（只有 `/activity/`；首頁一直是解題數）：`hardestByDay()` 算每天最難的一題，用 `difficultyLevel()` 換成 7 個 Codeforces 段位色（`ranks.ts` 的 `DIFFICULTY_BANDS`），圖層是 `data-l` 5–11，0–4 還是解題數。難度在 `solves.json` 每個平台的 `clist`（題號 → 數字）。網址 `?m=count` 是解題數，沒寫就是難度。篩選後一題難度都沒有（TIOJ、只看比賽、還沒有 clist 資料）時自動畫解題數，「難度」不能按。剛即時抓到的題目要等下次自動更新才有難度。
+- **熱力圖是一條連續的時間軸**（`timeline()`：第一筆到最後一筆紀錄，不受篩選影響），畫面露出其中 53 週。格子只在換資料時畫一次，拖動只改 `viewBox`、月份和滑塊的位置，才會順，不要改成每一幀重畫格子。分成左、右兩個 SVG：寬螢幕左右相接，手機上下兩排。兩個都畫全部的格子；不能用 `<use>` 共用，淺色主題的段位色在分身裡不會生效。建置時只畫看得到的那一年，網頁才不會太大。
+- **時間條**：整條是全部的紀錄，滑塊是畫面上的這一年。可以拖（放開對齊整週）、點年份（那一年的 12 月 31 日到最右邊）、用鍵盤（方向鍵一週、PageUp／PageDown 13 週、Home、End）。兩端是第一筆和最後一筆紀錄。年份的字由 `yearLabels()` 排，不能壓到滑塊的邊，放不下就先藏起來（`tests/activity.test.mjs`）。
+- 看到哪一天為止寫在網址 `?to=2026-10-31`（往前一整年）；在最右邊就不寫。以前的 `?y=2025` 還能用。選了某一天（`?d=`）而那天不在畫面上時，改看那一年。拖了時間條會取消選到的那一天，清單從畫面上的最後一天開始，捲下去會接著更早的。
+- 熱力圖只畫到最後一筆紀錄的那一天。深淺門檻在 `heatLevel()`（1、3、5、7 題）。
+- **難度模式**（首頁和 `/activity/` 都有，預設是難度）：`hardestByDay()` 算每天最難的一題，用 `difficultyLevel()` 換成 7 個 Codeforces 段位色（`ranks.ts` 的 `DIFFICULTY_BANDS`），圖層是 `data-l` 5–11，0–4 還是解題數。難度在 `solves.json` 每個平台的 `clist`（題號 → 數字）。網址 `?m=count` 是解題數，沒寫就是難度。篩選後一題難度都沒有（TIOJ、只看比賽、還沒有 clist 資料）時自動畫解題數，「難度」不能按。剛即時抓到的題目要等下次自動更新才有難度。
 - clist 的數字是各網站自己的尺度，CF 和 AtCoder 沒有換算過，直接比大小。
-- **年份**：沒有指定時看打開網頁那一刻有紀錄的最近一年（`defaultYear`）。之後才即時抓到新的一年（例如元旦剛過）只多一個按鈕，不要把正在看的圖換掉；清單一樣從今天開始。
+- 打開後才即時抓到新紀錄：在最右邊的跟著到新的最後一天，其他的停在原本那一週。
 - 熱力圖換資料時（選了一天、抓到最新紀錄、換篩選），用鍵盤移到的那一天要保留（`heatmap.ts` 的 `byKey`），不然再按 Enter 不能取消、方向鍵會跳回今天。滑鼠和觸控不保留，換資料就收起提示框。
 - 抓到新紀錄時用 `patchFeed()` 只換有變的那幾天，不要整個清單重畫：訪客可能已經往下看、或焦點在某個連結上。上面插入新的日期時會自己把畫面移回原本看的那一天；`SmoothScroll.astro` 捲到一半時發現頁面被別的程式移動過（`written`），要整段跟著平移。
 - 走勢圖提示框的日期和這裡一樣是比賽當天（`contests.ts` 的 `contests`）；橫軸的位置還是用 rating 更新的時間。
-- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&y=年份&p=平台&t=solve|contest&q=關鍵字`；清單有多長記在 `history.state.feed`，按上一頁或重新整理才會和離開時一樣；重新整理前捲到哪裡記在 sessionStorage 的 `activity-scroll`。寫 `history.state` 前要確認 `index` 還是這一頁的：按了上一頁、新的一頁還沒換上來時，網址已經是別頁的。
+- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&to=看到哪一天&m=count&p=平台&t=solve|contest&q=關鍵字`；清單有多長記在 `history.state.feed`，按上一頁或重新整理才會和離開時一樣；重新整理前捲到哪裡記在 sessionStorage 的 `activity-scroll`。寫 `history.state` 前要確認 `index` 還是這一頁的：按了上一頁、新的一頁還沒換上來時，網址已經是別頁的。
 
 ### 分享預覽圖
 - `integrations/og-image.mjs`：建置完成後從每頁的 JSON-LD 讀標題、日期、標籤，用網站的字型轉成 SVG 路徑（`fontkitten`）再用 `sharp` 輸出 PNG。這兩個是 Astro 帶進來的套件，沒有另外列在 package.json；升級 Astro 後如果建置 log 出現「分享預覽圖產生失敗」，會自動改用 `public/og.png`，網站照常。
@@ -418,7 +422,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 ## 7. 待辦／還沒做的
 
 - [ ] 使用者看過後台的新功能後 commit、上傳（`admin/` 有改，會自動部署後台）。上傳後先用一個小檔案試一次，再試一個大的（例如 30 MB 的影片）。
-- [ ] 使用者設定 clist 金鑰（`GUIDE.md`「題目難度」），之後看一次難度熱力圖和自動更新的 log。
+- [x] 使用者設定 clist 金鑰（2027-01-01）。
 - [ ] 使用者到後台的 Activity 頁匯入 ZeroJudge；有 CodeChef、DMOJ 帳號的話在 Profile 新增。
 - [ ] 使用者放正式專案進來（在後台新增，或用 `PROJECT-PACK.md` 讓其他專案的 AI 整理成 zip 再匯入）。
 - [ ] 使用者要換成自己的內容：`profile.yaml`（about 還是「TODO」）、兩篇範例文章。`awards.yaml` 已是真實獎項（2026-12-22 用後台填的）。
@@ -433,6 +437,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2027-01-01**｜熱力圖的年份按鈕改成可以拖的時間條，能看任何一段一年，兩端是第一筆和最後一筆紀錄，網址改成 `?to=`；首頁也能切換難度和解題數；切換、平台、類型按鈕改成會滑動的滑塊｜新增 `src/lib/segment.ts`、`tests/activity.test.mjs`；`src/lib/{activity,heat-cells,heatmap}.ts`、`src/components/{Heatmap,Activity}.astro`、`src/pages/activity.astro`、`src/styles/global.css`、`DESIGN.md`、`GUIDE.md`
 - **2027-01-01**｜Activity 頁的熱力圖可以切換難度（clist，CF 和 AtCoder 合併，顏色是那天最難的一題）和解題數，清單顯示每題難度；自動抓 DOJ、CodeChef、DMOJ、yukicoder；ZeroJudge 匯出腳本；後台的 Judge 帳號改成選了再新增；修正元旦後熱力圖自己跳到空白的新年份、`?y=`／`?d=` 沒有停在指定的年份｜新增 `scripts/difficulty.mjs`、`admin/public/export/zerojudge.js`；`scripts/{fetch-ratings,judges,solves-util}.mjs`、`src/lib/{activity,data,heat-cells,heatmap,ranks,types}.ts`、`src/components/{Heatmap,Icon}.astro`、`src/pages/activity.astro`、`src/data/profile.yaml`、`admin/src/modules/site-content/{schema,sites}.ts`、`admin/public/modules/site-content/{form,solves,solves-data}.js`、`admin/public/app.css`、`tests/`、`admin/test/run.mjs`
 - **2026-12-28**｜修正 CSES 匯出腳本每一題都失敗：提交頁頭尾的「<」「>」沒有 `href`；只有一頁的題目不再多抓一次；失敗時不再一律說「連不上」｜`admin/public/export/cses.js`
 - **2026-12-28**｜解題熱力圖改成一年一張圖（1 月到 12 月），上面用年份按鈕切換，取代「最近 53 週」和往前半年的箭頭；手機改成上、下半年兩排，不再藏起左半年；年份寫進網址 `?y=`｜`src/lib/{activity,heat-cells,heatmap}.ts`、`src/components/{Heatmap,Activity}.astro`、`src/pages/activity.astro`、`DESIGN.md`、`GUIDE.md`

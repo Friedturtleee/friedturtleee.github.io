@@ -419,6 +419,65 @@ html.motion [data-reveal].is-visible {
   color: var(--c-text);
 }
 
+/* 只能選一個的一組按鈕：選到的底色是會滑動、也可以拖的滑塊（lib/segment.ts） */
+.seg {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.seg.is-track {
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 2px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+}
+
+.seg > button {
+  position: relative;
+}
+
+.seg.is-ready > .tag-btn[aria-pressed='true'] {
+  border-color: transparent;
+  background: transparent;
+}
+
+.seg-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px solid var(--c-line-strong);
+  border-radius: 999px;
+  background: var(--c-raised);
+  transition:
+    transform 380ms var(--ease-out),
+    width 380ms var(--ease-out),
+    opacity var(--dur-med) ease;
+  pointer-events: none;
+}
+
+.seg:not(.is-ready) > .seg-thumb,
+.seg-thumb.is-off {
+  opacity: 0;
+}
+
+.seg.is-drag {
+  cursor: grabbing;
+}
+
+.seg.is-drag > button {
+  cursor: inherit;
+}
+
+.seg.is-drag > .seg-thumb {
+  transition: none;
+}
+
 /* 導覽列右邊的圖示按鈕（搜尋、深淺色） */
 .icon-btn {
   position: relative;

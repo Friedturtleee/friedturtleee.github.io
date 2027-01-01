@@ -107,25 +107,69 @@ export const addDays = (day: string, n: number) => new Date(toMs(day) + n * DAY_
 /** "2026-12-22" → "2026/12/22" */
 export const showDay = (day: string) => day.replaceAll('-', '/');
 
-/** 熱力圖一張圖是一個年度：一直排是一週，星期日在最上面 */
-export interface YearGrid {
-  year: number;
-  /** 左上角那一格是哪一天（可能是前一年的） */
+/** 熱力圖一次看幾週：剛好一整年 */
+export const WEEKS = 53;
+
+/** 熱力圖的時間軸：從第一筆到最後一筆紀錄，一直排是一週，星期日在最上面 */
+export interface Timeline {
+  /** 左上角那一格是哪一天 */
   start: string;
-  /** 1 月 1 日、12 月 31 日是第幾格 */
-  first: number;
-  last: number;
-  /** 有幾直排：通常 53，閏年從星期六開始時 54（例如 2028） */
+  /** 有幾直排，至少 53 */
   weeks: number;
+  /** 最後一筆紀錄是第幾格，之後的不畫 */
+  last: number;
 }
-export const yearGrid = (year: number): YearGrid => {
-  const first = new Date(toMs(`${year}-01-01`)).getUTCDay();
-  const last = first + (toMs(`${year}-12-31`) - toMs(`${year}-01-01`)) / DAY_MS;
-  return { year, start: addDays(`${year}-01-01`, -first), first, last, weeks: Math.floor(last / 7) + 1 };
+const sunday = (day: string) => addDays(day, -new Date(toMs(day)).getUTCDay());
+const daysBetween = (a: string, b: string) => Math.round((toMs(b) - toMs(a)) / DAY_MS);
+
+/** from、to：第一筆和最後一筆紀錄的日期 */
+export const timeline = (from: string, to: string): Timeline => {
+  const full = addDays(sunday(to), -(WEEKS - 1) * 7);
+  const start = sunday(from) < full ? sunday(from) : full;
+  const last = daysBetween(start, to);
+  return { start, weeks: Math.floor(last / 7) + 1, last };
+};
+/** 那一天在第幾直排（可能在時間軸外面） */
+export const weekOf = (t: Timeline, day: string) => Math.floor(daysBetween(t.start, day) / 7);
+
+/** 第一筆和最後一筆的日期；沒有紀錄就是今天 */
+export const spanOf = (days: Iterable<string>): { from: string; to: string } => {
+  const sorted = [...new Set(days)].sort();
+  const today = taipeiDay(Date.now());
+  return { from: sorted[0] ?? today, to: sorted.at(-1) ?? today };
 };
 
-/** 有紀錄的年份，新的在前面。新的一年還沒有紀錄時不列，才不會一打開就是空的圖 */
-export const yearsOf = (days: Iterable<string>) => [...new Set(Array.from(days, (d) => Number(d.slice(0, 4))))].sort((a, b) => b - a);
+/** 時間條上一個年份的字要多寬（含兩邊的空白） */
+const YEAR_W = 50;
+
+/**
+ * 時間條上的年份放在哪裡。字不能壓到滑塊的邊，所以放在那一年的滑塊裡面那一段；太窄就放外面那一段，都放不下就先藏起來。
+ * at：從第幾週開始看；width：時間條的寬度（px）；left 是字的中心（px）
+ */
+export const yearLabels = (t: Timeline, at: number, width: number) => {
+  const px = width / t.weeks;
+  const edges = [at * px, (at + WEEKS) * px];
+  const out: { year: number; left: number; inside: boolean; shown: boolean }[] = [];
+  let limit = width;
+  const first = Number(t.start.slice(0, 4));
+  for (let year = Number(addDays(t.start, t.last).slice(0, 4)); year >= first; year--) {
+    const a = Math.max(0, weekOf(t, `${year}-01-01`)) * px;
+    const b = Math.min(t.weeks, weekOf(t, `${year + 1}-01-01`)) * px;
+    // 剛開始的一年還很窄：往左借一點位置
+    const from = Math.max(0, Math.min(a, b - YEAR_W));
+    const to = Math.min(limit, Math.max(b, from + YEAR_W));
+    const parts = [
+      { from: Math.max(from, edges[0]), to: Math.min(to, edges[1]), inside: true },
+      { from: Math.max(from, edges[1]), to, inside: false },
+      { from, to: Math.min(to, edges[0]), inside: false },
+    ];
+    const part = parts.find((p) => p.to - p.from >= YEAR_W - 0.5);
+    const left = part ? (part.from + part.to) / 2 : Math.min(width - YEAR_W / 2, Math.max(YEAR_W / 2, (from + to) / 2));
+    out.push({ year, left, inside: part?.inside ?? false, shown: !!part });
+    if (part) limit = left - YEAR_W / 2;
+  }
+  return out.reverse();
+};
 
 /** 一天的數量 → 熱力圖深淺（0–4） */
 export const heatLevel = (n: number) => (n >= 7 ? 4 : n >= 5 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0);

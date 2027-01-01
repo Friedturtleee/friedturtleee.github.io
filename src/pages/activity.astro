@@ -9,15 +9,13 @@ import Stats from '../components/Stats.astro';
 import Icon from '../components/Icon.astro';
 import Footer from '../components/Footer.astro';
 import BackToTop from '../components/BackToTop.astro';
-import { countByDay, hardestByDay, JUDGE_KEYS, JUDGES, solveStats, yearsOf } from '../lib/activity';
+import { countByDay, hardestByDay, JUDGE_KEYS, JUDGES, solveStats } from '../lib/activity';
 import { contests, solves } from '../lib/contests';
 import { profile, solves as solvesData } from '../lib/data';
 
 const stats = solveStats(solves);
 /** 有紀錄的 judge 才有篩選按鈕 */
 const platforms = JUDGE_KEYS.filter((p) => solves.some((s) => s.platform === p) || contests.some((c) => c.platform === p));
-const hardest = hardestByDay(solves);
-const canRate = Object.keys(hardest).length > 0;
 const data = { handles: profile.handles, solves: solvesData, contests };
 ---
 
@@ -40,12 +38,8 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     </header>
 
     <section class="container" aria-label="熱力圖" data-reveal>
-      <Heatmap solves={countByDay(solves)} contests={countByDay(contests)} ratings={hardest} years={yearsOf([...solves, ...contests].map((x) => x.day))} label="每天解過最難的題目或解題數，可用方向鍵逐日查看，按 Enter 只看那一天">
+      <Heatmap solves={countByDay(solves)} contests={countByDay(contests)} ratings={hardestByDay(solves)} label="每天解過最難的題目或解題數，可用方向鍵逐日查看，按 Enter 只看那一天">
         <span slot="controls" class="live" data-live="loading" title="即時更新中"></span>
-        <div slot="controls" class="group by" role="group" aria-label="顏色代表">
-          <button type="button" class="tag-btn icon" data-by="rating" aria-pressed={String(canRate) as 'true' | 'false'} disabled={!canRate} aria-label="難度：那天最難的一題" title="難度：那天最難的一題"><Icon name="chart" size={17} /></button>
-          <button type="button" class="tag-btn icon" data-by="count" aria-pressed={String(!canRate) as 'true' | 'false'} aria-label="解題數" title="解題數"><Icon name="check" size={17} /></button>
-        </div>
       </Heatmap>
     </section>
 
@@ -56,11 +50,11 @@ const data = { handles: profile.handles, solves: solvesData, contests };
           <Icon name="search" size={16} />
           <input type="search" aria-label="搜尋題目或比賽" autocomplete="off" spellcheck="false" data-search />
         </label>
-        <div class="group mono" role="group" aria-label="平台">
+        <div class="seg mono" role="group" aria-label="平台" data-slide>
           <button type="button" class="tag-btn" data-platform="" aria-pressed="true">All</button>
           {platforms.map((p) => <button type="button" class="tag-btn" data-platform={p} aria-pressed="false">{JUDGES[p].name}</button>)}
         </div>
-        <div class="group" role="group" aria-label="類型">
+        <div class="seg" role="group" aria-label="類型" data-slide>
           <button type="button" class="tag-btn icon" data-kind="solve" aria-pressed="false" aria-label="只看解題" title="只看解題"><Icon name="check" size={17} /></button>
           <button type="button" class="tag-btn icon" data-kind="contest" aria-pressed="false" aria-label="只看比賽" title="只看比賽"><Icon name="trophy" size={17} /></button>
         </div>
@@ -86,12 +80,13 @@ const data = { handles: profile.handles, solves: solvesData, contests };
 </Layout>
 
 <script>
-  import { allSolves, countByDay, hardestByDay, placeContests, showDay, solveStats, taipeiDay, yearsOf, type Contest, type Solve } from '../lib/activity';
-  import { setupHeatmap } from '../lib/heatmap';
+  import { allSolves, countByDay, hardestByDay, placeContests, showDay, solveStats, spanOf, type Contest, type Solve } from '../lib/activity';
+  import { setupHeatmap, type HeatBy } from '../lib/heatmap';
   import { fetchLive } from '../lib/live';
   import { acRank, cfRank, rankVars } from '../lib/ranks';
   import type { Profile, SolvesData } from '../lib/types';
   import { cameFromPage, onPage } from '../lib/page';
+  import { slideGroup } from '../lib/segment';
 
   /**
    * 記在每一筆瀏覽紀錄裡（history.state）：清單有多長。
@@ -113,22 +108,24 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     // ---- 目前的篩選條件；寫進網址，可以分享、返回時也還在 ----
     const readUrl = () => {
       const params = new URLSearchParams(location.search);
+      const date = (key: string) => (/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(params.get(key) ?? '') ? params.get(key) : null);
+      const year = /^\d{4}$/.exec(params.get('y') ?? '')?.[0]; // 以前的網址
       return {
         platform: document.querySelector(`button[data-platform="${CSS.escape(params.get('p') ?? '')}"]`) ? (params.get('p') ?? '') : '',
         kind: ['solve', 'contest'].includes(params.get('t') ?? '') ? params.get('t')! : '',
         query: params.get('q') ?? '',
         /** 熱力圖的顏色：難度或解題數 */
-        by: params.get('m') === 'count' ? 'count' : 'rating',
-        day: /^\d{4}-\d{2}-\d{2}$/.test(params.get('d') ?? '') ? params.get('d') : null,
-        /** 看哪一年；null 是最近一年。選了某一天時就是那一天的年份 */
-        year: Number(params.get('d')?.slice(0, 4) ?? params.get('y')) || null,
+        by: (params.get('m') === 'count' ? 'count' : 'rating') as HeatBy,
+        day: date('d'),
+        /** 熱力圖看到哪一天為止（往前一整年）；null 是最新的 */
+        end: date('to') ?? (year ? `${year}-12-31` : null),
       };
     };
     const state = readUrl();
     const toQuery = () => {
       const p = new URLSearchParams();
       if (state.day) p.set('d', state.day);
-      else if (state.year) p.set('y', String(state.year));
+      if (state.end) p.set('to', state.end);
       if (state.platform) p.set('p', state.platform);
       if (state.kind) p.set('t', state.kind);
       if (state.query) p.set('q', state.query);
@@ -142,8 +139,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       const feedState = { days: feed.childElementCount };
       history.replaceState({ ...(history.state as Entry), feed: feedState }, '', `${location.pathname}${query && `?${query}`}${location.hash}`);
     };
-
-    const today = () => taipeiDay(new Date());
 
     // ---- 建立畫面 ----
     const icon = (name: string) => $<HTMLTemplateElement>('[data-icons]').content.querySelector(`[data-icon="${name}"] svg`)!.cloneNode(true) as SVGElement;
@@ -315,9 +310,14 @@ const data = { handles: profile.handles, solves: solvesData, contests };
         state.day = state.day === day ? null : day;
         render();
       },
-      onYear: (year) => {
-        state.year = year;
-        state.day = null; // 選到的那一天不在這張圖上了
+      onMove: (end) => {
+        if (end === state.end) return; // 拖了又放回原位
+        state.end = end;
+        state.day = null; // 清單要跟著看的這一段
+        render();
+      },
+      onBy: (by) => {
+        state.by = by;
         render();
       },
       signal,
@@ -329,11 +329,11 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       $(`[data-stat="${key}"]`).textContent = String(n);
     };
 
-    let defaultYear: number | undefined;
+    /** 時間條已經照網址放好 */
+    let placed = false;
     /** live：只是抓到新紀錄，篩選條件沒有變。later：清單先空著，之後才放 */
     const render = ({ live = false, later = false } = {}) => {
       const { contests: cs, solves: ss } = filtered();
-      const now = today();
 
       // 數字：跟著平台走，不受關鍵字影響
       const mine = solves.filter(onPlatform);
@@ -344,24 +344,18 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       setStat('contests', contests.filter(onPlatform).length);
 
       // 熱力圖
-      const years = yearsOf([...solves, ...contests].map((x) => x.day));
-      if (!years.includes(state.year ?? 0)) state.year = null; // 網址亂填的
-      // 沒有指定就看最近一年。打開後才即時抓到新的一年時只多一個按鈕，不要把正在看的圖換掉
-      defaultYear ??= years[0];
-      const year = state.year ?? defaultYear ?? Number(now.slice(0, 4));
-      // 只看比賽、或篩到的題目都沒有難度資料（例如 TIOJ）時，只能畫數量
-      const hardest = hardestByDay(ss);
-      const canRate = Object.keys(hardest).length > 0;
-      const rated = canRate && state.by === 'rating';
-      heat.update({ today: now, year, years, solves: countByDay(ss), contests: countByDay(cs), ...(rated && { ratings: hardest }) });
-      document.querySelectorAll<HTMLButtonElement>('[data-by]').forEach((b) => {
-        b.setAttribute('aria-pressed', String((b.dataset.by === 'rating') === rated));
-        b.disabled = b.dataset.by === 'rating' && !canRate;
-      });
+      // 時間條的兩端不管怎麼篩選都一樣
+      heat.update({ ...spanOf([...solves, ...contests].map((x) => x.day)), solves: countByDay(ss), contests: countByDay(cs), ratings: hardestByDay(ss), by: state.by });
+      if (!placed) {
+        placed = true;
+        state.end = heat.lookAt(state.end);
+        // 選到的那一天不在這一段：改看那一年
+        if (state.day && !heat.shows(state.day)) state.end = heat.lookAt(`${state.day.slice(0, 4)}-12-31`);
+      }
       heat.select(state.day);
 
-      // 清單：從指定那一年的最後一天開始（沒有指定就是今天），新的在上面，捲下去會接著更早的年份
-      const end = state.year === null ? now : `${year}-12-31`;
+      // 清單：從畫面上的最後一天開始，新的在上面，捲下去會接著更早的
+      const end = state.end ?? '9999';
       const days = new Map<string, Day>();
       const at = (day: string) => days.get(day) ?? days.set(day, { day, contests: [], solves: [] }).get(day)!;
       const inRange = (x: { day: string }) => (state.day ? x.day === state.day : x.day <= end);
@@ -397,12 +391,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
         render();
       }),
     );
-    document.querySelectorAll<HTMLElement>('[data-by]').forEach((b) =>
-      b.addEventListener('click', () => {
-        state.by = b.dataset.by!;
-        render();
-      }),
-    );
     document.querySelectorAll<HTMLElement>('[data-kind]').forEach((b) =>
       b.addEventListener('click', () => {
         state.kind = state.kind === b.dataset.kind ? '' : b.dataset.kind!;
@@ -423,6 +411,8 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     // 注音還在選字時先不搜尋
     search.addEventListener('input', (e) => (e as InputEvent).isComposing || onSearch());
     search.addEventListener('compositionend', onSearch);
+
+    document.querySelectorAll<HTMLElement>('[data-slide]').forEach((g) => slideGroup(g, signal));
 
     findFirstTimes();
     // 從別頁點過來的：畫面出現後再放清單，不要全部擠在同一幀（內容正在淡入，看不出先後）
@@ -489,6 +479,7 @@ const data = { handles: profile.handles, solves: solvesData, contests };
 
   /* 即時資料：抓的時候呼吸，抓到了是實心的強調色 */
   .live {
+    flex: none;
     width: 7px;
     height: 7px;
     border-radius: 50%;
@@ -562,21 +553,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     .search input {
       font-size: 1rem;
     }
-  }
-
-  .group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-  }
-
-  .by {
-    margin-left: auto;
-  }
-
-  .by button:disabled {
-    opacity: 0.3;
-    pointer-events: none;
   }
 
   .tag-btn.icon {

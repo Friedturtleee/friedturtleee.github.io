@@ -1,49 +1,62 @@
 ---
-// 熱力圖：一年一張，每天的解題數，顏色越深解越多（所有 judge 合在一起算）。上面的年份按鈕切換是哪一年。
-// 建置時先畫好最近一年；提示框、鍵盤、點選、換年份由 lib/heatmap.ts 處理（呼叫 setupHeatmap）。
+// 熱力圖：一次看一整年，每天一格（所有 judge 合在一起算）。上面的時間條可以拖，看任何一段一年；
+// 右邊切換顏色代表難度（那天最難的一題）或解題數。
+// 建置時先畫好最近的一年；拖動、提示框、鍵盤、點選由 lib/heatmap.ts 處理（呼叫 setupHeatmap）。
 import Icon from './Icon.astro';
-import { yearGrid } from '../lib/activity';
+import { WEEKS, spanOf, timeline, yearLabels } from '../lib/activity';
 import { rankVars } from '../lib/ranks';
-import { LEVELS, RADIUS, RATED_LEVELS, VIEW_H, halfWidths, levelPaths, monthLabels, yearLevels } from '../lib/heat-cells';
+import { HALF, LEVELS, RADIUS, RATED_LEVELS, WIDTHS, dayLevels, levelPaths, monthLabels, viewBox } from '../lib/heat-cells';
 
 interface Props {
   /** 每天的解題數、比賽數 */
   solves: Record<string, number>;
   contests: Record<string, number>;
-  /** 有紀錄的年份，新的在前面 */
-  years: number[];
-  /** 每天最難的一題；有給就先畫難度，也可以切換成解題數 */
-  ratings?: Record<string, number>;
+  /** 每天最難的一題；是空的就只能畫解題數 */
+  ratings: Record<string, number>;
   /** 給螢幕閱讀器的說明 */
   label: string;
 }
 
-const { solves, contests, ratings, years, label } = Astro.props;
-const grid = yearGrid(years[0] ?? new Date().getFullYear());
-/** 一題難度都沒有時先畫數量（顏色的圖層照樣準備好） */
-const rated = ratings && Object.keys(ratings).length > 0;
-const paths = levelPaths(yearLevels(grid, solves, contests, 1, rated ? ratings : undefined));
-const widths = halfWidths(grid);
-const months = monthLabels(grid);
+const { solves, contests, ratings, label } = Astro.props;
+const { from, to } = spanOf([...Object.keys(solves), ...Object.keys(contests)]);
+const time = timeline(from, to);
+/** 從第幾週開始看：最後一筆紀錄在最右邊 */
+const at = time.weeks - WEEKS;
+const rated = Object.keys(ratings).length > 0;
+const levels = dayLevels(time, solves, contests, 1, rated ? ratings : undefined);
+/** 左、右兩塊各自看得到的格子；打開網頁後才補上其他的 */
+const paths = [levelPaths(levels, at, at + HALF), levelPaths(levels, at + HALF)];
+/** 時間條在寬螢幕上的寬度；手機打開後會重新排 */
+const BAR = 382;
+const months = monthLabels(time, at);
 ---
 
 <div class:list={['heat', rated && 'is-rated']} data-heatmap>
   <div class="heat-head">
-    <div class="heat-years mono" role="group" aria-label="年份" data-heat-years>{years.map((y) => <button type="button" class="tag-btn" aria-pressed={String(y === grid.year)}>{y}</button>)}</div>
+    <div class="heat-bar mono" data-heat-bar>
+      <div class="heat-thumb" data-heat-thumb role="slider" tabindex="0" aria-label="看哪一年" aria-valuemin="0" aria-valuemax={at} aria-valuenow={at} style={`width:${(WEEKS / time.weeks) * 100}%;transform:translateX(${(at / WEEKS) * 100}%)`}></div>
+      <div class="heat-years" data-heat-years aria-hidden="true">
+        {yearLabels(time, at, BAR).map((y) => <span class:list={[y.inside && 'is-in', !y.shown && 'is-off']} style={`left:${((y.left / BAR) * 100).toFixed(2)}%`}>{y.year}</span>)}
+      </div>
+    </div>
     <slot name="controls" />
+    <div class="seg is-track heat-by" role="group" aria-label="顏色代表">
+      <button type="button" class="tag-btn" data-by="rating" aria-pressed={rated ? 'true' : 'false'} disabled={!rated} aria-label="難度：那天最難的一題" title="難度：那天最難的一題"><Icon name="chart" size={17} /></button>
+      <button type="button" class="tag-btn" data-by="count" aria-pressed={rated ? 'false' : 'true'} aria-label="解題數" title="解題數"><Icon name="check" size={17} /></button>
+    </div>
   </div>
   <div class="heat-focus" data-heat-focus tabindex="0" role="group" aria-label={label}>
-    <div class="heat-body" data-heat-body style={`--w:${widths[1]}`}>
+    <div class="heat-body" data-heat-body>
       {
-        widths.map((w, half) => (
+        WIDTHS.map((_, half) => (
           <div class="heat-half" data-heat-half>
             <div class="heat-months mono" data-heat-months aria-hidden="true">
-              {months.filter((m) => m.half === half).map((m) => <span style={`left:${m.left}`}>{m.month}</span>)}
+              {months.filter((m) => m.half === half).map((m) => <span style={`left:${m.left}`}>{m.text}</span>)}
             </div>
-            <svg viewBox={`0 0 ${w} ${VIEW_H}`} aria-hidden="true" focusable="false">
+            <svg viewBox={viewBox(half, at)} aria-hidden="true" focusable="false">
               <g class="levels">
                 {LEVELS.map((l) => <path data-l={l} d={paths[half][l]} />)}
-                {ratings && RATED_LEVELS.map(({ level, band }) => <path data-l={level} class="rank-color" style={rankVars(band)} d={paths[half][level]} />)}
+                {RATED_LEVELS.map(({ level, band }) => <path data-l={level} class="rank-color" style={rankVars(band)} d={paths[half][level]} />)}
               </g>
               <rect data-heat-picked rx={RADIUS} />
               <rect data-heat-on rx={RADIUS} />
@@ -57,18 +70,14 @@ const months = monthLabels(grid);
   <div class="heat-legend by-count" aria-hidden="true">
     {LEVELS.map((l) => <i data-l={l} />)}
   </div>
-  {
-    ratings && (
-      <div class="heat-legend by-rating mono" aria-hidden="true">
-        {RATED_LEVELS.map(({ level, band }) => (
-          <span>
-            <i data-l={level} class="rank-color" style={rankVars(band)} />
-            {Number.isFinite(band.min) ? band.min : 0}
-          </span>
-        ))}
-      </div>
-    )
-  }
+  <div class="heat-legend by-rating mono" aria-hidden="true">
+    {RATED_LEVELS.map(({ level, band }) => (
+      <span>
+        <i data-l={level} class="rank-color" style={rankVars(band)} />
+        {Number.isFinite(band.min) ? band.min : 0}
+      </span>
+    ))}
+  </div>
   <template data-heat-icons>
     <Icon name="check" size={15} />
     <Icon name="trophy" size={15} />
@@ -83,13 +92,88 @@ const months = monthLabels(grid);
     margin-bottom: var(--s-4);
   }
 
-  .heat-years {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
+  /* 時間條：整條是全部的紀錄，滑塊是畫面上的這一年 */
+  .heat-bar {
+    position: relative;
+    flex: 0 1 24rem;
+    min-width: 0;
+    height: 34px;
+    border: 1px solid var(--c-line);
+    border-radius: 999px;
+    color: var(--c-text-3);
+    font-size: 0.8125rem;
+    line-height: 32px;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
-  /* 上半年和下半年左右相接；520 是上半年的寬度，--w 是下半年的（lib/heat-cells.ts 的 halfWidths） */
+  .heat-bar:global(.is-drag) {
+    cursor: grabbing;
+  }
+
+  .heat-thumb {
+    position: relative;
+    height: 100%;
+    border-radius: 999px;
+  }
+
+  .heat-thumb::before {
+    position: absolute;
+    inset: 2px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 999px;
+    background: var(--c-raised);
+    content: '';
+    transition: border-color var(--dur-fast) ease;
+  }
+
+  .heat-bar:hover .heat-thumb::before,
+  .heat-bar:global(.is-drag) .heat-thumb::before {
+    border-color: var(--c-text-3);
+  }
+
+  .heat-years {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .heat-years :global(span) {
+    position: absolute;
+    translate: -50% 0;
+    transition:
+      left var(--dur-med) var(--ease-out),
+      color var(--dur-med) ease,
+      opacity var(--dur-fast) ease;
+  }
+
+  .heat-years :global(.is-in) {
+    color: var(--c-text);
+  }
+
+  .heat-years :global(.is-off) {
+    opacity: 0;
+  }
+
+  .heat-by {
+    flex: none;
+    margin-left: auto;
+  }
+
+  .heat-by button {
+    display: grid;
+    place-items: center;
+    padding: 4px 12px;
+  }
+
+  .heat-by button:disabled {
+    opacity: 0.3;
+    pointer-events: none;
+  }
+
+  /* 兩塊左右相接；520、536 是它們的寬度（lib/heat-cells.ts 的 WIDTHS） */
   .heat-body {
     display: flex;
   }
@@ -100,7 +184,7 @@ const months = monthLabels(grid);
   }
 
   .heat-half:last-child {
-    flex-grow: var(--w);
+    flex-grow: 536;
   }
 
   .heat-focus {
@@ -126,8 +210,14 @@ const months = monthLabels(grid);
     display: block;
     width: 100%;
     height: auto;
+    /* 只露出這一年；多留 2px 給外框，接在一起的那一側不留 */
     overflow: visible;
+    clip-path: inset(-2px -0.4px -2px -2px);
     touch-action: pan-y;
+  }
+
+  .heat-half:last-child svg {
+    clip-path: inset(-2px -2px -2px 0);
   }
 
   [data-l] {
@@ -240,7 +330,7 @@ const months = monthLabels(grid);
     margin-left: var(--s-2);
   }
 
-  /* 手機放不下一整年：上半年、下半年各一排，格子一樣大 */
+  /* 手機放不下一整年：分成上下兩排，格子一樣大 */
   @media (max-width: 720px) {
     .heat-body {
       display: grid;
@@ -248,7 +338,19 @@ const months = monthLabels(grid);
     }
 
     .heat-half:first-child {
-      width: calc(520 / var(--w) * 100%);
+      width: calc(520 / 536 * 100%);
+    }
+
+    .heat-half svg {
+      clip-path: inset(-2px 1px -2px -2px);
+    }
+
+    .heat-half:last-child svg {
+      clip-path: inset(-2px);
+    }
+
+    .heat-bar {
+      flex-grow: 1;
     }
 
     .by-rating {
