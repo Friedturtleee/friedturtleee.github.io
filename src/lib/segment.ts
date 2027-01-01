@@ -53,6 +53,7 @@ export function slideGroup(group: HTMLElement, signal: AbortSignal) {
   });
   group.addEventListener('pointermove', (e) => {
     if (from?.id !== e.pointerId) return;
+    if (e.buttons === 0) return stop(false); // 在外面放開的，沒有收到
     if (!dragging) {
       if (Math.abs(e.clientX - from.x) < 4) return;
       dragging = true;
@@ -80,6 +81,6 @@ export function slideGroup(group: HTMLElement, signal: AbortSignal) {
     setTimeout(() => (skipClick = false));
   };
   group.addEventListener('pointerup', (e) => from?.id === e.pointerId && stop(true));
-  group.addEventListener('pointercancel', (e) => from?.id === e.pointerId && stop(false));
+  for (const type of ['pointercancel', 'lostpointercapture'] as const) group.addEventListener(type, (e) => from?.id === e.pointerId && stop(false));
   group.addEventListener('click', (e) => skipClick && e.stopPropagation(), true);
 }

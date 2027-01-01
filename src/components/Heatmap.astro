@@ -85,8 +85,8 @@ const embers = RATED_LEVELS.filter(({ band }) => band.ember);
                 {LEVELS.map((l) => <path data-l={l} d={paths[half][l]} />)}
                 {RATED_LEVELS.map(({ level, band }) => <path data-l={level} class="rank-color" style={`${rankVars(band)}${emberFill(level) && `;fill:${emberFill(level)}`}`} d={paths[half][level]} />)}
               </g>
-              <rect data-heat-picked rx={RADIUS} />
-              <rect data-heat-on rx={RADIUS} />
+              <rect data-heat-picked rx={RADIUS + 1.5} />
+              <rect data-heat-on rx={RADIUS + 1.5} />
             </svg>
           </div>
         ))
@@ -241,14 +241,14 @@ const embers = RATED_LEVELS.filter(({ band }) => band.ember);
     display: block;
     width: 100%;
     height: auto;
-    /* 只露出這一年；多留 2px 給外框，接在一起的那一側不留 */
+    /* 只露出這一年；多留 2.5px 給外框，接在一起的那一側不留 */
     overflow: visible;
-    clip-path: inset(-2px -0.4px -2px -2px);
+    clip-path: inset(-2.5px -0.4px -2.5px -2.5px);
     touch-action: pan-y;
   }
 
   .heat-half:last-child svg {
-    clip-path: inset(-2px -2px -2px 0);
+    clip-path: inset(-2.5px -2.5px -2.5px 0);
   }
 
   [data-l] {
@@ -303,7 +303,7 @@ const embers = RATED_LEVELS.filter(({ band }) => band.ember);
     opacity: 0.77;
   }
 
-  /* 滑鼠或鍵盤目前在的那一格、選到的那一天：疊在上面的外框 */
+  /* 滑鼠或鍵盤目前在的那一格、選到的那一天：格子外面的框，顏色不變 */
   .heat-half svg > rect {
     display: none;
     fill: none;
@@ -313,19 +313,6 @@ const embers = RATED_LEVELS.filter(({ band }) => band.ember);
 
   .heat-half svg > rect:global(.is-shown) {
     display: block;
-  }
-
-  /* 選了某一天：其他天淡下來，那一天照原本的深淺 */
-  .heat-body:global(.has-pick) .levels {
-    opacity: 0.35;
-  }
-
-  .heat-half svg > [data-heat-picked] {
-    fill: var(--c-accent);
-  }
-
-  .heat-half svg > [data-heat-picked]:global(.rank-color) {
-    fill: currentColor;
   }
 
   .heat:global(.can-pick) .heat-half svg {

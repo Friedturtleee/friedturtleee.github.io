@@ -1,5 +1,5 @@
 ---
-// 動態：每天解了哪些題、打了哪些比賽。熱力圖可以點某一天，也可以依平台、類型、關鍵字篩選。
+// 動態：每天解了哪些題、打了哪些比賽。熱力圖可以點某一天，也可以依平台、關鍵字篩選。
 // 資料先內嵌在頁面裡（solves.json、ratings.json），打開後再向 Codeforces 和 AtCoder 抓最新的補上（lib/live.ts）。
 import Layout from '../layouts/Layout.astro';
 import Nav from '../components/Nav.astro';
@@ -53,10 +53,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
         <div class="seg mono" role="group" aria-label="平台" data-slide>
           <button type="button" class="tag-btn" data-platform="" aria-pressed="true">All</button>
           {platforms.map((p) => <button type="button" class="tag-btn" data-platform={p} aria-pressed="false">{JUDGES[p].name}</button>)}
-        </div>
-        <div class="seg" role="group" aria-label="類型" data-slide>
-          <button type="button" class="tag-btn icon" data-kind="solve" aria-pressed="false" aria-label="只看解題" title="只看解題"><Icon name="check" size={17} /></button>
-          <button type="button" class="tag-btn icon" data-kind="contest" aria-pressed="false" aria-label="只看比賽" title="只看比賽"><Icon name="trophy" size={17} /></button>
         </div>
         <button type="button" class="tag-btn day-chip mono" data-day-chip aria-pressed="true" hidden>
           <span data-day-text></span>
@@ -112,7 +108,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       const year = /^\d{4}$/.exec(params.get('y') ?? '')?.[0]; // 以前的網址
       return {
         platform: document.querySelector(`button[data-platform="${CSS.escape(params.get('p') ?? '')}"]`) ? (params.get('p') ?? '') : '',
-        kind: ['solve', 'contest'].includes(params.get('t') ?? '') ? params.get('t')! : '',
         query: params.get('q') ?? '',
         /** 熱力圖的顏色：難度或解題數 */
         by: (params.get('m') === 'count' ? 'count' : 'rating') as HeatBy,
@@ -127,7 +122,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       if (state.day) p.set('d', state.day);
       if (state.end) p.set('to', state.end);
       if (state.platform) p.set('p', state.platform);
-      if (state.kind) p.set('t', state.kind);
       if (state.query) p.set('q', state.query);
       if (state.by === 'count') p.set('m', 'count');
       return p.toString();
@@ -240,8 +234,8 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       const platformContests = contests.filter(onPlatform);
       const names = new Map(platformContests.map((c) => [`${c.platform}/${c.id}`, c.name]));
       return {
-        contests: state.kind === 'solve' ? [] : platformContests.filter((c) => matches(`${c.name} ${c.id}`)),
-        solves: state.kind === 'contest' ? [] : solves.filter((s) => onPlatform(s) && matches(`${s.name} ${s.label} ${s.id} ${names.get(`${s.platform}/${s.contest}`) ?? ''}`)),
+        contests: platformContests.filter((c) => matches(`${c.name} ${c.id}`)),
+        solves: solves.filter((s) => onPlatform(s) && matches(`${s.name} ${s.label} ${s.id} ${names.get(`${s.platform}/${s.contest}`) ?? ''}`)),
       };
     };
 
@@ -376,7 +370,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
       }
 
       document.querySelectorAll<HTMLElement>('[data-platform]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.platform === state.platform)));
-      document.querySelectorAll<HTMLElement>('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === state.kind)));
       chip.hidden = !state.day;
       if (state.day) {
         $('[data-day-text]').textContent = showDay(state.day);
@@ -388,12 +381,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     document.querySelectorAll<HTMLElement>('[data-platform]').forEach((b) =>
       b.addEventListener('click', () => {
         state.platform = b.dataset.platform!;
-        render();
-      }),
-    );
-    document.querySelectorAll<HTMLElement>('[data-kind]').forEach((b) =>
-      b.addEventListener('click', () => {
-        state.kind = state.kind === b.dataset.kind ? '' : b.dataset.kind!;
         render();
       }),
     );
@@ -553,12 +540,6 @@ const data = { handles: profile.handles, solves: solvesData, contests };
     .search input {
       font-size: 1rem;
     }
-  }
-
-  .tag-btn.icon {
-    display: grid;
-    place-items: center;
-    padding: 5px 10px;
   }
 
   .day-chip {

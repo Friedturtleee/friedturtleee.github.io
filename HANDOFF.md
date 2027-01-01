@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
-最後更新：2027-01-01（難度 2400 以上改成帶亮光的紅黑色，已上傳）
+最後更新：2027-01-01（選日期時熱力圖顏色不變、拿掉類型篩選，已上傳）
 
 ---
 
@@ -12,6 +12,8 @@
 ### 一句話
 
 個人網站和後台都已上線、正常運作。後台現在可以做完所有操作，不用手動放檔案。
+
+**2027-01-01 深夜第二次（已上傳）**：使用者回報「點了某一天顏色會失效、也不能切換」。線上用真的顯示卡和亂點測試都沒有重現狀態出錯，判斷是兩個設計造成的，都改掉了：選了某一天時其他天淡到 35%（改成顏色不變、只有外框）；「只看比賽」按下去後沒有難度可以畫（類型那兩個按鈕整組拿掉，圖示也和上面的切換重複）。滑塊拖到一半中斷時也不會卡住了。**如果使用者說還會發生，要請對方給當時的畫面和操作順序。**
 
 **2027-01-01 深夜（已上傳）**：難度 2400 到 5000 從紅色漸漸轉成帶亮光的紅黑色（類似黑金）。
 
@@ -131,7 +133,7 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
 
 - **首頁（一頁式，由上往下捲）**：開頭大標題「Hello, I'm friedturtleee」→ Rating（CF／AtCoder 並排、數字＋走勢圖；下面是 Activity 練習熱力圖）→ Awards（獎項）→ Projects（專案：縮圖、名稱、一句話、按鈕）→ About（關於）→ Blogs（最新三篇）→ 頁尾。導覽列和區塊標題都用英文，內文是中文。
 - **`/projects/<slug>/`**（專案頁）：大圖或影片、說明、成果展示、檔案下載、上一個／下一個專案。`/projects/<slug>/demo/` 是使用者自己的網頁作品，原樣放上網。
-- **`/activity/`**（動態）：每天解了哪些題、打了哪些比賽；熱力圖可以點某一天，可依平台、類型、關鍵字篩選，打開時會抓最新紀錄。
+- **`/activity/`**（動態）：每天解了哪些題、打了哪些比賽；熱力圖可以點某一天，可依平台、關鍵字篩選，打開時會抓最新紀錄。
 - **`/blog/`**：文章列表（搜尋、標籤篩選）。
 - **`/blog/<檔名>/`**：文章頁（目錄、程式碼複製、段落連結、圖片放大、相關文章、更新日期、上一篇／下一篇）。
 - **`/rss.xml`**、**`/sitemap.xml`**、**`/404.html`**、**`/search.json`**（快速搜尋的資料）、**`/og.png`**、**`/og/<檔名>.png`**、**`/og/projects/<slug>.png`**（分享預覽圖，建置時產生）、**`/thumbs/`**（縮小後的專案圖片，建置時產生）。
@@ -316,14 +318,15 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - **時間條**：整條是全部的紀錄，滑塊是畫面上的這一年。可以拖（放開對齊整週）、點年份（那一年的 12 月 31 日到最右邊）、用鍵盤（方向鍵一週、PageUp／PageDown 13 週、Home、End）。兩端是第一筆和最後一筆紀錄。年份的字由 `yearLabels()` 排，不能壓到滑塊的邊，放不下就先藏起來（`tests/activity.test.mjs`）。
 - 看到哪一天為止寫在網址 `?to=2026-10-31`（往前一整年）；在最右邊就不寫。以前的 `?y=2025` 還能用。選了某一天（`?d=`）而那天不在畫面上時，改看那一年。拖了時間條會取消選到的那一天，清單從畫面上的最後一天開始，捲下去會接著更早的。
 - 熱力圖只畫到最後一筆紀錄的那一天。深淺門檻在 `heatLevel()`（1、3、5、7 題）。
-- **難度模式**（首頁和 `/activity/` 都有，預設是難度）：`hardestByDay()` 算每天最難的一題，用 `difficultyLevel()` 換成顏色（`ranks.ts` 的 `DIFFICULTY_BANDS`：Codeforces 的 7 個段位色，2400 之後再分成 2700、3000、3500、4000、4500、5000 六級紅黑色），圖層是 `data-l` 5–17，0–4 還是解題數。難度在 `solves.json` 每個平台的 `clist`（題號 → 數字）。網址 `?m=count` 是解題數，沒寫就是難度。篩選後一題難度都沒有（TIOJ、只看比賽、還沒有 clist 資料）時自動畫解題數，「難度」不能按。剛即時抓到的題目要等下次自動更新才有難度。
+- **難度模式**（首頁和 `/activity/` 都有，預設是難度）：`hardestByDay()` 算每天最難的一題，用 `difficultyLevel()` 換成顏色（`ranks.ts` 的 `DIFFICULTY_BANDS`：Codeforces 的 7 個段位色，2400 之後再分成 2700、3000、3500、4000、4500、5000 六級紅黑色），圖層是 `data-l` 5–17，0–4 還是解題數。難度在 `solves.json` 每個平台的 `clist`（題號 → 數字）。網址 `?m=count` 是解題數，沒寫就是難度。篩選後一題難度都沒有（例如只看 TIOJ）時自動畫解題數，「難度」不能按。剛即時抓到的題目要等下次自動更新才有難度。
+- **選了某一天時顏色不變**，只有那一格外面的框（畫在格子間的空隙）。不要再把其他天變淡：使用者會以為顏色壞掉。
 - **紅黑色的格子**用 SVG `<pattern>`（`Heatmap.astro` 的 `<defs>`，一格一個圖樣，亮光才會在每一格的同一個位置）；顏色由 `--t`（0 是紅、1 是紅黑）用 `color-mix()` 混出來。圖樣裡也有 `<rect>`，外框的樣式要寫 `svg > rect`，不然圖樣會消失。數字用 `difficultyText()`，2400 以上是漸層字（`.ember-text`）。只有題目難度這樣，自己的 rating 還是原本的段位色。
 - clist 的數字是各網站自己的尺度，CF 和 AtCoder 沒有換算過，直接比大小。
 - 打開後才即時抓到新紀錄：在最右邊的跟著到新的最後一天，其他的停在原本那一週。
 - 熱力圖換資料時（選了一天、抓到最新紀錄、換篩選），用鍵盤移到的那一天要保留（`heatmap.ts` 的 `byKey`），不然再按 Enter 不能取消、方向鍵會跳回今天。滑鼠和觸控不保留，換資料就收起提示框。
 - 抓到新紀錄時用 `patchFeed()` 只換有變的那幾天，不要整個清單重畫：訪客可能已經往下看、或焦點在某個連結上。上面插入新的日期時會自己把畫面移回原本看的那一天；`SmoothScroll.astro` 捲到一半時發現頁面被別的程式移動過（`written`），要整段跟著平移。
 - 走勢圖提示框的日期和這裡一樣是比賽當天（`contests.ts` 的 `contests`）；橫軸的位置還是用 rating 更新的時間。
-- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&to=看到哪一天&m=count&p=平台&t=solve|contest&q=關鍵字`；清單有多長記在 `history.state.feed`，按上一頁或重新整理才會和離開時一樣；重新整理前捲到哪裡記在 sessionStorage 的 `activity-scroll`。寫 `history.state` 前要確認 `index` 還是這一頁的：按了上一頁、新的一頁還沒換上來時，網址已經是別頁的。
+- 清單用 DOM API 建立（題名來自外部，不要用 innerHTML），一次放 20 天，捲到底再接著放。篩選條件寫進網址：`?d=日期&to=看到哪一天&m=count&p=平台&q=關鍵字`；清單有多長記在 `history.state.feed`，按上一頁或重新整理才會和離開時一樣；重新整理前捲到哪裡記在 sessionStorage 的 `activity-scroll`。寫 `history.state` 前要確認 `index` 還是這一頁的：按了上一頁、新的一頁還沒換上來時，網址已經是別頁的。
 
 ### 分享預覽圖
 - `integrations/og-image.mjs`：建置完成後從每頁的 JSON-LD 讀標題、日期、標籤，用網站的字型轉成 SVG 路徑（`fontkitten`）再用 `sharp` 輸出 PNG。這兩個是 Astro 帶進來的套件，沒有另外列在 package.json；升級 Astro 後如果建置 log 出現「分享預覽圖產生失敗」，會自動改用 `public/og.png`，網站照常。
@@ -440,6 +443,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2027-01-01**｜選了某一天時熱力圖顏色不再變淡，只留外框；拿掉重複的類型篩選（只看解題、只看比賽）和網址的 `?t=`；滑塊和時間條拖到一半中斷時不會卡住｜`src/lib/{heatmap,segment}.ts`、`src/components/Heatmap.astro`、`src/pages/activity.astro`、`DESIGN.md`、`GUIDE.md`
 - **2027-01-01**｜題目難度 2400 到 5000 從紅色漸漸轉成帶亮邊和反光的紅黑色，熱力圖、圖例、提示框、清單的數字都一樣｜`src/lib/{ranks,heat-cells,heatmap}.ts`、`src/components/Heatmap.astro`、`src/pages/activity.astro`、`src/styles/global.css`、`DESIGN.md`
 - **2027-01-01**｜熱力圖的年份按鈕改成可以拖的時間條，能看任何一段一年，兩端是第一筆和最後一筆紀錄，網址改成 `?to=`；首頁也能切換難度和解題數；切換、平台、類型按鈕改成會滑動的滑塊｜新增 `src/lib/segment.ts`、`tests/activity.test.mjs`；`src/lib/{activity,heat-cells,heatmap}.ts`、`src/components/{Heatmap,Activity}.astro`、`src/pages/activity.astro`、`src/styles/global.css`、`DESIGN.md`、`GUIDE.md`
 - **2027-01-01**｜Activity 頁的熱力圖可以切換難度（clist，CF 和 AtCoder 合併，顏色是那天最難的一題）和解題數，清單顯示每題難度；自動抓 DOJ、CodeChef、DMOJ、yukicoder；ZeroJudge 匯出腳本；後台的 Judge 帳號改成選了再新增；修正元旦後熱力圖自己跳到空白的新年份、`?y=`／`?d=` 沒有停在指定的年份｜新增 `scripts/difficulty.mjs`、`admin/public/export/zerojudge.js`；`scripts/{fetch-ratings,judges,solves-util}.mjs`、`src/lib/{activity,data,heat-cells,heatmap,ranks,types}.ts`、`src/components/{Heatmap,Icon}.astro`、`src/pages/activity.astro`、`src/data/profile.yaml`、`admin/src/modules/site-content/{schema,sites}.ts`、`admin/public/modules/site-content/{form,solves,solves-data}.js`、`admin/public/app.css`、`tests/`、`admin/test/run.mjs`

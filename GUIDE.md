@@ -12,7 +12,7 @@ friedturtleee 的個人網站：一頁式、深色、黑白配色。用 [Astro](
 
 - **開頭**：「Hello, I'm friedturtleee」大標題
 - **Rating**：Codeforces 與 AtCoder 並排，顯示目前 rating、最高 rating、參賽場數與歷史曲線（自動更新），右上角連到個人頁面
-- **Activity**：所有 judge 合併的解題熱力圖（Codeforces、AtCoder、TIOJ、NTUCPC、Sprout、CSES、ZeroJudge、DOJ、CodeChef、DMOJ、yukicoder、LeetCode，有紀錄的才會出現）；一次看一整年，拖上面的時間條可以看任何一段（例如 2025 年中到 2026 年中），點年份會跳到那一年；右邊可以切換顏色代表難度或解題數；點某一天到 `/activity/`，看那天解了哪些題、打了哪場比賽，也可以依平台、類型、關鍵字篩選。打開動態頁時會直接抓 Codeforces 和 AtCoder 最新的紀錄，其他的每 6 小時更新
+- **Activity**：所有 judge 合併的解題熱力圖（Codeforces、AtCoder、TIOJ、NTUCPC、Sprout、CSES、ZeroJudge、DOJ、CodeChef、DMOJ、yukicoder、LeetCode，有紀錄的才會出現）；一次看一整年，拖上面的時間條可以看任何一段（例如 2025 年中到 2026 年中），點年份會跳到那一年；右邊可以切換顏色代表難度或解題數；點某一天到 `/activity/`，看那天解了哪些題、打了哪場比賽，也可以依平台、關鍵字篩選。打開動態頁時會直接抓 Codeforces 和 AtCoder 最新的紀錄，其他的每 6 小時更新
 - **快速搜尋**：按 `Ctrl+K` 或 `/`（或導覽列的放大鏡），搜尋文章內文、專案、獎項，也能跳到區塊、切換主題
 - **深色／淺色主題**：導覽列右上角切換，會記住選擇
 - **滑鼠流體效果**：移動滑鼠時內容後方出現淡淡的白色煙霧（淺色主題為深灰），停下後淡去（參數在 `src/components/FluidCursor.astro` 的 `CONFIG`）

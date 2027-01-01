@@ -72,20 +72,14 @@ export function setupHeatmap(root: HTMLElement, { onPick, onMove, onBy, tapTwice
     const { x, y, size } = cellBox(Math.max(0, i));
     for (const h of halves) {
       h[which].classList.toggle('is-shown', i >= 0);
-      if (i >= 0) for (const [k, v] of Object.entries({ x, y, width: size, height: size })) h[which].setAttribute(k, String(v));
+      // 框在格子外面的空隙裡，不蓋到顏色
+      if (i >= 0) for (const [k, v] of Object.entries({ x: x - 1.5, y: y - 1.5, width: size + 3, height: size + 3 })) h[which].setAttribute(k, String(v));
     }
   };
 
   const showPicked = () => {
     const i = picked === null ? -1 : days.indexOf(picked);
-    body.classList.toggle('has-pick', picked !== null);
     place('picked', levels[i] === 'x' ? -1 : i);
-    const level = Number(levels[i]) || 0;
-    for (const h of halves) {
-      // 難度的顏色和那一格一樣（--rc、--rc-l，紅黑色還有 fill）
-      h.picked.classList.toggle('rank-color', level > 4);
-      h.picked.setAttribute('style', `${level > 4 ? h.paths[level].getAttribute('style') : ''};fill-opacity:${[0, 0.32, 0.54, 0.77][level] ?? 1}`);
-    }
   };
 
   // ---- 時間條：整條是全部的紀錄，滑塊是畫面上的這一年 ----
@@ -188,7 +182,7 @@ export function setupHeatmap(root: HTMLElement, { onPick, onMove, onBy, tapTwice
     const { moved } = grab;
     grab = null;
     bar.classList.remove('is-drag');
-    if (moved || e.type === 'pointercancel') return glide(at);
+    if (moved || e.type !== 'pointerup') return glide(at);
     // 沒有拖動只是點一下：到那一年。先看點到哪個年份的字，再看那個位置是哪一年
     const hit = Array.from(yearBox.children).find((el) => {
       if (el.classList.contains('is-off')) return false;
@@ -200,6 +194,7 @@ export function setupHeatmap(root: HTMLElement, { onPick, onMove, onBy, tapTwice
   };
   bar.addEventListener('pointerup', drop);
   bar.addEventListener('pointercancel', drop);
+  bar.addEventListener('lostpointercapture', drop); // 沒收到放開（例如切到別的視窗），不能卡在拖動
   thumb.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const now = Math.round(at);
@@ -254,7 +249,7 @@ export function setupHeatmap(root: HTMLElement, { onPick, onMove, onBy, tapTwice
       }
     });
     // 換顏色或篩選條件：整張圖淡入一下
-    if (changed && drawn && motion) for (const h of halves) h.levels.animate({ opacity: [0.3, picked === null ? 1 : 0.35] }, { duration: 320, easing: 'ease' });
+    if (changed && drawn && motion) for (const h of halves) h.levels.animate({ opacity: [0.3, 1] }, { duration: 320, easing: 'ease' });
     hide();
     showPicked();
     if (day) show(days.indexOf(day));
