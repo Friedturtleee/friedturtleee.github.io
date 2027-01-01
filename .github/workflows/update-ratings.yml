@@ -39,6 +39,8 @@ jobs:
         # 抓取失敗不讓整個流程變紅燈；失敗訊息會留在 log 與下方的警告註記
         continue-on-error: true
         run: npm run fetch-ratings
+        env:
+          CLIST_API_KEY: ${{ secrets.CLIST_API_KEY }}
 
       - name: Warn on fetch failure
         if: steps.fetch.outcome == 'failure'
