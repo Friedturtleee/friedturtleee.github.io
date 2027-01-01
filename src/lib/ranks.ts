@@ -40,6 +40,10 @@ export const AC_BANDS: Band[] = [
   { min: 2800, max: Infinity, title: '赤', color: '#ff4848', light: '#dc1f1f' },
 ];
 
+/** 題目難度的顏色：照 Codeforces 的段位，同色的合併（灰、綠、青、藍、紫、橙、紅） */
+export const DIFFICULTY_BANDS: Band[] = CF_BANDS.filter((b, i) => b.color !== CF_BANDS[i - 1]?.color).map((b, i, all) => ({ ...b, max: all[i + 1]?.min ?? Infinity }));
+export const difficultyLevel = (rating: number) => DIFFICULTY_BANDS.findLastIndex((b) => rating >= b.min);
+
 function findBand(bands: Band[], rating: number): Band {
   return bands.find((b) => rating >= b.min && rating < b.max) ?? bands[0];
 }

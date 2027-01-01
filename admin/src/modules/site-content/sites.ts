@@ -1,6 +1,20 @@
 // 後台管理的網站清單。之後要管理其他網站：在 SITES 加一筆（repo＋要編輯的檔案與欄位），
 // 並讓 GITHUB_TOKEN 也能存取那個 repo（Contents 讀寫、Actions 唯讀）。
-import type { SiteConfig } from './schema';
+import type { Field, SiteConfig } from './schema';
+
+/** 填帳號就會自動抓解題紀錄的 judge，和網站的 scripts/judges.mjs（FETCHERS）、src/lib/activity.ts（JUDGES）一致 */
+const ACCOUNTS = [
+  { id: 'codeforces', name: 'Codeforces' },
+  { id: 'atcoder', name: 'AtCoder' },
+  { id: 'tioj', name: 'TIOJ' },
+  { id: 'ntucpc', name: 'NTUCPC' },
+  { id: 'sprout', name: 'Sprout' },
+  { id: 'doj', name: 'DOJ' },
+  { id: 'codechef', name: 'CodeChef' },
+  { id: 'dmoj', name: 'DMOJ' },
+  { id: 'yukicoder', name: 'yukicoder' },
+  { id: 'leetcode', name: 'LeetCode' },
+];
 
 export const SITES: SiteConfig[] = [
   {
@@ -106,16 +120,12 @@ export const SITES: SiteConfig[] = [
         dir: 'src/data/imports',
         auto: 'src/data/solves.json',
         updateWorkflow: 'update-ratings.yml',
-        description: '每 6 小時自動更新一次。CSES 要登入才看得到，所以要自己匯出，再貼回這裡。',
+        description: '每 6 小時自動更新一次。CSES 和 ZeroJudge 要登入才看得到，所以要自己匯出，再貼回這裡。',
         fields: [],
         judges: [
-          { id: 'codeforces', name: 'Codeforces' },
-          { id: 'atcoder', name: 'AtCoder' },
-          { id: 'tioj', name: 'TIOJ' },
-          { id: 'ntucpc', name: 'NTUCPC' },
-          { id: 'sprout', name: 'Sprout' },
-          { id: 'leetcode', name: 'LeetCode' },
-          { id: 'cses', name: 'CSES', import: { script: '/export/cses.js', page: 'https://cses.fi/problemset/' } },
+          ...ACCOUNTS,
+          { id: 'cses', name: 'CSES', import: { script: '/export/cses.js', page: 'https://cses.fi/problemset/', incremental: true } },
+          { id: 'zerojudge', name: 'ZeroJudge', import: { script: '/export/zerojudge.js', page: 'https://zerojudge.tw/' } },
         ],
       },
       {
@@ -131,12 +141,7 @@ export const SITES: SiteConfig[] = [
           { key: 'about', label: '關於', type: 'textarea', help: '空一行代表分段' },
           { key: 'links.github', label: 'GitHub 網址', type: 'url' },
           { key: 'links.email', label: 'Email', type: 'email', help: '留空就不顯示' },
-          { key: 'handles.codeforces', label: 'Codeforces 帳號', type: 'text', help: '自動抓 rating 用' },
-          { key: 'handles.atcoder', label: 'AtCoder 帳號', type: 'text' },
-          { key: 'handles.tioj', label: 'TIOJ 帳號', type: 'text', help: '自動抓解題紀錄用，下面幾個也是；留空就不抓' },
-          { key: 'handles.ntucpc', label: 'NTUCPC OJ 帳號', type: 'text' },
-          { key: 'handles.sprout', label: 'Sprout OJ 帳號', type: 'text' },
-          { key: 'handles.leetcode', label: 'LeetCode 帳號', type: 'text' },
+          ...ACCOUNTS.map(({ id, name }): Field => ({ key: `handles.${id}`, label: name, type: 'text', group: 'Judge 帳號' })),
           { key: 'atcoderHeuristic', label: '一併抓 AtCoder Heuristic rating', type: 'boolean', wide: true },
         ],
       },

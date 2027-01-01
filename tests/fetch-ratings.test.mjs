@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { SOLVES_PATH, countSolves, formatSolves, groupByDay, run, runSolves, toDay, transformCodeforcesSolves } from '../scripts/fetch-ratings.mjs';
-import { fetchLeetCodeSolves, fetchTiojSolves } from '../scripts/judges.mjs';
+import { addDifficulty } from '../scripts/difficulty.mjs';
+import { FETCHERS, fetchLeetCodeSolves, fetchTiojSolves, parseCodeChefTime } from '../scripts/judges.mjs';
 
 const seconds = (iso) => Date.parse(iso) / 1000;
 const ok = (body) => ({ ok: true, json: async () => body });
@@ -49,7 +50,7 @@ const setup = async () => {
   };
   const ratingsPath = path.join(dir, 'ratings.json');
   const solvesPath = path.join(dir, 'solves.json');
-  const opts = { profilePath, ratingsPath, solvesPath, fetchImpl, gapMs: 0, retryDelayMs: 0, log() {}, warn() {} };
+  const opts = { profilePath, ratingsPath, solvesPath, fetchImpl, gapMs: 0, retryDelayMs: 0, clistKey: '', log() {}, warn() {} };
   return { site, ratings: () => run(opts), solves: () => runSolves(opts), profilePath, solvesPath, readRatings: () => readFile(ratingsPath, 'utf8'), readSolves: () => readFile(solvesPath, 'utf8') };
 };
 
@@ -337,4 +338,99 @@ test('改了帳號但抓不到：先留著原本的紀錄，抓到新帳號才�
   await writeFile(profilePath, 'handles:\n  leetcode: tutrle\n'); // 打錯字；假網站沒有準備 LeetCode 的回應，會失敗
   await solves();
   assert.deepEqual(JSON.parse(await readSolves()).leetcode, saved.leetcode);
+});
+
+test('難度：只用 clist；金鑰只送到 clist；失敗時保留舊的', async () => {
+  const days = { '2026-01-01': [['1A', 'One'], ['2B', 'Shared']], '2026-01-02': [['3C', 'Old']] };
+  const asked = [];
+  let down = false;
+  const fetchImpl = async (url, { headers }) => {
+    asked.push({ url, auth: headers.Authorization });
+    if (down) return { ok: false, status: 503 };
+    const u = new URL(url);
+    assert.equal(u.hostname, 'clist.by');
+    return ok({ meta: { next: null }, objects: u.searchParams.get('resource') === 'atcoder.jp' ? [{ url: 'https://atcoder.jp/contests/abc001/tasks/abc001_a', rating: 312 }] : [{ url: 'https://codeforces.com/contest/1/problem/A', rating: 790 }, { url: 'https://codeforces.com/contest/2/problem/B', rating: null }] });
+  };
+  const fresh = () => ({ codeforces: { handle: 'x', days }, atcoder: { handle: 'y', days: { '2026-01-01': [['abc001_a', 'a'], ['abc001_b', 'b']] } }, tioj: null });
+  const opts = { fetchImpl, retries: 0, clistGapMs: 0, retryDelayMs: 0, log() {}, warn() {} };
+  const old = { codeforces: { clist: { '3C': 1500, '9Z': 1 } } };
+  const next = fresh();
+  await addDifficulty(next, old, { ...opts, clistKey: 'me:secret' });
+  assert.deepEqual(next.codeforces.clist, { '1A': 790, '3C': 1500 }); // 沒解過的不留
+  assert.deepEqual(next.atcoder.clist, { abc001_a: 312 });
+  assert.equal(asked.length, 2);
+  for (const { auth } of asked) assert.equal(auth, 'ApiKey me:secret');
+  assert.deepEqual(JSON.parse(formatSolves(next)), next);
+
+  down = true;
+  const again = fresh();
+  await addDifficulty(again, next, { ...opts, clistKey: 'me:secret' });
+  assert.deepEqual(again, next);
+  // 沒有金鑰：不發請求，原本的留著
+  down = false;
+  asked.length = 0;
+  const noKey = fresh();
+  await addDifficulty(noKey, next, opts);
+  assert.equal(asked.length, 0);
+  assert.deepEqual(noKey.codeforces.clist, next.codeforces.clist);
+});
+
+/** 依網址開頭回應；沒準備的是 404 */
+const fake = (answers, asked = []) => ({
+  fetchImpl: async (url) => {
+    asked.push(url);
+    const hit = Object.entries(answers).find(([start]) => url.startsWith(start));
+    return hit ? { ...ok(hit[1]), text: async () => hit[1] } : { ok: false, status: 404 };
+  },
+  retries: 0,
+  retryDelayMs: 0,
+  pageGapMs: 0,
+});
+
+test('DOJ：只算自己完全答對的，沒有新題目就只看第一頁，帳號不存在要報錯', async () => {
+  const row = (id, createdAt, rest) => ({ handle: 'me', problemDisplayId: id, problemTitle: ` 題 ${id} `, solved: true, createdAt, ...rest });
+  const list = 'https://doj.kr/api/judge-status?locale=en&limit=50&page=';
+  const asked = [];
+  const opts = fake(
+    {
+      'https://doj.kr/api/v1/users/me': { user: {} },
+      [`${list}1&user=me`]: { hasNextPage: true, rows: [row(7, '2026-12-31T16:00:00Z'), row(8, '2026-12-31T15:00:00Z', { solved: false }), row(9, '2026-12-31T15:00:00Z', { handle: 'Me' })] },
+      [`${list}2&user=me`]: { hasNextPage: false, rows: [row(7, '2026-12-30T00:00:00Z')] },
+    },
+    asked,
+  );
+  const { days } = await FETCHERS.doj('me', null, opts);
+  assert.deepEqual(days, { '2026-12-30': [['7', '題 7']] });
+  asked.length = 0;
+  assert.deepEqual((await FETCHERS.doj('me', { days }, opts)).days, days);
+  assert.equal(asked.length, 2);
+  await assert.rejects(FETCHERS.doj('nobody', null, opts), /404/);
+});
+
+test('CodeChef：印度時間、補題名、帳號不存在要報錯', async () => {
+  assert.equal(toDay(parseCodeChefTime('09:29 PM 06/08/24')), '2024-08-06');
+  assert.equal(toDay(parseCodeChefTime('09:30 PM 06/08/24')), '2024-08-07');
+  assert.equal(toDay(parseCodeChefTime('12:05 AM 06/08/24')), '2024-08-06');
+  assert.equal(parseCodeChefTime('5 min ago', 1_000_000), 700);
+  assert.ok(Number.isNaN(parseCodeChefTime('yesterday')));
+  const tr = (time, id, result) => `<tr ><td  title='${time}'><span></span></td><td  title='${id}'><a href='/START1A/problems/${id}' title=''>${id}</a></td><td  title=''><span title='${result}'style=''></span></td></tr>`;
+  const opts = fake({
+    'https://www.codechef.com/recent/user?page=0&user_handle=me': { max_page: 1, content: `<tr><th>Time</th></tr>${tr('01:52 AM 06/08/24', 'SUMS', 'accepted')}${tr('01:50 AM 06/08/24', 'NOPE', 'wrong answer')}` },
+    'https://www.codechef.com/api/contests/PRACTICE/problems/SUMS': { problem_name: 'Sums' },
+    'https://www.codechef.com/recent/user?page=0&user_handle=nobody': { max_page: 1, content: '' },
+    'https://www.codechef.com/users/nobody': '<title>CodeChef</title>', // 首頁
+  });
+  assert.deepEqual((await FETCHERS.codechef('me', null, opts)).days, { '2024-08-06': [['SUMS', 'Sums']] });
+  await assert.rejects(FETCHERS.codechef('nobody', null, opts), /找不到這個帳號/);
+});
+
+test('DMOJ 補題名、yukicoder 直接用', async () => {
+  const opts = fake({
+    'https://dmoj.ca/api/v2/user/me': {},
+    'https://dmoj.ca/api/v2/submissions?user=me&result=AC&page=1': { data: { has_more: false, objects: [{ problem: 'aplusb', date: '2026-01-01T17:00:00+00:00' }] } },
+    'https://dmoj.ca/api/v2/problem/aplusb': { data: { object: { name: 'A Plus B' } } },
+    'https://yukicoder.me/api/v1/solved/name/me': [{ No: 1, Title: 'X', Date: '2026-01-02T00:30:00+09:00' }],
+  });
+  assert.deepEqual((await FETCHERS.dmoj('me', null, opts)).days, { '2026-01-02': [['aplusb', 'A Plus B']] });
+  assert.deepEqual((await FETCHERS.yukicoder('me', null, opts)).days, { '2026-01-01': [['1', 'X']] });
 });

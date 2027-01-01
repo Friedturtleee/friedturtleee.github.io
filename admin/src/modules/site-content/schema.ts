@@ -28,6 +28,8 @@ export interface Field {
   max?: number;
   /** 表單上佔整列（textarea、image 一定是整列） */
   wide?: boolean;
+  /** 同一組的欄位合成一區（組的名稱）：只列有填的，其他的從選單新增，刪除就是清空 */
+  group?: string;
   /** 新增項目時的預設值 */
   default?: unknown;
 }
@@ -97,8 +99,9 @@ export interface SolvesCollection extends CollectionBase {
   judges: {
     id: string;
     name: string;
-    /** 要登入才看得到，只能自己匯出再匯入；script：public/ 裡的匯出腳本，page：在哪一頁執行 */
-    import?: { script: string; page: string };
+    /** 要登入才看得到，只能自己匯出再匯入；script：public/ 裡的匯出腳本，page：在哪一頁執行，
+     *  incremental：腳本會略過已經匯入的題目（一題一題查的才需要） */
+    import?: { script: string; page: string; incremental?: boolean };
   }[];
 }
 

@@ -19,7 +19,7 @@ const tioj = (name: string, base: string): Judge => ({
   numbered: true,
 });
 
-/** 所有認得的 judge，順序就是篩選按鈕的順序。要新增一個：這裡加一筆，再讓 scripts/fetch-ratings.mjs 抓，或把匯出的檔案放進 src/data/imports/ */
+/** 所有認得的 judge，順序就是篩選按鈕的順序。要新增一個：這裡加一筆，再加到 scripts/judges.mjs 的 FETCHERS，或把匯出的檔案放進 src/data/imports/ */
 export const JUDGES = {
   codeforces: {
     name: 'Codeforces',
@@ -35,6 +35,11 @@ export const JUDGES = {
   ntucpc: tioj('NTUCPC', 'https://oj.ntucpc.org'),
   sprout: tioj('Sprout', 'https://tioj.sprout.tw'),
   cses: { name: 'CSES', problem: (id) => `https://cses.fi/problemset/task/${id}`, numbered: true },
+  zerojudge: { name: 'ZeroJudge', problem: (id) => `https://zerojudge.tw/ShowProblem?problemid=${id}`, numbered: true },
+  doj: { name: 'DOJ', user: (h) => `https://doj.kr/en/status?user=${h}`, problem: (id) => `https://doj.kr/en/problems/${id}`, numbered: true },
+  codechef: { name: 'CodeChef', user: (h) => `https://www.codechef.com/users/${h}`, problem: (id) => `https://www.codechef.com/problems/${id}` },
+  dmoj: { name: 'DMOJ', user: (h) => `https://dmoj.ca/user/${h}`, problem: (id) => `https://dmoj.ca/problem/${id}` },
+  yukicoder: { name: 'yukicoder', user: (h) => `https://yukicoder.me/users/name/${h}`, problem: (id) => `https://yukicoder.me/problems/no/${id}`, numbered: true },
   leetcode: { name: 'LeetCode', user: (h) => `https://leetcode.com/u/${h}/`, problem: (id) => `https://leetcode.com/problems/${id}/` },
 } satisfies Record<string, Judge>;
 
@@ -55,6 +60,8 @@ export interface Solve {
   /** 顯示用："2303A"、"ABC489 A"、"TIOJ 1001" */
   label: string;
   url: string;
+  /** clist 的難度；沒有資料的題目是 undefined */
+  rating?: number;
 }
 
 export interface Contest {
@@ -88,7 +95,7 @@ export function toSolve(platform: SolvePlatform, day: string, [id, name, given]:
 }
 
 export function allSolves(data: SolvesData): Solve[] {
-  return JUDGE_KEYS.flatMap((p) => Object.entries(data[p]?.days ?? {}).flatMap(([day, list]) => list.map((t) => toSolve(p, day, t))));
+  return JUDGE_KEYS.flatMap((p) => Object.entries(data[p]?.days ?? {}).flatMap(([day, list]) => list.map((t) => ({ ...toSolve(p, day, t), rating: data[p]?.clist?.[t[0]] }))));
 }
 
 // ---- 日期：一律是 "YYYY-MM-DD"（台北時間的那一天），當成 UTC 只是為了加減天數 ----
@@ -126,6 +133,13 @@ export const heatLevel = (n: number) => (n >= 7 ? 4 : n >= 5 ? 3 : n >= 3 ? 2 : 
 export function countByDay(items: { day: string }[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const { day } of items) out[day] = (out[day] ?? 0) + 1;
+  return out;
+}
+
+/** 每天解過最難的一題的難度；那天的題目都沒有難度資料時不列 */
+export function hardestByDay(solves: Solve[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const { day, rating } of solves) if (rating !== undefined) out[day] = Math.max(out[day] ?? rating, rating);
   return out;
 }
 

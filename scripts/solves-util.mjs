@@ -8,12 +8,12 @@ const TIME_ZONE = 'Asia/Taipei';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** 逾時 20 秒，失敗重試 2 次。fetchImpl 可在測試時替換；4xx 的錯誤有 status，可以分辨「沒有這一頁」和「連不上」 */
-async function request(url, { fetchImpl = fetch, retries = RETRIES, retryDelayMs = 1_500, body } = {}, accept, read) {
+async function request(url, { fetchImpl = fetch, retries = RETRIES, retryDelayMs = 1_500, body, headers } = {}, accept, read) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetchImpl(url, {
-        headers: { 'User-Agent': USER_AGENT, Accept: accept, ...(body && { 'Content-Type': 'application/json', Referer: new URL('/', url).href }) },
+        headers: { 'User-Agent': USER_AGENT, Accept: accept, ...headers, ...(body && { 'Content-Type': 'application/json', Referer: new URL('/', url).href }) },
         signal: AbortSignal.timeout(TIMEOUT_MS),
         ...(body && { method: 'POST', body: JSON.stringify(body) }),
       });

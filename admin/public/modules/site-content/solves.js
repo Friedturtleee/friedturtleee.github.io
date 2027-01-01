@@ -40,20 +40,29 @@ export async function solvesPage(page, app, site, col, alive) {
   page.replaceChildren(head, table, profile ? h('p', { class: 'note under-table' }, '帳號在 ', h('a', { class: 'link', href: `${BASE}/${site.id}/${profile.id}` }, profile.title), ' 修改。') : '', ...panels.map((p) => p.el));
 
   // 整頁都可以貼上或拖進來（輸入框裡除外）
-  const target = panels[0];
-  if (!target) return;
+  if (panels.length === 0) return;
+  /** 結果裡有寫是哪個 judge 的，就交給那一區 */
+  const receive = (text) => {
+    let id = '';
+    try {
+      id = JSON.parse(text).judge;
+    } catch {} // 看不懂的交給第一區，由它說明
+    const target = panels.find((p) => p.id === id) ?? panels[0];
+    target.read(text);
+    target.el.scrollIntoView({ block: 'nearest' });
+  };
   const onPaste = (e) => {
     if (!page.isConnected) return document.removeEventListener('paste', onPaste);
     if (e.target.closest?.('input, textarea')) return;
     const text = e.clipboardData?.getData('text') ?? '';
-    if (text) target.read(text);
+    if (text) receive(text);
   };
   document.addEventListener('paste', onPaste);
   page.addEventListener('dragover', (e) => [...e.dataTransfer.items].some((i) => i.kind === 'file') && e.preventDefault());
   page.addEventListener('drop', async (e) => {
     if (!e.dataTransfer.files.length) return;
     e.preventDefault();
-    target.read(await e.dataTransfer.files[0].text());
+    receive(await e.dataTransfer.files[0].text());
   });
 }
 
@@ -96,6 +105,7 @@ function importPanel(app, site, api, conf, current, reload) {
     if (busy) return;
     try {
       result = parseExport(text);
+      if (result.judge && result.judge !== conf.id) throw new Error(`這不是 ${conf.name} 的結果，請貼到對應的那一區。`);
       mergeExport(result, {}, zone); // 時間看不懂時在這裡就會丟錯
       draw();
     } catch (err) {
@@ -184,9 +194,9 @@ function importPanel(app, site, api, conf, current, reload) {
 
   const update = () => {
     const now = current();
-    state.textContent = now.count ? `已匯入 ${now.count} 題，最近一題是 ${slash(now.last)}。下次的腳本只會查新的題目。` : '還沒有匯入。一題大約一秒，第一次會比較久。';
+    state.textContent = now.count ? `已匯入 ${now.count} 題，最近一題是 ${slash(now.last)}。${conf.import.incremental ? '下次的腳本只會查新的題目。' : ''}` : `還沒有匯入。${conf.import.incremental ? '一題大約一秒，第一次會比較久。' : ''}`;
     removeBtn.hidden = !now.sha;
-    allBtn.hidden = !now.count;
+    allBtn.hidden = !now.count || !conf.import.incremental;
     draw();
   };
   const step = (...body) => h('li', {}, h('div', {}, body));
@@ -200,7 +210,7 @@ function importPanel(app, site, api, conf, current, reload) {
         'ol',
         { class: 'steps' },
         step(copyBtn, allBtn),
-        step(h('p', {}, '登入 ', ext(conf.import.page, new URL(conf.import.page).hostname), '，按 ', h('kbd', { class: 'key' }, 'F12'), ' 打開 Console，貼上後按 ', h('kbd', { class: 'key' }, 'Enter'), '。'), h('p', { class: 'field-help' }, 'Chrome 第一次會擋貼上，照提示輸入 allow pasting 再貼一次。')),
+        step(h('p', {}, '登入 ', ext(conf.import.page, new URL(conf.import.page).hostname), '，按 ', h('kbd', { class: 'key' }, 'F12'), ' 打開 Console，貼上後按 ', h('kbd', { class: 'key' }, 'Enter'), conf.import.incremental ? '。' : '，再輸入帳號。'), h('p', { class: 'field-help' }, 'Chrome 第一次會擋貼上，照提示輸入 allow pasting 再貼一次。')),
         step(pasteBtn, fileBtn, file),
       ),
       preview,
@@ -208,5 +218,5 @@ function importPanel(app, site, api, conf, current, reload) {
     ),
   );
   update();
-  return { el, update, read };
+  return { id: conf.id, el, update, read };
 }

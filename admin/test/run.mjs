@@ -122,6 +122,7 @@ const check = (name, cond, extra = '') => {
   check('同一天的照時間排', m.days['2026-01-06'].map((s) => s[0]).join() === '8,9');
   check('以前的匯出格式也能用', mergeExport(parseExport('{"handle":"a","days":{"2026-01-01":[["1","A"]]}}'), {}, 'UTC').days['2026-01-01'][0][1] === 'A');
   check('貼到腳本本身、空的、別的文字都有說明', throws(() => parseExport('// CSES…')).includes('腳本本身') && throws(() => parseExport(' ')).includes('空的') && throws(() => parseExport('hello')) !== '');
+  check('ZeroJudge 的結果：知道是哪個 judge，日期直接用', parseExport('{"judge":"zerojudge","handle":"a","days":{"2026-01-01":[["a001","哈囉"]]}}').judge === 'zerojudge');
   const script = fs.readFileSync(path.join(root, 'public/export/cses.js'), 'utf8');
   check('題號填進腳本', withKnown(script, ['1068', '1083']).includes('const KNOWN = new Set(["1068","1083"]);') && withKnown(script, []).includes('new Set([])'));
 }
@@ -676,7 +677,7 @@ try {
   console.log('\n[匯入解題紀錄 API]');
   const solves = async () => (await (await fetch(`${A}/api${SC}/solves`)).json()).judges;
   let js = await solves();
-  check('每個 judge 的題數', js.length === 7 && js.find((x) => x.id === 'codeforces').count === 3 && js.find((x) => x.id === 'codeforces').last === '2026-02-03' && js.find((x) => x.id === 'cses').sha === null, JSON.stringify(js));
+  check('每個 judge 的題數', js.length === 12 && js.find((x) => x.id === 'codeforces').count === 3 && js.find((x) => x.id === 'codeforces').last === '2026-02-03' && js.find((x) => x.id === 'cses').sha === null, JSON.stringify(js));
   const days = { '2026-02-01': [['1068', 'Weird Algorithm']], '2026-01-31': [['1083', 'Missing Number'], ['1069', 'Repetitions']] };
   r = await api('PUT', `${SC}/solves/imports/cses`, { sha: null, handle: 'friedturtleee', days });
   j = await r.json();
@@ -698,6 +699,7 @@ try {
   for (const id of ['codeforces', 'nope', '..%2Fprofile', '__proto__']) check(`不能匯入到 ${id} → 404`, (await api('PUT', `${SC}/solves/imports/${id}`, { sha: null, handle: 'a', days })).status === 404);
   check('匯入也要 CSRF token', (await api('PUT', `${SC}/solves/imports/cses`, { sha: j.sha, handle: 'a', days }, { 'x-csrf-token': 'x' })).status === 403);
   r = await api('DELETE', `${SC}/solves/imports/cses`, { sha: j.sha });
+  check('ZeroJudge 也能匯入', (await api('PUT', `${SC}/solves/imports/zerojudge`, { sha: null, handle: 'a', days: { '2026-01-01': [['a001', '哈囉']] } })).status === 200 && mock.files.has('src/data/imports/zerojudge.json'));
   check('移除匯入的紀錄', r.status === 200 && !mock.files.has('src/data/imports/cses.json'));
   r = await fetch(`${A}/export/cses.js`);
   check('拿得到匯出腳本', r.status === 200 && (await r.text()).includes('const KNOWN = new Set([]);'));

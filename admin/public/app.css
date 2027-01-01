@@ -2618,6 +2618,34 @@ div.math {
   grid-column: 1 / -1;
 }
 
+/* 帳號：一個 judge 一列，下面的選單可以再新增 */
+.account {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 0 8px;
+  margin-bottom: 8px;
+}
+
+.account-name {
+  font-size: var(--fs-note);
+}
+
+.account .field-error {
+  grid-column: 2;
+}
+
+.account-add {
+  display: grid;
+  grid-template-columns: 11rem auto;
+  justify-content: start;
+  gap: 8px;
+}
+
+.account-add[hidden] {
+  display: none;
+}
+
 /* 導覽圖：點圖片加點 */
 .stage {
   position: relative;

@@ -3,7 +3,7 @@
 > **規則：每次修改功能，都要在同一次修改裡更新這份文件**（相關段落＋最下面的「變更紀錄」）。
 > 設計細節（顏色、字級、動畫時間）以 `DESIGN.md` 為準，使用方式以 `GUIDE.md` 為準（`README.md` 只放一行簡介，使用者要求不要描述其他東西）；三份文件要保持一致。
 
-最後更新：2026-12-28（修正 CSES 匯出腳本，已上傳）
+最後更新：2027-01-01（難度熱力圖、更多 judge、後台帳號可以新增，已上傳）
 
 ---
 
@@ -12,6 +12,11 @@
 ### 一句話
 
 個人網站和後台都已上線、正常運作。後台現在可以做完所有操作，不用手動放檔案。
+
+**2027-01-01（已上傳）**：
+- `/activity/` 的熱力圖可以切換「難度」和「解題數」。難度**只用 clist**（使用者決定，不要再加別的來源），Codeforces 和 AtCoder 合在一起，顏色是那天最難的一題。**clist 的 API 要金鑰**：使用者還沒設定以前沒有難度資料，按鈕不能按，只顯示解題數。設定方法在 `GUIDE.md`「題目難度」；`.github/` 要使用者自己改。
+- 自動抓的 judge 多了 DOJ（doj.kr）、CodeChef、DMOJ、yukicoder；ZeroJudge 比照 CSES，用腳本自己匯出。
+- 後台的 Judge 帳號改成一列一個，從選單選了再新增。
 
 **2026-12-28（已上傳）**：解題熱力圖改成一年一張圖，用年份按鈕切換（首頁和 `/activity/`）。規則在第 4 節「動態頁（/activity/）與熱力圖」。
 
@@ -64,7 +69,10 @@
 - **Codeforces 的 AC 被 hack 或重測沒過**：腳本會把那一題移除，只用假資料測過，真的 API 是否這樣改 `verdict` 還沒遇到。
 - **2026-12-26 的網站修改**（7e8d423、43966cd）：在線上實際點過換頁、互動模塊、篩選。沒有在真的手機、Firefox、Safari 看過。
 - **後台的檔案上傳、匯入 zip、CSES 匯入**：只用假的 GitHub 測過。GitHub 沒有寫明建立檔案（git blob）的大小上限，後台設成 50 MB；真的太大時 GitHub 會拒絕，後台會說明，不會存到一半。
-- **CSES 匯出腳本**（`admin/public/export/cses.js`）：2026-12-28 使用者第一次實際執行就失敗（分頁的「<」「>」沒有 `href`），已照兩份別人存下來的真實提交頁修正，等使用者再跑一次。提交超過一頁的樣子還沒看過真的。時區在後台匯入時選（預設芬蘭時間），第一次匯入前要拿一筆記得日期的提交核對。
+- **CSES 匯出腳本**：使用者 2026-12-28 已經用它匯入 126 題。提交超過一頁的樣子還沒看過真的。
+- **ZeroJudge 匯出腳本**（`admin/public/export/zerojudge.js`）：只用假的回應測過，欄位（`problemid`、`problemTitle`、`judgement`、`submittimeMs`）是照兩份別人的程式寫的，還沒在登入的 zerojudge.tw 上跑過。
+- **clist 難度**（`scripts/difficulty.mjs`）：沒有金鑰，只用假的回應測過。設定好以後看 Update ratings 的 log 有沒有「✓ codeforces 難度（clist）」。
+- **CodeChef、DMOJ**：使用者沒有 `friedturtleee` 這個帳號，CodeChef 用別人的帳號實際抓過，DMOJ 有題目的情況只用假的回應測過。DOJ 的帳號存在但還沒有解題。
 - **2026-12-25 的修改**：線上的網站檢查過；沒有在真的手機、Firefox、Safari 看過，登入後的後台只用假資料看過。動態頁即時更新時畫面不跳動（正在用滾輪捲動時）仍沒有在瀏覽器確認。
 - **`update-ratings.yml` 的重試和補部署**（2026-12-23 新增）：只用假的 `gh` 和本機的 git 測過，還沒在 GitHub 上跑過。上傳後手動跑一次 Update ratings，看「Check whether the last update was deployed」有沒有錯誤。
 - Firefox、真的 iPhone、真的注音輸入法、在線上後台上傳大圖。
@@ -105,7 +113,7 @@ git pull; npm.cmd install; npm.cmd test; npm.cmd run build
 cd admin; npm.cmd install; npm.cmd run typecheck; npm.cmd test
 ```
 
-預期：根目錄 23 項通過、建置 7 頁（含 CPH-FT 的專案頁）；後台 384 項通過。本機看後台畫面的方法見 `admin/README.md` 第 5 節，用假 GitHub 才不會真的寫進 repo。
+預期：根目錄 27 項通過、建置 7 頁（含 CPH-FT 的專案頁）；後台 386 項通過。本機看後台畫面的方法見 `admin/README.md` 第 5 節，用假 GitHub 才不會真的寫進 repo。
 
 ---
 
@@ -155,9 +163,11 @@ friedturtleee（Codeforces／AtCoder 帳號都是 `friedturtleee`）的個人網
   deploy-admin.yml      admin/（或後台共用的顏色、字型來源檔）有變動時：測試 → 部署後台到 Cloudflare（environment `admin` 的兩個 secret）
 scripts/fetch-ratings.mjs  抓 CF（官方 API）與 AtCoder（/users/X/history/json，Heuristic 用 ?contestType=heuristic）；
                         解題紀錄：CF user.status、AtCoder Problems（kenkoooo.com）的 v3/user/submissions 與 resources/problems.json（題名）
-scripts/judges.mjs      其他 judge 的解題紀錄：TIOJ 系列（讀網頁）、LeetCode（GraphQL）
+scripts/judges.mjs      其他 judge 的解題紀錄（FETCHERS）：TIOJ 系列（讀網頁）、LeetCode、DOJ、CodeChef、DMOJ、yukicoder
+scripts/difficulty.mjs  題目的難度：clist.by（要環境變數 CLIST_API_KEY）
 scripts/solves-util.mjs 抓取共用：發請求、台北時間分日、合併紀錄（網站建置時也用 mergeDays）
 admin/public/export/cses.js  CSES 的匯出腳本：使用者在後台複製，貼到登入的 cses.fi 主控台執行（放在 admin/ 裡，改了才會跟著後台部署）
+admin/public/export/zerojudge.js  ZeroJudge 的匯出腳本，用法相同，會問帳號
 integrations/           建置時的處理：font-subset（裁字）、thumbs（專案圖片縮成 WebP）、image-size（圖片尺寸）、math（公式）、og-image（分享預覽圖）、page-scripts（把整個網站的程式清單寫進每一頁，見第 4 節「換頁」）；
                         own-files（判斷哪些是網站自己的檔案：專案資料夾裡的作品一律不碰）
 src/
@@ -167,7 +177,7 @@ src/
     projects.yaml       專案的文字（slug＝資料夾名稱＝網址；date＝YYYY-MM 或 YYYY；description＝Markdown；github、link；舊欄位 demo 當成 link、image 可指定縮圖）
     ratings.json        自動產生，不要手改（格式見 lib/types.ts 的 RatingsData）
     solves.json         自動產生，不要手改：解過的每一題（SolvesData）
-    imports/<judge>.json  使用者自己匯出的解題紀錄（用後台的 Activity 頁匯入；目前沒有檔案），建置時和 solves.json 合併
+    imports/<judge>.json  使用者自己匯出的解題紀錄（用後台的 Activity 頁匯入；目前有 cses），建置時和 solves.json 合併
   content/blog/*.md     文章（frontmatter：title, date, updated, summary, tags, draft）
   content.config.ts     文章欄位定義；專案說明的 Markdown 也在這裡轉成 HTML（相對路徑換成 /projects/<slug>/…）
   lib/
@@ -300,6 +310,9 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - **熱力圖一年一張**：格子的位置由 `yearGrid(年份)` 算，圖分成上、下半年兩個 SVG（`heat-cells.ts`）：寬螢幕左右相接，手機上下兩排，所以沒有藏起來的日子。通常 53 直排，2028 年是 54，寬度不要寫死。年份按鈕列的是有紀錄的年份（`yearsOf()`），新的一年還沒解題之前停在前一年，不會一打開就是空的圖。
 - 看哪一年寫在網址 `?y=2025`；最近一年不寫，選了某一天（`?d=`）時就用那一天的年份。換年份會取消選到的那一天。清單從那一年的最後一天開始，捲下去會接著更早的年份。
 - 熱力圖的「今天」是訪客打開網頁那一刻的台北日期，不是建置日期，之後的日子不能選。深淺門檻在 `heatLevel()`（1、3、5、7 題）。
+- **難度模式**（只有 `/activity/`；首頁一直是解題數）：`hardestByDay()` 算每天最難的一題，用 `difficultyLevel()` 換成 7 個 Codeforces 段位色（`ranks.ts` 的 `DIFFICULTY_BANDS`），圖層是 `data-l` 5–11，0–4 還是解題數。難度在 `solves.json` 每個平台的 `clist`（題號 → 數字）。網址 `?m=count` 是解題數，沒寫就是難度。篩選後一題難度都沒有（TIOJ、只看比賽、還沒有 clist 資料）時自動畫解題數，「難度」不能按。剛即時抓到的題目要等下次自動更新才有難度。
+- clist 的數字是各網站自己的尺度，CF 和 AtCoder 沒有換算過，直接比大小。
+- **年份**：沒有指定時看打開網頁那一刻有紀錄的最近一年（`defaultYear`）。之後才即時抓到新的一年（例如元旦剛過）只多一個按鈕，不要把正在看的圖換掉；清單一樣從今天開始。
 - 熱力圖換資料時（選了一天、抓到最新紀錄、換篩選），用鍵盤移到的那一天要保留（`heatmap.ts` 的 `byKey`），不然再按 Enter 不能取消、方向鍵會跳回今天。滑鼠和觸控不保留，換資料就收起提示框。
 - 抓到新紀錄時用 `patchFeed()` 只換有變的那幾天，不要整個清單重畫：訪客可能已經往下看、或焦點在某個連結上。上面插入新的日期時會自己把畫面移回原本看的那一天；`SmoothScroll.astro` 捲到一半時發現頁面被別的程式移動過（`written`），要整段跟著平移。
 - 走勢圖提示框的日期和這裡一樣是比賽當天（`contests.ts` 的 `contests`）；橫軸的位置還是用 rating 更新的時間。
@@ -352,7 +365,9 @@ admin/                  後台子專案（見第 9 節）；根目錄 tsconfig �
 - AtCoder Problems 題名清單裡的 `problem_index` 不可靠（abc288_a 標成 B），題號一律從題目代號最後一段取。題名清單 1 MB 以上，有新題目時才下載。
 - **TIOJ 系列**（TIOJ、NTUCPC、Sprout 同一套程式，沒有 API，`judges.mjs` 讀網頁）：先看個人頁寫的解題數，和 `solves.json` 的 `seen` 一樣就停，平常一次只發一個請求。變了才翻提交紀錄；還有找不到的才翻比賽的提交紀錄（比賽裡的提交不在一般清單裡，Sprout 的 42 題有 36 題是這樣）。原本的題目不會因為抓不到而消失。都是學生維護的小站，請求之間隔 0.7 秒，不要改快。 有題目查不到日期時（比賽還沒結束，看不到提交紀錄）不更新 `seen`，下次會再找；如果是永遠看不到的比賽，每次更新都會重翻一遍，log 會一直有警告，那時再想辦法。
 - **LeetCode**：公開 API 只給最近 20 題，而且是最近一次 AC 的時間，所以每次加進原本的紀錄、日期留比較早的。目前 16 題裡只看得到 14 題。
-- **其他 judge（2026-12-26 查過）**：CSES、ZeroJudge、洛谷要登入（ZeroJudge 的 robots.txt 也不讓程式讀提交紀錄；洛谷的帳號還沒實名，個人頁看不到）。DMOJ、Kattis、oj.uz、CodeChef、BOJ、TOJ、NTUJ、VJudge 等沒有 `friedturtleee`／`friedturtle` 這個帳號。不要叫使用者給密碼或 cookie。要加這些就用匯出檔：放進 `src/data/imports/<judge>.json`（`{ "handle": "", "days": { "2026-01-02": [["題號", "題名"]] } }`），新的 judge 要先在 `JUDGES` 加一筆。
+- **DOJ**（doj.kr，帳號分大小寫）：官方 API 沒有解了哪些題，用「채점 현황」頁背後的 `/api/judge-status?user=`（不是正式公開的 API，可能會變）。**CodeChef**：`/recent/user`，時間是印度時間；帳號不存在時也只回傳空清單，所以沒有題目時再看個人頁。這兩個由新到舊一頁一頁翻，整頁都抓過就停。**DMOJ、yukicoder**：官方 API，一次拿全部。
+- **ZeroJudge**：`/Submissions.api?account=&page=` 有日期，但要登入，robots.txt 也不讓程式讀，所以**不要放進自動更新**，只用使用者自己在瀏覽器執行的腳本。紀錄由新到舊，讀到一半會把日期算錯，所以沒讀完就不匯出。
+- **抓不到的（2026-12-26、2027-01-01 查過）**：oj.uz、Kattis、SPOJ、洛谷擋自動抓取或要登入；BOJ、VJudge 等沒有使用者的帳號；HackerRank、Toph、CS Academy 沒有公開的解題日期；AOJ、UVa（uHunt）當時連不上。clist 只有比賽和題目難度，沒有「某人哪天解了哪題」，不能代替上面這些。
 - 解題紀錄抓失敗、資料不完整時保留舊的（換帳號時，新帳號抓成功以前也先留著：可能只是打錯字，而 LeetCode 只給最近 20 題，丟掉就找不回來），也不影響腳本的結束代碼。怎麼判斷：AtCoder 看題數有沒有變少；Codeforces 逐題比對（`restore()`），原本記在那一天的題目，**那天的提交都有結果、而且沒有 AC**（被 hack、重測沒過）才移除，**查不到提交或還在重測**的保留，新解的照樣加進去。不要改回只比題數、也不要因為少了一題就整份不更新：被 hack 一題、或一場 gym 被設成不公開之後，新解的題目會一直存不進去。`update-ratings.yml` 會 commit `ratings.json` 和 `solves.json` 兩個檔案。
 - Claude 的沙盒連不到 codeforces.com／atcoder.jp；目前的 `ratings.json` 是用使用者電腦的內建瀏覽器抓真實資料後產生的（2026-12-21）。之後由 GitHub Actions 自動更新。
 
@@ -403,7 +418,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 ## 7. 待辦／還沒做的
 
 - [ ] 使用者看過後台的新功能後 commit、上傳（`admin/` 有改，會自動部署後台）。上傳後先用一個小檔案試一次，再試一個大的（例如 30 MB 的影片）。
-- [ ] 使用者想放 CSES 的話，到後台的 Activity 頁照步驟做一次。
+- [ ] 使用者設定 clist 金鑰（`GUIDE.md`「題目難度」），之後看一次難度熱力圖和自動更新的 log。
+- [ ] 使用者到後台的 Activity 頁匯入 ZeroJudge；有 CodeChef、DMOJ 帳號的話在 Profile 新增。
 - [ ] 使用者放正式專案進來（在後台新增，或用 `PROJECT-PACK.md` 讓其他專案的 AI 整理成 zip 再匯入）。
 - [ ] 使用者要換成自己的內容：`profile.yaml`（about 還是「TODO」）、兩篇範例文章。`awards.yaml` 已是真實獎項（2026-12-22 用後台填的）。
 - [x] 部署已正常：2026-12-21 使用者用 `upload-to-github.cmd` 上傳（commit 5a1d2c3「Update site」，含 workflows），friedturtleee.me 已是新網站（Pages Source = GitHub Actions）。
@@ -417,6 +433,7 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 
 > 新的寫在最上面。格式：日期｜改了什麼｜動到哪些檔案。
 
+- **2027-01-01**｜Activity 頁的熱力圖可以切換難度（clist，CF 和 AtCoder 合併，顏色是那天最難的一題）和解題數，清單顯示每題難度；自動抓 DOJ、CodeChef、DMOJ、yukicoder；ZeroJudge 匯出腳本；後台的 Judge 帳號改成選了再新增；修正元旦後熱力圖自己跳到空白的新年份、`?y=`／`?d=` 沒有停在指定的年份｜新增 `scripts/difficulty.mjs`、`admin/public/export/zerojudge.js`；`scripts/{fetch-ratings,judges,solves-util}.mjs`、`src/lib/{activity,data,heat-cells,heatmap,ranks,types}.ts`、`src/components/{Heatmap,Icon}.astro`、`src/pages/activity.astro`、`src/data/profile.yaml`、`admin/src/modules/site-content/{schema,sites}.ts`、`admin/public/modules/site-content/{form,solves,solves-data}.js`、`admin/public/app.css`、`tests/`、`admin/test/run.mjs`
 - **2026-12-28**｜修正 CSES 匯出腳本每一題都失敗：提交頁頭尾的「<」「>」沒有 `href`；只有一頁的題目不再多抓一次；失敗時不再一律說「連不上」｜`admin/public/export/cses.js`
 - **2026-12-28**｜解題熱力圖改成一年一張圖（1 月到 12 月），上面用年份按鈕切換，取代「最近 53 週」和往前半年的箭頭；手機改成上、下半年兩排，不再藏起左半年；年份寫進網址 `?y=`｜`src/lib/{activity,heat-cells,heatmap}.ts`、`src/components/{Heatmap,Activity}.astro`、`src/pages/activity.astro`、`DESIGN.md`、`GUIDE.md`
 - **2026-12-26**｜後台可以做完所有操作，不用手動放檔案。**專案**：上傳、改名、刪除檔案，和文字一起變成一個 commit；匯入 zip、複製提示詞；互動模塊編輯器；詳細說明的工具列和預覽；歷史版本連檔案一起放回來。**Activity 頁**：每個 judge 的狀況，複製 CSES 腳本、貼回、預覽、匯入。**清單存檔**：沒改到的項目不重新排版｜新增 `admin/src/modules/site-content/{files,modules,solves}.ts`、`admin/public/{zip,strip-metadata}.js`、`admin/public/modules/site-content/{files,modules,solves,solves-data}.js`、`admin/test/make-zip.mjs`；`scripts/export/cses.js` 搬到 `admin/public/export/`；`admin/src/lib/github.ts`、`admin/src/modules/site-content/{index,schema,sites,validate,yamlio}.ts`、`admin/public/{app,ui}.js`、`app.css`、`admin/public/modules/site-content/{form,list,shared}.js`、`admin/public/modules/site-content.js`、`admin/test/{mock-github,run}.mjs`、`GUIDE.md`、`PROJECT-PACK.md`、`DESIGN.md`、`admin/README.md`。**審查後修正的重點**：改名或新增後在同一頁刪除，檔案會留在網站上；載入舊版本時檔案跟丟；檔案總管和 7-Zip 壓的 zip 中文檔名變亂碼；縮圖指到不存在的資料夾；刪掉重建同名專案存不了；CSES 查到一半斷線會全部白費；缺欄位的模塊讓編輯器卡死；太長的中文檔名會讓網站無法更新；存檔成功但回應斷線時，接著改草稿會和資料夾脫鉤（可能刪到檔案）；複製專案後縮圖指到原本的專案；只換輸出的先後存不進去；兩個專案對調名稱後載入舊版本會混在一起
@@ -510,6 +527,8 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - **互動模塊**（`modules.ts`、`public/modules/site-content/modules.js`）：規則和網站的 `src/lib/data.ts`（`moduleSchema`）**寫了兩份，改一邊要改另一邊**，不然存得進去、網站卻建置失敗。編輯器直接改同一份資料，沒有列在表單上的欄位會留著。圖片改名時模塊和說明跟著改。匯入的模塊可能漏寫欄位，`tidy()` 先補成打得開的樣子；重畫之後鍵盤焦點要留在同一筆（`focusIn()`）。圖片換了只更新那一塊（`follow()`），打到一半的欄位不動。`output` 的先後就是網站並排的順序，比對內容有沒有變時順序也要算（伺服器 `yamlio.ts` 和 `list.js` 各有一份 `canonical()`，要一起改）。
 - **匯入 zip**（`public/zip.js`、`list.js` 的 `importPack()`）：在瀏覽器裡解開，只取 `projects.yaml`、`NOTES.md` 和 `projects/<slug>/`；YAML 由伺服器解析、檢查。解開的大小超過標示的就停（防解壓縮炸彈）。檔名沒標 UTF-8 時，Big5 和 GBK 看哪個解得開（使用者這台電腦的檔案總管和 7-Zip 用 GBK）。全部檔案都解開了才開始改清單，沒放進來的檔案和原因列在畫面上。只是填進畫面，按「儲存」才會上線。
 - **解題紀錄**（`solves.ts`、`public/modules/site-content/{solves,solves-data}.js`）：`solves.json` 只讀；只有 `sites.ts` 標了 `import` 的 judge 可以寫 `src/data/imports/<judge>.json`。匯出腳本輸出原始時間，時區在後台換算；複製腳本時把已經匯入的題號填進 `KNOWN`，結果標成 `partial`，匯入時和原本的合併，同一題以新查到的為準（換時區才改得過來）。查到一半連不上時，腳本會交出已經查到的，下次接著查剩下的。要再加一個自己匯出的 judge：`sites.ts` 加一筆、`public/export/` 加腳本、網站的 `JUDGES`（`src/lib/activity.ts`）要認得。
+- **兩個匯出腳本**：CSES 標了 `incremental`（一題一題查，所以略過已經匯入的）；ZeroJudge 每次整份重抓，日期在腳本裡就換算好（輸出 `days`）。貼上時看結果裡的 `judge` 交給對應的那一區。
+- **Judge 帳號**：`sites.ts` 的 `ACCOUNTS` 一筆一個，個人資料的欄位和 Activity 頁的清單都由它產生。欄位有 `group` 時，`form.js` 只列有填的，其他的在選單裡；移除就是存成空白，下次自動更新會把那個 judge 的題目從網站拿掉。
 - **版面**（2026-12-25 改成類似 Cloudflare dashboard）：顏色階層和規則在 `DESIGN.md` 的「後台」。收合側欄是 `html.side-min`（localStorage `side-min`，861px 以上才有作用）。861–1040px 而側欄開著時，次要欄位（`.c-lo`）和手機一樣收起來，標題才放得下。登入相關的小頁面（`auth.ts`、`auth.css`）固定深色。`favicon.svg` 是白底黑烏龜，網址帶 `?v=2` 讓瀏覽器換掉舊的。
 - **離開確認和瀏覽紀錄**：`app.js` 把每一頁是第幾筆記在 `history.state.i`。有沒存的變更時先 `history.go()` 退回原本那一頁再問，不要用 `replaceState` 改掉到達的那一筆（上一頁、下一頁的紀錄會被蓋掉）。`replaceHash()` 要保留 `history.state`。點目前這一頁的連結時瀏覽器會清掉 `history.state`，前後兩筆網址相同時不會有 `hashchange`，所以另外用 `popstate` 的 `samePage()` 把編號接回來；拿掉的話，離開確認會一直重複跳出來。`<dialog>` 的 `close` 事件會晚一點才到，所以 `confirmDialog()` 要認得是不是自己那一次。
 - **一個模組壞掉不能影響其他的**：`app.js` 的 `loadAll()` 每個模組各自載入，失敗的在 Overview 的 Attention 顯示。啟動時的兩個請求成功（`booted`）之前不畫任何頁面，這時的「重試」是整頁重新整理。之後載入成功的模組會自己補上側欄的項目。搜尋有一部分沒讀到時不能記起來（`incomplete`）。
@@ -517,4 +536,4 @@ Set-Location "C:\Users\MAX\Desktop\friedturtleee.github.io"; if (-not (Test-Path
 - Websites（`site-content`；id 不要改，草稿和書籤都用它）：`sites.ts` 設定每個網站的 repo 與可編輯的集合；集合類型 `yaml-list`（獎項、專案；專案另外有 `files`）、`solves`（解題紀錄）、`yaml-object`（個人資料，只改列出的欄位、保留註解）、`markdown-folder`（文章，frontmatter＋內文）。欄位類型見 `schema.ts`，伺服器端驗證在 `validate.ts`（`slug` 類型同一份清單裡不能重複：`checkUnique()`），YAML 讀寫在 `yamlio.ts`：清單裡沒改到的項目照原本的寫法（引號、順序、註解），有改到的那一筆才重寫；開頭的註解一定保留。文章列表用 GitHub GraphQL 一次讀完（失敗時改成一篇一篇讀、最多 40 篇）。部署狀態只看 `sites.ts` 的 `deployWorkflow`。
 - **個人網站的資料格式改了（例如 awards.yaml 加欄位），要同步改 `sites.ts` 的欄位設定**，以及 `admin/test/fixtures/` 的範例檔。
 
-**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程，暫存資料各放一個資料夾（`--persist-to`），不然同時啟動會搶同一個 SQLite 檔；384 項，包含日期排序、歷史版本、圖片上傳、偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本；第三次 2026-12-22：改版後，沒有安全漏洞，修正了 10 個會弄丟或寫錯內容的操作順序）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。
+**測試**：`cd admin && npm test`（假 GitHub＋假 Google＋兩個本機 Worker：一個本機登入、一個和正式版一樣 `__DEV__=false` 走完整的 Google 登入流程，暫存資料各放一個資料夾（`--persist-to`），不然同時啟動會搶同一個 SQLite 檔；386 項，包含日期排序、歷史版本、圖片上傳、偽造／過期／別人的 ID token、state／nonce／PKCE 攻擊、code 重放、竄改 session cookie、CSRF、DNS rebinding、跨站請求、路徑攻擊、衝突）。2026-12-21 有獨立的安全審查 subagent 看過 admin（第一次：Access 版本，修正了 DNS rebinding 等問題；第二次：Google 登入版本；第三次 2026-12-22：改版後，沒有安全漏洞，修正了 10 個會弄丟或寫錯內容的操作順序）。`npm run typecheck`。介面用 Playwright＋axe 檢查時要 `bypass_csp=True` 才能注入 axe。

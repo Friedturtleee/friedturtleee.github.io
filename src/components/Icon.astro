@@ -1,7 +1,7 @@
 ---
 // 單色內嵌 SVG 圖示，顏色跟隨文字（currentColor）。
 // 用法：<Icon name="github" size={20} />
-type Name = 'github' | 'email' | 'arrow-up' | 'external' | 'search' | 'check' | 'trophy' | 'calendar' | 'flame' | 'left' | 'right' | 'close' | 'download' | 'play';
+type Name = 'github' | 'email' | 'arrow-up' | 'external' | 'search' | 'check' | 'trophy' | 'calendar' | 'flame' | 'left' | 'right' | 'close' | 'download' | 'play' | 'chart';
 
 interface Props {
   name: Name;
@@ -34,6 +34,7 @@ const { name, size = 20, class: className } = Astro.props;
       />
     )
   }
+  {name === 'chart' && <path d="M5 20v-6M12 20V9M19 20V4" />}
   {
     name === 'email' && (
       <g>

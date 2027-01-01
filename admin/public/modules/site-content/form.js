@@ -126,6 +126,57 @@ export function fieldsForm(ctx, fields, values, onChange) {
   const controls = new Map();
   const fits = [];
   const errorEls = new Map();
+  const rows = new Map(); // 同一組的欄位：一個一列，畫在 groupOf()
+
+  const accountRow = (f, control, err) => {
+    control.spellcheck = false;
+    control.autocapitalize = 'off';
+    control.setAttribute('aria-describedby', err.id);
+    return h(
+      'div',
+      { class: 'account' },
+      h('label', { class: 'account-name', for: control.id }, f.label),
+      control,
+      h('button', { class: 'icon-act is-danger', type: 'button', title: `移除 ${f.label}`, 'aria-label': `移除 ${f.label}`, onclick: () => rows.get(f.key).drop() }, icon('trash', 16)),
+      err,
+    );
+  };
+  /** 一組欄位：只列有填的，其他的在下面的選單裡，選了再新增 */
+  const groupOf = (name) => {
+    const list = fields.filter((f) => f.group === name);
+    const id = `f${++uid}`;
+    const box = h('div', { class: 'accounts' });
+    const pick = h('select', { class: 'input', id, 'aria-label': `新增${name}` });
+    const addBtn = h('button', { class: 'btn', type: 'button' }, icon('plus'), h('span', {}, '新增'));
+    const adder = h('div', { class: 'account-add' }, h('div', { class: 'select' }, pick, icon('chevron', 18)), addBtn);
+    const sync = () => {
+      const rest = list.filter((f) => !rows.get(f.key).isConnected && rows.get(f.key).parentNode !== box);
+      pick.replaceChildren(...rest.map((f) => h('option', { value: f.key }, f.label)));
+      adder.hidden = rest.length === 0;
+    };
+    for (const f of list) {
+      const row = rows.get(f.key);
+      row.drop = () => {
+        row.remove();
+        const { control } = controls.get(f.key);
+        control.value = '';
+        control.dispatchEvent(new Event('input', { bubbles: true }));
+        sync();
+        pick.value = f.key;
+        pick.focus();
+      };
+      if (controls.get(f.key).control.value) box.append(row);
+    }
+    addBtn.addEventListener('click', () => {
+      const row = rows.get(pick.value);
+      if (!row) return;
+      box.append(row);
+      sync();
+      row.querySelector('input').focus();
+    });
+    sync();
+    return h('div', { class: 'field is-wide', role: 'group', 'aria-label': name }, h('div', { class: 'field-head' }, h('span', { class: 'field-label' }, name)), box, adder);
+  };
 
   const nodes = fields.map((f) => {
     const id = `f${++uid}`;
@@ -211,6 +262,10 @@ export function fieldsForm(ctx, fields, values, onChange) {
     controls.set(f.key, { f, control });
     const err = h('p', { class: 'field-error', id: `${id}-err` });
     errorEls.set(f.key, { err, control, label: f.label });
+    if (f.group) {
+      rows.set(f.key, accountRow(f, control, err));
+      return null;
+    }
     const help = f.help ? h('p', { class: 'field-help', id: `${id}-help` }, f.help) : null;
     control.setAttribute('aria-describedby', [help && `${id}-help`, `${id}-err`].filter(Boolean).join(' '));
     if (f.required) control.setAttribute('aria-required', 'true');
@@ -241,7 +296,7 @@ export function fieldsForm(ctx, fields, values, onChange) {
   });
 
   return {
-    el: h('div', { class: 'fields' }, nodes),
+    el: h('div', { class: 'fields' }, fields.map((f, i) => nodes[i] ?? (fields.findIndex((x) => x.group === f.group) === i ? groupOf(f.group) : null))),
     control: (key) => controls.get(key)?.control,
     /** 馬上把文字框調到內容的高度（要先放進畫面） */
     fit: () => fits.forEach((fn) => fn()),

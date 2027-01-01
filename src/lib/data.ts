@@ -139,7 +139,7 @@ for (const [file, json] of Object.entries(imported)) {
   const result = importSchema.safeParse(json);
   if (!result.success) throw new Error(`${where} 的內容有問題：${result.error.issues[0].path.join(' › ')} ${result.error.issues[0].message}`);
   const { handle = '', days } = result.data as PlatformSolves;
-  solves[key] = { handle: solves[key]?.handle ?? handle, days: mergeDays(solves[key]?.days ?? {}, days) as PlatformSolves['days'] };
+  solves[key] = { ...solves[key], handle: solves[key]?.handle ?? handle, days: mergeDays(solves[key]?.days ?? {}, days) as PlatformSolves['days'] };
 }
 
 /** "2025-12" → "2025 年 12 月"；"2025" → "2025 年" */

@@ -4,6 +4,7 @@
 //   1. 個人頁：解過幾題、是哪幾題（沒有日期）。題數和上次一樣就到此為止，平常一次只發一個請求
 //   2. 提交紀錄：有日期，但不含比賽裡的提交
 //   3. 還有找不到日期的題目時，才去翻比賽的提交紀錄（只看還沒結束、或註冊以後才結束的）
+// DOJ、CodeChef、DMOJ、yukicoder 在後半部。
 // LeetCode 的公開 API 只給最近 20 題，所以每次抓到的都加進原本的紀錄裡。
 import { countSolves, getJson, getText, groupByDay, mergeDays, sleep, toDay } from './solves-util.mjs';
 
@@ -143,3 +144,115 @@ export async function fetchLeetCodeSolves(handle, before, opts = {}) {
   const fresh = groupByDay(data.recentAcSubmissionList.map((s) => ({ id: s.titleSlug, name: String(s.title).trim(), time: Number(s.timestamp) })));
   return { days: mergeDays(before?.days ?? {}, fresh), seen: data.matchedUser.submitStatsGlobal?.acSubmissionNum?.find((x) => x.difficulty === 'All')?.count };
 }
+
+// ---------- 提交紀錄由新到舊的網站：DOJ、CodeChef ----------
+
+/**
+ * 一頁一頁往回翻。整頁都沒有新的題目就停，平常只要發一個請求。
+ * load(page) → { accepted, more, total }：accepted 是這一頁 AC 的題目，more 是還有沒有下一頁
+ */
+async function newestFirst(before, load, opts) {
+  const known = before?.days ?? {};
+  const have = new Set(Object.values(known).flat().map(([id]) => id));
+  const all = [];
+  for (let page = 0; page < MAX_PAGES * 5; page++) {
+    if (page > 0) await sleep(opts.pageGapMs ?? PAGE_GAP_MS);
+    const { accepted, more } = await load(page);
+    all.push(...accepted);
+    if (!more || (have.size > 0 && accepted.every((s) => have.has(s.id)))) return { known, have, days: mergeDays(known, groupByDay(all)) };
+  }
+  throw new Error('提交紀錄太多，沒有抓完');
+}
+
+/** DOJ（doj.kr）：官方 API 沒有解了哪些題，用的是「채점 현황」頁的公開資料。帳號分大小寫 */
+export async function fetchDojSolves(handle, before, opts = {}) {
+  const user = encodeURIComponent(handle);
+  await getJson(`https://doj.kr/api/v1/users/${user}`, opts); // 沒有這個帳號時是 404；下面那個只會給空的清單
+  const { days } = await newestFirst(
+    before,
+    async (page) => {
+      const res = await getJson(`https://doj.kr/api/judge-status?locale=en&limit=50&page=${page + 1}&user=${user}`, opts);
+      if (!Array.isArray(res?.rows)) throw new Error('回傳的格式變了');
+      const mine = res.rows.filter((r) => r.solved === true && r.handle === String(handle));
+      return { accepted: mine.map((r) => ({ id: String(r.problemDisplayId), name: String(r.problemTitle ?? '').trim(), time: Date.parse(r.createdAt) / 1000 })), more: res.hasNextPage === true };
+    },
+    opts,
+  );
+  return { days };
+}
+
+/** CodeChef 的時間是印度時間："01:52 AM 06/08/24"（日/月/年）；剛提交的是 "5 min ago"。看不懂就是 NaN */
+export function parseCodeChefTime(text, now = Date.now()) {
+  const [, h, m, half, d, mo, y] = /^(\d{1,2}):(\d{2}) ([AP]M) (\d{2})\/(\d{2})\/(\d{2})$/.exec(text.trim()) ?? [];
+  if (y) return Date.parse(`20${y}-${mo}-${d}T${String((Number(h) % 12) + (half === 'PM' ? 12 : 0)).padStart(2, '0')}:${m}:00+05:30`) / 1000;
+  const [, n, unit] = /^(\d+) (sec|min|hour|day)\w* ago$/.exec(text.trim()) ?? [];
+  return unit ? Math.floor(now / 1000) - Number(n) * { sec: 1, min: 60, hour: 3_600, day: 86_400 }[unit] : NaN;
+}
+
+export function parseCodeChefPage(content, now) {
+  return Array.from(content.matchAll(/<tr ?>\s*<td\s+title='([^']*)'>([\s\S]*?)<\/tr>/g)).flatMap(([, time, row]) => {
+    const id = /href='[^']*\/problems\/(\w+)'/.exec(row)?.[1];
+    const at = parseCodeChefTime(time, now);
+    return id && /<span title='accepted'/.test(row) && Number.isFinite(at) ? [{ id, name: '', time: at }] : [];
+  });
+}
+
+export async function fetchCodeChefSolves(handle, before, opts = {}) {
+  const { days } = await newestFirst(
+    before,
+    async (page) => {
+      const res = await getJson(`https://www.codechef.com/recent/user?page=${page}&user_handle=${encodeURIComponent(handle)}`, opts);
+      if (typeof res?.content !== 'string') throw new Error('回傳的格式變了');
+      return { accepted: parseCodeChefPage(res.content), more: page + 1 < res.max_page };
+    },
+    opts,
+  );
+  // 沒有這個帳號時清單也只是空的，個人頁則會轉到首頁
+  if (Object.keys(days).length === 0 && !(await getText(`https://www.codechef.com/users/${encodeURIComponent(handle)}`, opts)).includes(`/users/${handle}`)) throw new Error('找不到這個帳號');
+  await fillNames(days, async (id) => (await getJson(`https://www.codechef.com/api/contests/PRACTICE/problems/${id}`, { ...opts, retries: 0 })).problem_name, opts);
+  return { days };
+}
+
+/** 補上題名；查不到就先空著（網站顯示 judge 的名字），下次再查 */
+async function fillNames(days, load, opts) {
+  for (const solve of Object.values(days).flat()) {
+    if (solve[1]) continue;
+    await sleep(opts.pageGapMs ?? PAGE_GAP_MS);
+    solve[1] = String((await load(solve[0]).catch(() => '')) ?? '').trim();
+  }
+}
+
+// ---------- 有官方 API 的：DMOJ、yukicoder ----------
+
+export async function fetchDmojSolves(handle, before, opts = {}) {
+  const user = encodeURIComponent(handle);
+  await getJson(`https://dmoj.ca/api/v2/user/${user}`, opts); // 沒有這個帳號時是 404
+  const accepted = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const { data } = await getJson(`https://dmoj.ca/api/v2/submissions?user=${user}&result=AC&page=${page}`, opts);
+    if (!Array.isArray(data?.objects)) throw new Error('回傳的格式變了');
+    accepted.push(...data.objects.map((s) => ({ id: s.problem, name: '', time: Date.parse(s.date) / 1000 })));
+    if (!data.has_more) break;
+    await sleep(opts.pageGapMs ?? PAGE_GAP_MS);
+  }
+  const names = new Map(Object.values(before?.days ?? {}).flat().map(([id, name]) => [id, name]));
+  const days = mergeDays(before?.days ?? {}, groupByDay(accepted.map((s) => ({ ...s, name: names.get(s.id) ?? '' }))));
+  await fillNames(days, async (id) => (await getJson(`https://dmoj.ca/api/v2/problem/${encodeURIComponent(id)}`, { ...opts, retries: 0 })).data.object.name, opts);
+  return { days };
+}
+
+export async function fetchYukicoderSolves(handle, before, opts = {}) {
+  const list = await getJson(`https://yukicoder.me/api/v1/solved/name/${encodeURIComponent(handle)}`, opts);
+  if (!Array.isArray(list)) throw new Error('回傳的格式變了');
+  return { days: mergeDays(before?.days ?? {}, groupByDay(list.filter((p) => p.No && p.Date).map((p) => ({ id: String(p.No), name: String(p.Title).trim(), time: Date.parse(p.Date) / 1000 })))) };
+}
+
+/** 帳號的鍵（profile.yaml 的 handles）→ 怎麼抓。要新增一個 judge 就加在這裡，再加到 src/lib/activity.ts 的 JUDGES 和後台的 sites.ts */
+export const FETCHERS = {
+  ...Object.fromEntries(Object.entries(TIOJ_SITES).map(([key, base]) => [key, (h, before, opts) => fetchTiojSolves(base, h, before, opts)])),
+  leetcode: fetchLeetCodeSolves,
+  doj: fetchDojSolves,
+  codechef: fetchCodeChefSolves,
+  dmoj: fetchDmojSolves,
+  yukicoder: fetchYukicoderSolves,
+};

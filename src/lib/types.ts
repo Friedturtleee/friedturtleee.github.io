@@ -1,4 +1,5 @@
 // 全站共用的資料型別。scripts/fetch-ratings.mjs 產生的 ratings.json 必須符合這裡的格式。
+import type { SolvePlatform } from './activity';
 
 export interface Profile {
   name: string;
@@ -6,7 +7,7 @@ export interface Profile {
   about: string;
   links: { github?: string; email?: string };
   /** 各個 judge 的帳號，鍵和 lib/activity.ts 的 JUDGES 一樣 */
-  handles: { codeforces?: string; atcoder?: string; tioj?: string; ntucpc?: string; sprout?: string; leetcode?: string };
+  handles: Partial<Record<SolvePlatform, string>>;
   atcoderHeuristic?: boolean;
 }
 
@@ -139,6 +140,8 @@ export interface PlatformSolves {
   seen?: number;
   /** "YYYY-MM-DD" → 那天解了哪些題（照時間順序） */
   days: Record<string, SolveTuple[]>;
+  /** 題號 → clist.by 的難度（Codeforces、AtCoder 才有） */
+  clist?: Record<string, number>;
 }
 
 /** 鍵是 lib/activity.ts 的 JUDGES */

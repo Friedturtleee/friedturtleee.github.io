@@ -12,5 +12,6 @@ handles:                        # 各個 judge 的帳號，GitHub Actions 會用
   tioj: friedturtle
   ntucpc: friedturtle
   sprout: friedturtle          # 資訊之芽的 judge（tioj.sprout.tw）
+  doj: friedturtleee            # doj.kr，分大小寫
   leetcode: friedturtleee
 atcoderHeuristic: false         # 要不要一起抓 AtCoder Heuristic rating

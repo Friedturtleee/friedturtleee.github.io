@@ -8,13 +8,14 @@
 // - 所有平台都失敗時 exit code 為 1，且不覆寫檔案。
 // - 解題紀錄是附加資料：抓不到只會保留舊的，不算失敗。
 //   AtCoder 官方沒有提供提交紀錄，用的是 AtCoder Problems（kenkoooo.com）的公開 API。
-//   其他 judge（TIOJ、NTUCPC、Sprout、LeetCode）在 judges.mjs。
+//   其他 judge 在 judges.mjs，題目的難度在 difficulty.mjs。
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { parse } from 'yaml';
-import { fetchLeetCodeSolves, fetchTiojSolves, TIOJ_SITES } from './judges.mjs';
+import { addDifficulty } from './difficulty.mjs';
+import { FETCHERS } from './judges.mjs';
 import { countSolves, getJson, groupByDay, sleep, toDay } from './solves-util.mjs';
 
 export { countSolves, getJson, groupByDay, toDay };
@@ -179,7 +180,7 @@ export function formatSolves(data) {
       ? 'null'
       : `{\n    "handle": ${JSON.stringify(v.handle)},\n${v.seen === undefined ? '' : `    "seen": ${v.seen},\n`}    "days": {\n${Object.entries(v.days)
           .map(([day, list]) => `      "${day}": ${json(list)}`)
-          .join(',\n')}\n    }\n  }`;
+          .join(',\n')}\n    }${v.clist ? `,\n    "clist": {\n${Object.entries(v.clist).map(([id, n]) => `      ${JSON.stringify(id)}: ${n}`).join(',\n')}\n    }` : ''}\n  }`;
   return `{\n${Object.entries(data)
     .map(([key, v]) => `  "${key}": ${platform(v)}`)
     .join(',\n')}\n}\n`;
@@ -346,6 +347,7 @@ export async function runSolves({
   fetchImpl = fetch,
   gapMs = CF_GAP_MS,
   retryDelayMs = 1_500,
+  clistKey = process.env.CLIST_API_KEY?.trim(),
   log = console.log,
   warn = console.error,
 } = {}) {
@@ -366,8 +368,7 @@ export async function runSolves({
   const tasks = [
     ['codeforces', handles.codeforces, (h) => fetchCodeforcesSolves(h, opts)],
     ['atcoder', handles.atcoder, async (h) => ({ days: await fetchAtCoderSolves(h, names, opts) })],
-    ...Object.entries(TIOJ_SITES).map(([key, base]) => [key, handles[key], (h, before) => fetchTiojSolves(base, h, before, opts)]),
-    ['leetcode', handles.leetcode, (h, before) => fetchLeetCodeSolves(h, before, opts)],
+    ...Object.entries(FETCHERS).map(([key, load]) => [key, handles[key], (h, before) => load(h, before, opts)]),
   ];
   /** @type {Record<string, any>} */
   const next = {};
@@ -407,6 +408,7 @@ export async function runSolves({
     }
   };
   await Promise.all(tasks.map(update));
+  await addDifficulty(next, old, { fetchImpl, retryDelayMs, clistKey, log, warn });
 
   const out = formatSolves(next);
   if (out === text) return { status: 'unchanged', data: next };

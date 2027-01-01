@@ -3,7 +3,8 @@
 // 建置時先畫好最近一年；提示框、鍵盤、點選、換年份由 lib/heatmap.ts 處理（呼叫 setupHeatmap）。
 import Icon from './Icon.astro';
 import { yearGrid } from '../lib/activity';
-import { LEVELS, RADIUS, VIEW_H, halfWidths, levelPaths, monthLabels, yearLevels } from '../lib/heat-cells';
+import { rankVars } from '../lib/ranks';
+import { LEVELS, RADIUS, RATED_LEVELS, VIEW_H, halfWidths, levelPaths, monthLabels, yearLevels } from '../lib/heat-cells';
 
 interface Props {
   /** 每天的解題數、比賽數 */
@@ -11,18 +12,22 @@ interface Props {
   contests: Record<string, number>;
   /** 有紀錄的年份，新的在前面 */
   years: number[];
+  /** 每天最難的一題；有給就先畫難度，也可以切換成解題數 */
+  ratings?: Record<string, number>;
   /** 給螢幕閱讀器的說明 */
   label: string;
 }
 
-const { solves, contests, years, label } = Astro.props;
+const { solves, contests, ratings, years, label } = Astro.props;
 const grid = yearGrid(years[0] ?? new Date().getFullYear());
-const paths = levelPaths(yearLevels(grid, solves, contests, 1));
+/** 一題難度都沒有時先畫數量（顏色的圖層照樣準備好） */
+const rated = ratings && Object.keys(ratings).length > 0;
+const paths = levelPaths(yearLevels(grid, solves, contests, 1, rated ? ratings : undefined));
 const widths = halfWidths(grid);
 const months = monthLabels(grid);
 ---
 
-<div class="heat" data-heatmap>
+<div class:list={['heat', rated && 'is-rated']} data-heatmap>
   <div class="heat-head">
     <div class="heat-years mono" role="group" aria-label="年份" data-heat-years>{years.map((y) => <button type="button" class="tag-btn" aria-pressed={String(y === grid.year)}>{y}</button>)}</div>
     <slot name="controls" />
@@ -38,6 +43,7 @@ const months = monthLabels(grid);
             <svg viewBox={`0 0 ${w} ${VIEW_H}`} aria-hidden="true" focusable="false">
               <g class="levels">
                 {LEVELS.map((l) => <path data-l={l} d={paths[half][l]} />)}
+                {ratings && RATED_LEVELS.map(({ level, band }) => <path data-l={level} class="rank-color" style={rankVars(band)} d={paths[half][level]} />)}
               </g>
               <rect data-heat-picked rx={RADIUS} />
               <rect data-heat-on rx={RADIUS} />
@@ -48,9 +54,21 @@ const months = monthLabels(grid);
     </div>
     <div class="chart-tip heat-tip" data-heat-tip role="status" aria-live="polite"></div>
   </div>
-  <div class="heat-legend" aria-hidden="true">
+  <div class="heat-legend by-count" aria-hidden="true">
     {LEVELS.map((l) => <i data-l={l} />)}
   </div>
+  {
+    ratings && (
+      <div class="heat-legend by-rating mono" aria-hidden="true">
+        {RATED_LEVELS.map(({ level, band }) => (
+          <span>
+            <i data-l={level} class="rank-color" style={rankVars(band)} />
+            {Number.isFinite(band.min) ? band.min : 0}
+          </span>
+        ))}
+      </div>
+    )
+  }
   <template data-heat-icons>
     <Icon name="check" size={15} />
     <Icon name="trophy" size={15} />
@@ -118,6 +136,10 @@ const months = monthLabels(grid);
     background: var(--heat);
   }
 
+  .rank-color[data-l] {
+    --heat: currentColor;
+  }
+
   [data-l='0'] {
     --heat: var(--c-grid);
   }
@@ -156,6 +178,10 @@ const months = monthLabels(grid);
     fill: var(--c-accent);
   }
 
+  [data-heat-picked]:global(.rank-color) {
+    fill: currentColor;
+  }
+
   .heat:global(.can-pick) .heat-half svg {
     cursor: pointer;
   }
@@ -165,6 +191,26 @@ const months = monthLabels(grid);
     justify-content: flex-end;
     gap: 4px;
     margin-top: var(--s-3);
+  }
+
+  /* 難度的圖例：每個顏色從幾分開始 */
+  .by-rating {
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-3);
+    color: var(--c-text-3);
+    font-size: 0.75rem;
+    line-height: 1;
+  }
+
+  .by-rating span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .heat:global(.is-rated) .by-count,
+  .heat:not(:global(.is-rated)) .by-rating {
+    display: none;
   }
 
   .heat-legend i {
@@ -180,6 +226,10 @@ const months = monthLabels(grid);
     color: var(--c-text);
     font-weight: 600;
     line-height: 1.6;
+  }
+
+  .heat-tip :global(.heat-rating) {
+    margin-left: var(--s-2);
   }
 
   .heat-tip :global(.heat-count svg) {
@@ -199,6 +249,16 @@ const months = monthLabels(grid);
 
     .heat-half:first-child {
       width: calc(520 / var(--w) * 100%);
+    }
+
+    .by-rating {
+      justify-content: space-between;
+      gap: var(--s-1);
+      font-size: 0.6875rem;
+    }
+
+    .by-rating span {
+      gap: 3px;
     }
   }
 

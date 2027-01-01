@@ -1,5 +1,6 @@
 // 熱力圖在瀏覽器裡的部分（畫面在 components/Heatmap.astro）：提示框、鍵盤、點選某一天、換資料或換年份
 import { addDays, showDay, yearGrid } from './activity';
+import { cfRank, rankVars } from './ranks';
 import { VIEW_H, cellAt, cellBox, halfWidths, levelPaths, monthLabels, yearLevels } from './heat-cells';
 
 export interface HeatData {
@@ -11,6 +12,8 @@ export interface HeatData {
   years: number[];
   solves: Record<string, number>;
   contests: Record<string, number>;
+  /** 每天最難的一題；有給就畫難度，沒有就畫解題數 */
+  ratings?: Record<string, number>;
 }
 
 /** tapTwice：觸控時第一下只看數字，再點同一格才算選（會換頁時用，避免誤觸）；signal：離開這一頁時收掉（lib/page.ts） */
@@ -62,7 +65,12 @@ export function setupHeatmap(root: HTMLElement, { onPick, onYear, tapTwice = fal
     const i = picked === null ? -1 : days.indexOf(picked);
     body.classList.toggle('has-pick', picked !== null);
     place('picked', levels[i] === 'x' ? -1 : i);
-    for (const h of halves) h.picked.style.fillOpacity = String([0, 0.32, 0.54, 0.77, 1][Number(levels[i])] ?? 0);
+    const level = Number(levels[i]) || 0;
+    for (const h of halves) {
+      // 難度的顏色和那一格一樣（--rc、--rc-l）
+      h.picked.classList.toggle('rank-color', level > 4);
+      h.picked.setAttribute('style', `${level > 4 ? h.paths[level].getAttribute('style') : ''};fill-opacity:${[0, 0.32, 0.54, 0.77][level] ?? 1}`);
+    }
   };
 
   /** 年份按鈕：年份沒有變就只換標示，鍵盤焦點才留得住 */
@@ -93,11 +101,12 @@ export function setupHeatmap(root: HTMLElement, { onPick, onYear, tapTwice = fal
 
     const drawn = levels.length > 0;
     // 只看比賽時沒有解題數，有比賽的日子用同一個較亮的顏色
-    levels = yearLevels(grid, next.solves, next.contests, Object.keys(next.solves).length > 0 ? 1 : 3);
+    levels = yearLevels(grid, next.solves, next.contests, Object.keys(next.solves).length > 0 ? 1 : 3, next.ratings);
+    root.classList.toggle('is-rated', Boolean(next.ratings));
     let changed = false;
     levelPaths(levels).forEach((list, n) =>
       list.forEach((d, l) => {
-        if (halves[n].paths[l].getAttribute('d') === d) return;
+        if (!halves[n].paths[l] || halves[n].paths[l].getAttribute('d') === d) return; // 首頁沒有難度的那幾條
         halves[n].paths[l].setAttribute('d', d);
         changed = true;
       }),
@@ -139,6 +148,12 @@ export function setupHeatmap(root: HTMLElement, { onPick, onYear, tapTwice = fal
       const label = (text: string) => Object.assign(document.createElement('span'), { className: 'visually-hidden', textContent: `${text} ` });
       count.append(icons[0].cloneNode(true), label('解題'), String(data.solves[day] ?? 0));
       if (data.contests[day]) count.append(icons[1].cloneNode(true), label('比賽'), String(data.contests[day]));
+      const hardest = data.ratings?.[day];
+      if (hardest !== undefined) {
+        const el = Object.assign(document.createElement('span'), { className: 'heat-rating rank-color', textContent: String(hardest) });
+        el.setAttribute('style', rankVars(cfRank(hardest)));
+        count.append(label('最難的一題'), el);
+      }
       tip.replaceChildren(date, count);
     }
     if (firstShow) tip.style.transition = 'none';

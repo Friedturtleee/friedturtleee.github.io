@@ -17,11 +17,11 @@ export function toDay(text, timeZone) {
   return new Date(real + 8 * 3600_000).toISOString().slice(0, 10);
 }
 
-/** 貼上的文字 → { handle, partial, solves: [{ id, name, time 或 day }] }；看不懂時丟出可以直接顯示的錯誤 */
+/** 貼上的文字 → { judge, handle, partial, solves: [{ id, name, time 或 day }] }；看不懂時丟出可以直接顯示的錯誤 */
 export function parseExport(text) {
   const s = String(text).trim();
-  if (!s) throw new Error('剪貼簿是空的。腳本跑完後會自動複製，再試一次，或把下載的 cses.json 拖進來。');
-  if (/^\/\/|^\(async/.test(s)) throw new Error('這是腳本本身，不是結果。要先把它貼到 cses.fi 的主控台執行。');
+  if (!s) throw new Error('剪貼簿是空的。腳本跑完後會自動複製，再試一次，或把下載的 JSON 檔拖進來。');
+  if (/^\/\/|^\(async/.test(s)) throw new Error('這是腳本本身，不是結果。要先貼到那個網站的主控台執行。');
   let v;
   try {
     v = JSON.parse(s);
@@ -29,17 +29,18 @@ export function parseExport(text) {
     throw new Error('這不是腳本匯出的結果。');
   }
   const handle = typeof v?.handle === 'string' ? v.handle : '';
+  const judge = typeof v?.judge === 'string' ? v.judge : '';
   if (Array.isArray(v?.solves)) {
     const solves = v.solves.map((x) => {
       if (typeof x?.id !== 'string' || typeof x.name !== 'string' || typeof x.time !== 'string') throw new Error('結果的格式不對，請重新執行一次腳本。');
       return { id: x.id, name: x.name, time: x.time };
     });
-    return { handle, partial: v.partial === true, solves };
+    return { judge, handle, partial: v.partial === true, solves };
   }
-  // 以前的腳本匯出的：日期已經換算好了
+  // 日期已經換算好的（ZeroJudge，和以前的 CSES 腳本）
   if (v?.days && typeof v.days === 'object') {
     const solves = Object.entries(v.days).flatMap(([day, list]) => (Array.isArray(list) ? list : []).map(([id, name]) => ({ id: String(id), name: String(name), day })));
-    return { handle, partial: false, solves };
+    return { judge, handle, partial: false, solves };
   }
   throw new Error('這不是腳本匯出的結果。');
 }

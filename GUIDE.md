@@ -12,7 +12,7 @@ friedturtleee 的個人網站：一頁式、深色、黑白配色。用 [Astro](
 
 - **開頭**：「Hello, I'm friedturtleee」大標題
 - **Rating**：Codeforces 與 AtCoder 並排，顯示目前 rating、最高 rating、參賽場數與歷史曲線（自動更新），右上角連到個人頁面
-- **Activity**：所有 judge 合併的解題熱力圖（Codeforces、AtCoder、TIOJ、NTUCPC、Sprout、LeetCode）；一年一張圖，用上面的年份切換；點某一天到 `/activity/`，看那天解了哪些題、打了哪場比賽，也可以依平台、類型、關鍵字篩選。打開動態頁時會直接抓 Codeforces 和 AtCoder 最新的紀錄，其他的每 6 小時更新
+- **Activity**：所有 judge 合併的解題熱力圖（Codeforces、AtCoder、TIOJ、NTUCPC、Sprout、CSES、ZeroJudge、DOJ、CodeChef、DMOJ、yukicoder、LeetCode，有紀錄的才會出現）；一年一張圖，用上面的年份切換；點某一天到 `/activity/`，看那天解了哪些題、打了哪場比賽，也可以依平台、類型、關鍵字篩選。打開動態頁時會直接抓 Codeforces 和 AtCoder 最新的紀錄，其他的每 6 小時更新
 - **快速搜尋**：按 `Ctrl+K` 或 `/`（或導覽列的放大鏡），搜尋文章內文、專案、獎項，也能跳到區塊、切換主題
 - **深色／淺色主題**：導覽列右上角切換，會記住選擇
 - **滑鼠流體效果**：移動滑鼠時內容後方出現淡淡的白色煙霧（淺色主題為深灰），停下後淡去（參數在 `src/components/FluidCursor.astro` 的 `CONFIG`）
@@ -80,7 +80,7 @@ Windows PowerShell 如果出現「已停用指令碼執行」的錯誤，把 `np
 
 也可以直接改檔案：內容都在 `src/data/`，改完存檔、上傳就好，不用動程式碼。
 
-- **個人資料**：`profile.yaml`。改 `handles` 會影響自動抓取的帳號（留空就不抓）；`atcoderHeuristic: true` 會一併抓 AtCoder Heuristic rating。
+- **個人資料**：`profile.yaml`。`handles` 是各個 judge 的帳號，在後台的 Profile 頁從選單選 judge 再按「新增」就可以加；刪掉帳號後，下次自動更新會把那個 judge 的題目從網站拿掉；`atcoderHeuristic: true` 會一併抓 AtCoder Heuristic rating。
 - **新增獎項**：在 `awards.yaml` 照現有格式加一筆。`level` 可填 `international`、`national`、`regional`、`school`；`type` 填 `contest`（競程，藍色）或 `project`（專案，紅色；黑客松、專題競賽這類）。網站會依日期自動排序。
 - **新增專案**：看下面的「放專案」。
 - 欄位漏寫或格式錯誤（例如獎項沒有日期）時，建置會失敗並說明是哪一筆，網站維持上一版。
@@ -94,6 +94,25 @@ CSES 要登入才看得到解了哪些題，所以不能自動抓，要自己匯
 3. 回到後台按「貼上結果」（或直接按 `Ctrl+V`、把 `cses.json` 拖進來），看過預覽再按「匯入」。
 
 第一次匯入前，找一題記得日期的對一下。差一天的話，換掉「網站上的時間是」就好，不用重跑。之後解了新題目，再做一次同樣的步驟：腳本只會查新的題目。
+
+### 加入 ZeroJudge 的解題紀錄
+
+和 CSES 一樣要登入才看得到。在後台的 Activity 頁找到 ZeroJudge 那一區：按「複製腳本」→ 登入 [zerojudge.tw](https://zerojudge.tw/) 後按 F12 打開 Console，貼上、按 Enter，再輸入你的帳號 → 回後台按「貼上結果」，看過沒問題再按「匯入」。之後想更新就再做一次，每次都會整份重抓。
+
+### 題目難度
+
+`/activity/` 的熱力圖可以用難度上色（那天最難的一題），Codeforces 和 AtCoder 合在一起，難度來自 [clist](https://clist.by/)。clist 要免費的金鑰，設定一次就好；還沒設定前只會顯示解題數。
+
+1. 在 clist.by 註冊、登入，到 [API 說明頁](https://clist.by/api/v4/doc/)找到自己的金鑰。
+2. GitHub repo 的 Settings → Secrets and variables → Actions → New repository secret：名稱 `CLIST_API_KEY`，內容是 `帳號:金鑰`。金鑰不要寫進任何檔案。
+3. 在 `.github/workflows/update-ratings.yml` 的 `Fetch ratings` 步驟，`run: npm run fetch-ratings` 下面加上（和 `run` 對齊）：
+
+   ```yaml
+        env:
+          CLIST_API_KEY: ${{ secrets.CLIST_API_KEY }}
+   ```
+
+4. 到 Actions 手動跑一次 Update ratings。clist 每分鐘只能問 10 次，第一次會多花幾分鐘。
 
 ### 放專案
 
